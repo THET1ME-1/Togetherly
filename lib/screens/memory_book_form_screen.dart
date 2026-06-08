@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../services/locale_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/memory_date_field.dart';
+import '../widgets/rating_widgets.dart';
 
 /// Сохранение книжного воспоминания.
 typedef MemoryBookSaveCallback = Future<void> Function({
@@ -16,6 +17,7 @@ typedef MemoryBookSaveCallback = Future<void> Function({
   String? bookYear,
   String? bookPublisher,
   String? bookInfoUrl,
+  int? rating,
   required String caption,
   DateTime? customDate,
 });
@@ -116,6 +118,7 @@ class _MemoryBookFormScreenState extends State<MemoryBookFormScreen> {
   String? _year;
   String? _publisher;
   String? _infoUrl;
+  int? _rating; // личная оценка 1–10
   DateTime? _customDate;
 
   List<_BookResult> _results = const [];
@@ -296,6 +299,7 @@ class _MemoryBookFormScreenState extends State<MemoryBookFormScreen> {
       bookYear: _year,
       bookPublisher: _publisher,
       bookInfoUrl: _infoUrl,
+      rating: _rating,
       caption: _captionCtrl.text.trim(),
       customDate: _customDate,
     );
@@ -315,7 +319,12 @@ class _MemoryBookFormScreenState extends State<MemoryBookFormScreen> {
           children: [
             _buildHero(s),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                28 + MediaQuery.of(context).padding.bottom,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -334,6 +343,8 @@ class _MemoryBookFormScreenState extends State<MemoryBookFormScreen> {
                   if (_picked || _manualMode) ...[
                     const SizedBox(height: 16),
                     _buildDetailsCard(s),
+                    const SizedBox(height: 16),
+                    _buildRatingCard(s),
                     const SizedBox(height: 16),
                     _buildCaptionField(s),
                     const SizedBox(height: 16),
@@ -1056,6 +1067,22 @@ class _MemoryBookFormScreenState extends State<MemoryBookFormScreen> {
     );
   }
 
+  Widget _buildRatingCard(AppStrings s) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: RatingPicker(
+        value: _rating,
+        accent: _primary,
+        onChanged: (v) => setState(() => _rating = v),
+      ),
+    );
+  }
+
   Widget _buildCaptionField(AppStrings s) {
     return TextField(
       controller: _captionCtrl,
@@ -1063,7 +1090,10 @@ class _MemoryBookFormScreenState extends State<MemoryBookFormScreen> {
       minLines: 2,
       textCapitalization: TextCapitalization.sentences,
       decoration: InputDecoration(
-        hintText: s.descriptionOptional,
+        labelText: s.yourReview,
+        labelStyle: TextStyle(color: _primary, fontWeight: FontWeight.w600),
+        alignLabelWithHint: true,
+        hintText: s.reviewHint,
         hintStyle: TextStyle(color: Colors.grey.shade400),
         filled: true,
         fillColor: Colors.grey.shade50,
