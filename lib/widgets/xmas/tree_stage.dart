@@ -7,6 +7,7 @@ import '../../services/catalog_service.dart';
 import '../../services/offline/media_view_cache.dart';
 import '../common/guide_mascot.dart' show CatalogArtAnim;
 import 'tree_draw.dart';
+import 'tree_raster.dart';
 
 /// Холст ёлки: −8…108 единиц на сторону картинки (116).
 const double kXtSpan = 116;
@@ -165,20 +166,29 @@ class _Layer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Positioned.fill(
       child: IgnorePointer(
-        child: CustomPaint(painter: _LayerPainter(kind, part, garland, yaw)),
+        child: CustomPaint(
+          painter: _LayerPainter(kind, part, garland, yaw, MediaQuery.devicePixelRatioOf(context)),
+        ),
       ),
     );
   }
 }
 
 class _LayerPainter extends CustomPainter {
-  _LayerPainter(this.kind, this.part, this.garland, this.yaw);
+  // Края слоя померились — перерисоваться картинкой вместо вектора.
+  _LayerPainter(this.kind, this.part, this.garland, this.yaw, this.dpr) : super(repaint: XtTreeRaster.ready);
   final String kind, part;
   final bool garland;
-  final double yaw;
+  final double yaw, dpr;
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Готовыми кадрами (`XtTreeRaster`): вектор Impeller растрировал бы в
+    // каждом кадре приложения. Края ещё меряются — один кадр вектором.
+    if (XtTreeRaster.paint(canvas,
+        kind: kind, garland: garland, part: part, yaw: yaw, side: size.width, dpr: dpr)) {
+      return;
+    }
     final pic = xtTreePictures(kind, yaw, garland: garland).layers[part];
     if (pic == null) return;
     canvas.save();
@@ -190,7 +200,7 @@ class _LayerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LayerPainter old) =>
-      old.yaw != yaw || old.kind != kind || old.part != part || old.garland != garland;
+      old.yaw != yaw || old.kind != kind || old.part != part || old.garland != garland || old.dpr != dpr;
 }
 
 /// Какая игрушка под пальцем: точка касания попала в тело игрушки (подвес и

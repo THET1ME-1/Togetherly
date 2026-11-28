@@ -465,12 +465,14 @@ class _FireGlow extends StatelessWidget {
         animation: anim,
         builder: (context, _) {
           final t = anim.value * 24;
-          final o = still ? 0.55 : 0.5 + 0.18 * math.sin(t * 2.4) + 0.08 * math.sin(t * 5.3);
-          return Opacity(
-            opacity: o.clamp(0, 1).toDouble(),
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(colors: [Color(0x66FFBE5A), Color(0x00FF963C)], stops: [0, 1]),
+          final o = (still ? 0.55 : 0.5 + 0.18 * math.sin(t * 2.4) + 0.08 * math.sin(t * 5.3)).clamp(0.0, 1.0);
+          // Прозрачность — в самих цветах градиента, а не слоем Opacity:
+          // тот вёл кадр через отдельный буфер на 600 точек комнаты.
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: [const Color(0xFFFFBE5A).withValues(alpha: 0.4 * o), const Color(0x00FF963C)],
+                stops: const [0, 1],
               ),
             ),
           );
