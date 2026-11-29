@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:pocketbase/pocketbase.dart';
 
 import '../models/chat_msg.dart';
@@ -15,6 +16,7 @@ import '../utils/calendar_day.dart';
 import '../utils/date_only.dart';
 import '../utils/pair_time.dart';
 import 'avatar_frames.dart';
+import 'catalog_json.dart';
 import 'love_test_id.dart';
 import 'offline/local_store.dart';
 import 'pb_errors.dart';
@@ -3574,6 +3576,35 @@ class PbDataService {
     } catch (e) {
       debugPrint('PbData.loadCatalogAll failed: $e');
       return const [];
+    }
+  }
+
+  /// Весь каталог страницами, телами как пришли (байты) — разбирает их
+  /// фоновый изолят (`parseCatalogPages`), а не основной: на телефоне разбор
+  /// 2,5 МБ в основном изоляте держал главный поток Android и сигнал кадра
+  /// при каждом запуске (29.11.2026). Фильтр тот же, что у [loadCatalogAll].
+  /// Запрос идёт обычным HTTP-клиентом процесса, поэтому запасной путь
+  /// `ServerRoute` действует и здесь.
+  Future<List<Uint8List>> loadCatalogPagesRaw() async {
+    final client = http.Client();
+    try {
+      final pages = <Uint8List>[];
+      var total = 1;
+      for (var p = 1; p <= total; p++) {
+        final uri = _pb.buildURL('/api/collections/catalog_items/records', {
+          'page': '$p',
+          'perPage': '500',
+          'sort': 'sort',
+          'filter': catalogFilter(SeasonPreview.sets),
+        });
+        final res = await client.get(uri).timeout(const Duration(seconds: 60));
+        if (res.statusCode != 200) throw Exception('каталог: ответ ${res.statusCode}');
+        pages.add(res.bodyBytes);
+        if (p == 1) total = catalogTotalPages(res.bodyBytes) ?? 1;
+      }
+      return pages;
+    } finally {
+      client.close();
     }
   }
 

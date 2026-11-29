@@ -115,8 +115,11 @@ class XtTreeRaster {
     final unit = exact ? 1 / dpr : side / px;
     final dst = ui.Rect.fromLTRB(pix.left * unit, pix.top * unit, pix.right * unit, pix.bottom * unit);
     void draw(int pose, double opacity) {
-      final img = _images['$k|$garland|$part|$pose|$px']?.image;
-      if (img == null) return;
+      final key = '$k|$garland|$part|$pose|$px';
+      final hit = _images.remove(key);
+      if (hit == null) return;
+      _images[key] = hit; // показанная — в конец, вытесняются давние
+      final img = hit.image;
       final paint = ui.Paint()
         ..filterQuality = exact ? ui.FilterQuality.low : ui.FilterQuality.medium
         ..color = ui.Color.fromRGBO(0, 0, 0, opacity);
@@ -129,20 +132,14 @@ class XtTreeRaster {
     return true;
   }
 
+  /// Позы, у которых готовы все слои, по размеру (`вид|гирлянда|точки`).
+  /// Поиск готовой позы перебирал все слои и ключи на каждой перерисовке
+  /// каждого слоя — в профиле запуска это стояло третьим (29.11.2026).
+  static final Map<String, Set<int>> _ready = {};
+
   /// Готовы ли все слои позы [pose] этого размера.
-  static bool _poseReady(String k, bool garland, int px, int pose) {
-    var any = false;
-    for (final e in _bounds.entries) {
-      if (!e.key.startsWith('$k|$garland|') || e.value.isEmpty) continue;
-      any = true;
-      final part = e.key.split('|').last;
-      final key = '$k|$garland|$part|$pose|$px';
-      final hit = _images.remove(key);
-      if (hit == null) return false;
-      _images[key] = hit; // свежая — в конец, вытесняются давние
-    }
-    return any;
-  }
+  static bool _poseReady(String k, bool garland, int px, int pose) =>
+      _ready['$k|$garland|$px']?.contains(pose) ?? false;
 
   /// Ближайшая к [at] готовая поза: сперва нижняя из двух соседних.
   static int? _nearestReady(String k, bool garland, int px, double at) {
@@ -225,6 +222,11 @@ class XtTreeRaster {
       // телефоне: первые 4 с после открытия ёлки 12–34 кадра в секунду).
       await yieldFrame();
     }
+    // Поза готова, если ни один её слой не вытеснен, пока делались остальные.
+    final all = _bounds.entries.where((e) => e.key.startsWith('${j.k}|${j.garland}|') && !e.value.isEmpty);
+    if (all.every((e) => _images.containsKey('${j.k}|${j.garland}|${e.key.split('|').last}|${j.pose}|${j.px}'))) {
+      _ready.putIfAbsent('${j.k}|${j.garland}|${j.px}', () => <int>{}).add(j.pose);
+    }
   }
 
   /// Дождаться следующего кадра экрана; в тестах без кадров — сразу.
@@ -253,6 +255,9 @@ class XtTreeRaster {
       final gone = _images.remove(oldKey)!;
       _bytes -= gone.bytes;
       gone.image.dispose();
+      // Ключ: вид|гирлянда|слой|поза|точки — поза этого размера больше не целая.
+      final p = oldKey.split('|');
+      _ready['${p[0]}|${p[1]}|${p[4]}']?.remove(int.parse(p[3]));
     }
   }
 
@@ -292,6 +297,7 @@ class XtTreeRaster {
       e.image.dispose();
     }
     _images.clear();
+    _ready.clear();
     _bytes = 0;
   }
 

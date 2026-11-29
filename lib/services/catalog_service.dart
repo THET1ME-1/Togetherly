@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +21,7 @@ import '../models/season_backdrop.dart';
 import '../models/tu_wear.dart';
 import '../models/xmas_tree.dart';
 import '../models/rank_art.dart';
+import 'catalog_json.dart';
 import 'launch_splash_service.dart';
 import 'pb_data_service.dart';
 import 'pocketbase_service.dart';
@@ -273,11 +273,13 @@ class CatalogService extends ChangeNotifier {
     if (_initialized) return;
     _initialized = true;
 
-    // 1) Мгновенный кэш с диска — каталог доступен сразу и офлайн.
+    // 1) Мгновенный кэш с диска — каталог доступен сразу и офлайн. Разбор
+    //    2,5 МБ — в фоновом изоляте: в основном он держал главный поток
+    //    Android и сигнал кадра при каждом запуске (`catalog_json.dart`).
     try {
       final cached = await _readCache();
       if (cached != null) {
-        _apply(jsonDecode(cached) as List, await _appVersion());
+        _apply(await decodeCatalog(cached), await _appVersion());
       }
     } catch (_) {}
 
@@ -316,16 +318,12 @@ class CatalogService extends ChangeNotifier {
   /// Подтянуть свежий каталог из PocketBase и закэшировать. Безопасно при офлайне.
   Future<void> refresh() async {
     try {
-      final recs = await PbDataService.instance.loadCatalogAll();
-      // RecordModel → плоская карта (как раньше строка Supabase): кастомные поля
-      // в `rec.data`, первичный id — отдельно. `data` (json-поле) уже Map.
-      final list = <Map<String, dynamic>>[
-        for (final r in recs) {...r.data, 'id': r.id},
-      ];
+      // Страницы приходят байтами; разбор в строки (запись целиком с `id`,
+      // как `RecordModel.data`) и запись кэша — в фоновом изоляте.
+      final pages = await PbDataService.instance.loadCatalogPagesRaw();
+      final path = (await _cachePath()).path;
+      final list = await parseCatalogPages(pages, writeTo: path);
       _apply(list, await _appVersion());
-      try {
-        await _writeCache(jsonEncode(list));
-      } catch (_) {}
     } catch (e) {
       debugPrint('CatalogService.refresh failed (using cache/bundled): $e');
     }
@@ -375,9 +373,22 @@ class CatalogService extends ChangeNotifier {
       ...added,
     ];
     _apply(rows, _rowsVersion ?? await _appVersion());
-    try {
-      await _writeCache(jsonEncode(rows));
-    } catch (_) {}
+    _scheduleCacheWrite();
+  }
+
+  /// Кэш после догрузки пишется один раз, через 2 с после последней, и в
+  /// фоновом изоляте: при запуске догрузок несколько (набор предпросмотра,
+  /// рамки, картинки сундука, ёлки), и каждая прежде заново кодировала
+  /// весь каталог в основном изоляте.
+  Timer? _cacheWrite;
+  void _scheduleCacheWrite() {
+    _cacheWrite?.cancel();
+    _cacheWrite = Timer(const Duration(seconds: 2), () async {
+      _cacheWrite = null;
+      try {
+        await writeCatalogCache((await _cachePath()).path, _rows);
+      } catch (_) {}
+    });
   }
 
   /// Каталог кэшируется файлом, а не в SharedPreferences.
