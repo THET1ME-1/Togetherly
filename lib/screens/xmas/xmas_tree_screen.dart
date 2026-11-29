@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -366,16 +368,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                 top: rug.dy - 1.9 * kb - 28 * kb,
                 width: 310 * kb,
                 height: 56 * kb,
-                child: const IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        colors: [Color(0x9E0C0604), Color(0x470C0604), Color(0x000C0604)],
-                        stops: [0, 0.6, 1],
-                      ),
-                    ),
-                  ),
-                ),
+                child: const IgnorePointer(child: _TreeShadow()),
               ),
               Positioned(
                 left: rug.dx - side / 2,
@@ -601,60 +594,91 @@ class _FireGlow extends StatelessWidget {
 }
 
 /// Затемнение сцены под заголовком и панелью и по углам, как в макете:
-/// сверху 150 точек, снизу 120, по краям мягкий овал.
+/// сверху 150 точек, снизу 120, по краям овал CSS `radial-gradient(120% 90%
+/// at 50% 58%, transparent 58%, rgba(8,6,12,.55))` — полуоси 1,2 ширины и
+/// 0,9 высоты экрана, а не круг: круг затемнял бы коробки и верх втрое.
 class _Vignette extends StatelessWidget {
   const _Vignette();
 
   @override
-  Widget build(BuildContext context) {
-    return const Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0, 0.16),
-              radius: 0.95,
-              colors: [Color(0x0008060C), Color(0x0008060C), Color(0x8C08060C)],
-              stops: [0, 0.58, 1],
-            ),
-          ),
+  Widget build(BuildContext context) => const CustomPaint(painter: _VignettePainter(), size: Size.infinite);
+}
+
+class _VignettePainter extends CustomPainter {
+  const _VignettePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height, all = Offset.zero & size;
+    canvas.drawRect(
+      all,
+      Paint()
+        ..shader = xtEllipseGradient(
+          Offset(w / 2, h * 0.58),
+          1.2 * w,
+          0.9 * h,
+          const [Color(0x0008060C), Color(0x0008060C), Color(0x8C08060C)],
+          const [0, 0.58, 1],
         ),
-        Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            height: 150,
-            width: double.infinity,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xB80A0A16), Color(0x000A0A16)],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: SizedBox(
-            height: 120,
-            width: double.infinity,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [Color(0x9E0C080A), Color(0x000C080A)],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, 150),
+      Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xB80A0A16), Color(0x000A0A16)]).createShader(Rect.fromLTWH(0, 0, w, 150)),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, h - 120, w, 120),
+      Paint()..shader = const LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0x9E0C080A), Color(0x000C080A)]).createShader(Rect.fromLTWH(0, h - 120, w, 120)),
     );
   }
+
+  @override
+  bool shouldRepaint(_VignettePainter old) => false;
+}
+
+/// Тень ёлки на ковре: овал CSS `radial-gradient(closest-side, …)` в поле
+/// 310×56 макета — полуоси во всё поле, а не круг по короткой стороне.
+class _TreeShadow extends StatelessWidget {
+  const _TreeShadow();
+
+  @override
+  Widget build(BuildContext context) => const CustomPaint(painter: _TreeShadowPainter(), size: Size.infinite);
+}
+
+class _TreeShadowPainter extends CustomPainter {
+  const _TreeShadowPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    canvas.drawOval(
+      r,
+      Paint()
+        ..shader = xtEllipseGradient(
+          r.center,
+          size.width / 2,
+          size.height / 2,
+          const [Color(0x9E0C0604), Color(0x470C0604), Color(0x000C0604)],
+          const [0, 0.6, 1],
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TreeShadowPainter old) => false;
+}
+
+/// Радиальный градиент овалом: полуоси [rx] по горизонтали и [ry] по вертикали.
+@visibleForTesting
+Shader xtEllipseGradient(Offset c, double rx, double ry, List<Color> colors, List<double> stops) {
+  final k = ry / rx;
+  return ui.Gradient.radial(
+    c,
+    rx,
+    colors,
+    stops,
+    TileMode.clamp,
+    Float64List.fromList([1, 0, 0, 0, 0, k, 0, 0, 0, 0, 1, 0, 0, c.dy * (1 - k), 0, 1]),
+  );
 }
 
 class _TopBar extends StatelessWidget {

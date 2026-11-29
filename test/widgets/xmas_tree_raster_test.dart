@@ -157,7 +157,8 @@ void main() {
       }
       // ignore: avoid_print
       print('все позы ёлки во весь экран: ${(screen / 1048576).toStringAsFixed(1)} МБ');
-      expect(screen, lessThan(40 * 1048576));
+      // потолок стороны с 29.11.2026 — 1400 точек (было 1100 и 37 МБ)
+      expect(screen, lessThan(64 * 1048576));
       expect(XtTreeRaster.debugCached(side: screenSide, dpr: phoneDpr), XtTreeRaster.poses * 6,
           reason: 'ни одна поза не вытеснена плиткой');
     });
@@ -176,7 +177,8 @@ void main() {
       }
       // ignore: avoid_print
       print('все позы вечерней ёлки: ${(lit / 1048576).toStringAsFixed(1)} МБ');
-      expect(lit, lessThan(48 * 1048576));
+      // 69,5 МБ при потолке 1400; бюджет 80 — место для плитки главной
+      expect(lit, lessThan(72 * 1048576));
       // база, четыре яруса, звезда, ореол и отсвет — восемь слоёв на позу
       expect(XtTreeRaster.debugCached(side: litSide, dpr: phoneDpr), XtTreeRaster.poses * 8,
           reason: 'ни одна поза не вытеснена');

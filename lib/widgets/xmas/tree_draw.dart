@@ -664,9 +664,16 @@ class _XtTreeDraw {
       final sp = s(_add(p, [0, 1.6, 0]));
       bulbs.add((ui.Offset(sp[0], sp[1]), _bulbs[e % _bulbs.length]));
     }
-    void draw() {
+    // цветной кружок вокруг лампочки — отсвет на хвое: в вечернем свете он
+    // тонируется вместе с ней (в макете так же), светится сама лампочка
+    void halos() {
       for (final (at, col) in bulbs) {
         c.drawCircle(at, 3.4, _fillPaint(col, 0.38));
+      }
+    }
+
+    void draw() {
+      for (final (at, col) in bulbs) {
         c.drawRRect(
           ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(at.dx - 0.9, at.dy - 2.6, 1.8, 1.4), const ui.Radius.circular(0.4)),
           _fillPaint(_ink),
@@ -677,6 +684,7 @@ class _XtTreeDraw {
       }
     }
 
+    halos();
     if (lit) {
       // в вечернем свете лампочки ложатся после тонировки яруса, и у каждой ореол
       _bulbsLater.add(draw);

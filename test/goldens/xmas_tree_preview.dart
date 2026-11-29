@@ -126,6 +126,46 @@ void main() {
         await XtTreeRaster.warm('fir', garland: g, side: side, dpr: 2, lit: true);
       }
     });
+    // Как в макете «Коробки под ёлкой»: декабрь, ёлка голая, тот же запас
+    // (FREE_BASE макета). Плотность 2 и 3,25 — как у телефона владельца.
+    final keepNow = xtNow;
+    xtNow = () => DateTime(2026, 12, 10, 21, 14);
+    addTearDown(() => xtNow = keepNow);
+    for (final dpr in const [2.0, 3.25]) {
+      tester.view.devicePixelRatio = dpr;
+      await tester.runAsync(() async {
+        await XtTreeRaster.warm('fir', garland: true, side: side, dpr: dpr, lit: true);
+      });
+      XmasTreeService.instance.debugSet(
+        group: 'g',
+        season: 2026,
+        me: 'me',
+        state: const TreeState(
+          owned: {'red': 2, 'blue': 1, 'gold': 1, 'mint': 0, 'disco': 1, 'tu': 1, 'cane': 2, 'snowman': 1, 'matryoshka': 1, 'mandarin': 1, 'bird': 1, 'flake': 0},
+          seasons: [2026],
+        ),
+      );
+      await tester.binding.setSurfaceSize(screen);
+      final key = GlobalKey();
+      final theme = buildAppTheme(kPalettes[0], Brightness.dark);
+      await tester.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ProfileTheme.themeFor(theme),
+        builder: (context, child) => RepaintBoundary(key: key, child: child),
+        home: XmasTreeScreen(theme: theme, groupId: 'g', season: 2026, partnerName: 'Дима'),
+      ));
+      await tester.pump(const Duration(milliseconds: 600));
+      final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: dpr);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        image.dispose();
+        File('${dir.path}/mock_state_${dpr}x.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+      });
+      await tester.pumpWidget(const SizedBox());
+    }
+    tester.view.devicePixelRatio = 2;
+
     for (final b in Brightness.values) {
       XmasTreeService.instance.debugSet(group: 'g', season: 2026, me: 'me', state: state);
       await tester.binding.setSurfaceSize(screen);
