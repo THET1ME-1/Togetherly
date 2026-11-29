@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/avatar_frame.dart';
 import '../../services/catalog_service.dart';
 import '../../services/offline/media_view_cache.dart';
+import 'ambient_image.dart';
 
 /// Рамка поверх аватарки стороны [avatarSize].
 ///
@@ -77,19 +78,20 @@ class AvatarFrameImage extends StatelessWidget {
           );
         }
 
+        // Живая рамка меняет кадры от общих часов анимаций: рамка аватарки в
+        // шапке главной видна всегда, и свой таймер кадров у неё держал экран
+        // на кадре за кадром (замер 29.11.2026).
         final child = url == null
             ? fallback()
-            : CachedNetworkImage(
-                cacheManager: OfflineImageCacheManager.instance,
-                imageUrl: url,
+            : AmbientNetworkImage(
+                url,
                 width: side,
                 height: side,
                 fit: BoxFit.contain,
-                memCacheWidth: decode,
-                memCacheHeight: decode,
-                fadeInDuration: Duration.zero,
-                placeholder: (_, _) => fallback(),
-                errorWidget: (_, _, _) => fallback(),
+                decodeWidth: decode,
+                decodeHeight: decode,
+                placeholder: fallback(),
+                errorWidget: fallback(),
               );
 
         return IgnorePointer(

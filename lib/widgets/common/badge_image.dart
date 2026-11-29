@@ -1,9 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/profile_icon.dart';
 import '../../services/catalog_service.dart';
-import '../../services/offline/media_view_cache.dart';
+import 'ambient_image.dart';
 
 /// Картинка значка профиля по ключу — из серверного каталога.
 ///
@@ -41,16 +40,16 @@ class BadgeImage extends StatelessWidget {
           child: OverflowBox(
             maxWidth: full,
             maxHeight: full,
-            child: CachedNetworkImage(
-              cacheManager: OfflineImageCacheManager.instance,
-              imageUrl: url,
+            // Кадры — от общих часов анимаций (`AmbientNetworkImage`).
+            child: AmbientNetworkImage(
+              url,
               width: full,
               height: full,
-              memCacheWidth: decode,
-              memCacheHeight: decode,
-              fadeInDuration: Duration.zero,
-              placeholder: (_, _) => SizedBox.square(dimension: full),
-              errorWidget: (_, _, _) => SizedBox.square(dimension: full),
+              fit: null,
+              decodeWidth: decode,
+              decodeHeight: decode,
+              placeholder: SizedBox.square(dimension: full),
+              errorWidget: SizedBox.square(dimension: full),
             ),
           ),
         );

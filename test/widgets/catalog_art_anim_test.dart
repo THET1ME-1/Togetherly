@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/widgets/common/ambient_image.dart';
 import 'package:love_app/widgets/common/guide_mascot.dart';
 
 /// Облачко меняет сцену по касанию, по настроению, по выбору пола, и каждая
@@ -26,10 +27,16 @@ void main() {
     }
   });
 
-  test('картинка из сети строится с прежним кадром до готовности новой', () {
-    final image = catalogArtImage('https://example.com/a.webp', side: 100, decode: 240);
+  testWidgets('картинка из сети строится с прежним кадром до готовности новой', (tester) async {
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: catalogArtImage('https://example.com/a.webp', side: 100, decode: 240),
+    ));
+    final image = tester.widget<Image>(find.byType(Image));
     expect(image.gaplessPlayback, isTrue);
-    expect(image.image, isA<ResizeImage>());
-    expect((image.image as ResizeImage).width, 240);
+    // Кадры — от общих часов анимаций, разжатие — до ступени 240.
+    expect(image.image, isA<AmbientImageProvider>());
+    expect((image.image as AmbientImageProvider).width, 240);
+    await tester.pumpWidget(const SizedBox());
   });
 }

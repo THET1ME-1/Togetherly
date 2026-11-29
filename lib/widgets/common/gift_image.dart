@@ -1,8 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/catalog_service.dart';
-import '../../services/offline/media_view_cache.dart';
+import 'ambient_image.dart';
 
 /// Рисунок подарка: живая анимация из серверного каталога, а пока её нет
 /// (каталог не пришёл, нет сети, старая запись) — неподвижный кадр из сборки
@@ -65,17 +64,16 @@ class GiftImage extends StatelessWidget {
           builder: (context, _) {
             final url = CatalogService.instance.giftArt(giftKey)?.urlFor(side, animated: animated);
             if (url == null) return still;
-            return CachedNetworkImage(
-              cacheManager: OfflineImageCacheManager.instance,
-              imageUrl: url,
+            // Кадры — от общих часов анимаций (`AmbientNetworkImage`).
+            return AmbientNetworkImage(
+              url,
               width: full,
               height: full,
-              memCacheWidth: decode,
-              memCacheHeight: decode,
+              decodeWidth: decode,
+              decodeHeight: decode,
               fit: BoxFit.contain,
-              fadeInDuration: Duration.zero,
-              placeholder: (_, _) => still,
-              errorWidget: (_, _, _) => still,
+              placeholder: still,
+              errorWidget: still,
             );
           },
         ),

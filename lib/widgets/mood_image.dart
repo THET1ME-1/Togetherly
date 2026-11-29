@@ -1,9 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/mood_entry.dart';
 import '../theme/theme_scope.dart';
-import '../services/offline/media_view_cache.dart';
+import 'common/ambient_image.dart';
 
 /// Единый рендер картинки настроения по [imagePath].
 ///
@@ -76,17 +75,19 @@ class MoodImage extends StatelessWidget {
 
     // Пак могли перезалить — тогда в отметке лежит адрес удалённого файла.
     // Берём тот же стикер по актуальному адресу из каталога.
-    return CachedNetworkImage(
-      cacheManager: OfflineImageCacheManager.instance,
-      imageUrl: MoodOption.freshRemotePath(imagePath) ?? imagePath,
+    // Кадры живых котиков — от общих часов анимаций (`AmbientNetworkImage`):
+    // сетка календаря с анимированными днями иначе держала главную на
+    // кадре за кадром (замер 29.11.2026).
+    return AmbientNetworkImage(
+      MoodOption.freshRemotePath(imagePath) ?? imagePath,
       fit: fit,
       width: width,
       height: height,
-      memCacheWidth: decodeWidth,
-      memCacheHeight: decodeHeight,
+      decodeWidth: decodeWidth,
+      decodeHeight: decodeHeight,
       fadeInDuration: const Duration(milliseconds: 150),
-      placeholder: (_, __) => SizedBox(width: width, height: height),
-      errorWidget: (ctx, __, ___) => _fallback(ctx),
+      placeholder: SizedBox(width: width, height: height),
+      errorWidget: Builder(builder: _fallback),
     );
   }
 

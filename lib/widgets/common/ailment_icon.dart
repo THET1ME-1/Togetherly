@@ -1,8 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/catalog_service.dart';
-import '../../services/offline/media_view_cache.dart';
+import 'ambient_image.dart';
 
 /// Значок самочувствия той же рукой, что значки профиля (манера Overrule,
 /// макет https://claude.ai/artifact/M3UZu6LaLaASi6TFXXFimC).
@@ -50,16 +49,15 @@ class AilmentIcon extends StatelessWidget {
           final still = !animated || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
           final url = CatalogService.instance.ailmentArt(id)?.urlFor(size, animated: !still);
           if (url == null) return fallback;
-          return CachedNetworkImage(
-            cacheManager: OfflineImageCacheManager.instance,
-            imageUrl: url,
+          // Кадры — от общих часов анимаций (`AmbientNetworkImage`).
+          return AmbientNetworkImage(
+            url,
             width: size,
             height: size,
             fit: BoxFit.contain,
-            memCacheWidth: decode,
-            fadeInDuration: Duration.zero,
-            placeholder: (_, _) => fallback,
-            errorWidget: (_, _, _) => fallback,
+            decodeWidth: decode,
+            placeholder: fallback,
+            errorWidget: fallback,
           );
         },
       ),

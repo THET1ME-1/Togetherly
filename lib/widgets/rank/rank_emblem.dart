@@ -1,9 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../dict_strings.dart';
 import '../../services/catalog_service.dart';
-import '../../services/offline/media_view_cache.dart';
+import '../common/ambient_image.dart';
 
 /// Название звания на языке интерфейса.
 String hourRankName(int rank) => trKey('hrank_$rank');
@@ -56,16 +55,16 @@ class RankEmblem extends StatelessWidget {
         final full = side * _canvas;
         final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
         final decode = (full * dpr).round();
-        Widget img = CachedNetworkImage(
-          cacheManager: OfflineImageCacheManager.instance,
-          imageUrl: url,
+        // Кадры — от общих часов анимаций (`AmbientNetworkImage`).
+        Widget img = AmbientNetworkImage(
+          url,
           width: full,
           height: full,
-          memCacheWidth: decode,
-          memCacheHeight: decode,
-          fadeInDuration: Duration.zero,
-          placeholder: (_, _) => SizedBox.square(dimension: full),
-          errorWidget: (_, _, _) => SizedBox.square(dimension: full),
+          fit: null,
+          decodeWidth: decode,
+          decodeHeight: decode,
+          placeholder: SizedBox.square(dimension: full),
+          errorWidget: SizedBox.square(dimension: full),
         );
         if (locked) img = ColorFiltered(colorFilter: _grey, child: img);
         return Semantics(

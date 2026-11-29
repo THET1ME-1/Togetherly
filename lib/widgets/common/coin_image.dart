@@ -1,8 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/catalog_service.dart';
-import '../../services/offline/media_view_cache.dart';
+import 'ambient_image.dart';
 
 /// Текст, где эмодзи 🪙 — только метка места: вместо него встаёт живая монета
 /// TY ростом со строку. Системный эмодзи у каждого телефона свой и выбивается
@@ -58,17 +57,16 @@ class CoinImage extends StatelessWidget {
       builder: (context, _) {
         final url = CatalogService.instance.giftArt('coin')?.urlFor(side);
         if (url == null) return still;
-        return CachedNetworkImage(
-          cacheManager: OfflineImageCacheManager.instance,
-          imageUrl: url,
+        // Кадры — от общих часов анимаций (`AmbientNetworkImage`).
+        return AmbientNetworkImage(
+          url,
           width: side,
           height: side,
-          memCacheWidth: decode,
-          memCacheHeight: decode,
+          decodeWidth: decode,
+          decodeHeight: decode,
           fit: BoxFit.contain,
-          fadeInDuration: Duration.zero,
-          placeholder: (_, _) => still,
-          errorWidget: (_, _, _) => still,
+          placeholder: still,
+          errorWidget: still,
         );
       },
     );

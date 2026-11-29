@@ -1,11 +1,10 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/chat_reaction.dart';
 import '../../services/catalog_service.dart';
-import '../../services/offline/media_view_cache.dart';
+import '../common/ambient_image.dart';
 
 /// Реакция чата рисунком той же руки, что значки.
 ///
@@ -50,16 +49,15 @@ class ReactionArt extends StatelessWidget {
         builder: (context, _) {
           final url = CatalogService.instance.reactionArt(r.id)?.urlFor(size, animated: true);
           if (url == null) return still;
-          return CachedNetworkImage(
-            cacheManager: OfflineImageCacheManager.instance,
-            imageUrl: url,
+          // Кадры — от общих часов анимаций (`AmbientNetworkImage`).
+          return AmbientNetworkImage(
+            url,
             width: size,
             height: size,
             fit: BoxFit.contain,
-            memCacheWidth: decode,
-            fadeInDuration: Duration.zero,
-            placeholder: (_, _) => still,
-            errorWidget: (_, _, _) => still,
+            decodeWidth: decode,
+            placeholder: still,
+            errorWidget: still,
           );
         },
       ),

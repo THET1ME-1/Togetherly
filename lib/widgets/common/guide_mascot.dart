@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/catalog_service.dart';
-import '../../services/offline/media_view_cache.dart';
+import 'ambient_image.dart';
 
 /// Облачко-гид: анимированный WebP из серверного каталога (вид `art`, ключ
 /// `guide_<имя>`). Анимации запекает мастерская значков (`bake_guide.py`),
@@ -43,11 +42,10 @@ String? _artUrl(String key, int decode, {String? fallbackKey}) {
   return decode > 240 ? (art?.lgUrl ?? art?.smUrl) : (art?.smUrl ?? art?.lgUrl);
 }
 
-ImageProvider _artProvider(String url, int decode) => ResizeImage(
-      CachedNetworkImageProvider(url, cacheManager: OfflineImageCacheManager.instance),
-      width: decode,
-      height: decode,
-    );
+/// Кадры анимации меняются от общих часов (`AmbientImageProvider`): у
+/// стандартной анимации на каждую картинку свой таймер, и Ту, гид и игрушки
+/// ёлки вместе держали экран на кадре за кадром.
+ImageProvider _artProvider(String url, int decode) => AmbientImageProvider(url, width: decode, height: decode);
 
 /// Картинка анимации. Смена сцены идёт без затухания и без пустого места:
 /// до готовности новой стоит прежний кадр (`gaplessPlayback`). Прежде
