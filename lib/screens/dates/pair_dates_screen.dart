@@ -176,9 +176,11 @@ class _PairDatesScreenState extends State<PairDatesScreen> {
     );
   }
 
+  // Общий стиль заголовка секции, как во всём приложении (сторож —
+  // test/theme/section_label_test.dart).
   Widget _sectionTitle(ColorScheme cs, String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-        child: Text(text, style: AppFonts.unbounded(size: 14, weight: 700, color: cs.onSurfaceVariant)),
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+        child: Text(text.toUpperCase(), style: ProfileTheme.sectionLabel(cs)),
       );
 
   Widget _group(ColorScheme cs, List<Widget> rows) => Container(

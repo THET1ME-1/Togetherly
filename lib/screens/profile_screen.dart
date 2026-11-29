@@ -188,11 +188,6 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// экран, а `context` у ушедшего состояния бросает null check.
   AppTheme get _t => rememberedTheme;
 
-  /// M3-схема экрана, выведенная из [AppTheme.primary] темы как seed
-  /// (вибрант, как в Kadr). Кэшируется по идентичности темы, чтобы не гонять
-  /// `fromSeed` на каждый вызов примитива.
-  Object? _csSig;
-  ColorScheme? _csCache;
 
   /// Свёрнутость секций «Оформление»-стиля (по ключу секции).
   ///
@@ -205,30 +200,15 @@ class _ProfileScreenState extends State<ProfileScreen>
   String? _bannerPath;
   WeekStats? _ownWeek; // мои «Я скучаю» по дням недели
 
-  ColorScheme get _cs {
-    // Схема профиля совпадает с темой приложения: тот же сырой акцент палитры,
-    // тот же вариант (Мягко/Сочно/Точь-в-точь) и та же яркость.
-    final ud = widget.userData;
-    // `paletteByIndex` про свои темы не знает и на их индексе отдаёт первую
-    // готовую — из-за этого экран «Оформление» оставался розовым даже там,
-    // где человек уже выбрал свой цвет.
-    final seed = paletteFor(
-      ud.previewThemeId ?? ud.themeId,
-      ud.customThemes,
-    ).accent;
-    final b = _t.brightness;
-    final flavor = ud.themeFlavor;
-    final sig = Object.hash(seed.toARGB32(), b, flavor);
-    if (_csSig != sig || _csCache == null) {
-      _csSig = sig;
-      _csCache = ColorScheme.fromSeed(
-        seedColor: seed,
-        brightness: b,
-        dynamicSchemeVariant: flavor.variant,
-      );
-    }
-    return _csCache!;
-  }
+  /// M3-схема профиля и всего, что открывается отсюда (настройки, листы) —
+  /// та же, что у остального приложения: тема человека с превью, вариантом
+  /// и AMOLED, со своими ручными цветами.
+  ///
+  /// До 29.11.2026 профиль считал схему сам, `fromSeed` от акцента палитры, и
+  /// ручные цвета темы терялись: в «Новом годе» всё приложение красное, а
+  /// профиль и настройки коричневые, в тёмной — коричневый фон вместо ночного
+  /// синего. Так было во всех темах. Схему кэширует сама тема.
+  ColorScheme get _cs => ProfileTheme.schemeFor(widget.userData.theme);
 
   /// UID of the partner selected in the profile (null = first from active group)
   String? _selectedPartnerUid;

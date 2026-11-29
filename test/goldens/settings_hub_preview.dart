@@ -6,16 +6,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/custom_theme.dart';
 import 'package:love_app/screens/settings_screen.dart';
 import 'package:love_app/theme/app_palettes.dart';
+import 'package:love_app/theme/profile_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Главный экран настроек и экраны разделов — на глаз, розовая тема.
 ///
 /// Имя без `_test`: файл для глаз, обычный `flutter test` его не подхватывает.
 /// Запуск: `flutter test test/goldens/settings_hub_preview.dart`, картинки в
-/// `build/settings-hub/` (main, look, home, data, about, account; светлая и
-/// тёмная главная).
+/// `build/settings-hub/` (main-<тема>-<яркость>, look, home, data, about,
+/// account).
 Future<void> _loadFont(String family, List<String> paths) async {
   final loader = FontLoader(family);
   var any = false;
@@ -51,12 +53,20 @@ void main() {
     });
   }
 
-  for (final b in [Brightness.light, Brightness.dark]) {
-    testWidgets('настройки ${b.name}', (tester) async {
+  // Розовая — разделы целиком; «Новый год» (27) — главная в обеих яркостях:
+  // схема та же, что у профиля (`ProfileTheme.schemeFor` темы человека).
+  for (final (id, b) in [
+    (1, Brightness.light),
+    (1, Brightness.dark),
+    (27, Brightness.light),
+    (27, Brightness.dark),
+  ]) {
+    testWidgets('настройки $id ${b.name}', (tester) async {
       tester.view.physicalSize = const Size(393 * 2, 1700 * 2);
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
-      final cs = buildAppTheme(kPalettes[1], b).scheme!;
+      final cs = ProfileTheme.schemeFor(
+          buildAppTheme(paletteFor(id, const []), b));
 
       await tester.pumpWidget(RepaintBoundary(
         key: const ValueKey('shot'),
@@ -100,8 +110,8 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      await shoot(tester, 'main-${b.name}');
-      if (b == Brightness.dark) return;
+      await shoot(tester, 'main-$id-${b.name}');
+      if (id != 1 || b == Brightness.dark) return;
 
       for (final k in ['look', 'home', 'data', 'about', 'account']) {
         await tester.tap(find.byKey(ValueKey('settings-$k')));
