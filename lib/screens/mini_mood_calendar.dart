@@ -419,16 +419,19 @@ class _DayCellState extends State<_DayCell> with TickerProviderStateMixin {
       _displayFactor = 0.0;
     }
 
-    // Запускаем новый ticker если это "сегодня" и его нет
+    // Тикер «сегодня» работает, только пока заливка догоняет цель, а цель
+    // раз в 10 секунд пересчитывает [_wake]. Доля дня растёт на 0,0001 раз
+    // в 8,6 с, а вечный тикер требовал кадр 120 раз в секунду, и каждый
+    // кадр пересобирал весь экран — выборочный профиль 29.11.2026 поставил
+    // его первым в списке пустых кадров главной.
     if (isToday && _chaseTicker == null) {
-      try {
-        _chaseTicker = createTicker(_onChaseTick)..start();
-        debugPrint(
-          '_DayCell: Ticker started for date=${widget.date}, theme=${widget.theme.name}',
-        );
-      } catch (e) {
-        debugPrint('Error creating ticker for day cell: $e');
-      }
+      _chaseTicker = createTicker(_onChaseTick)..start();
+    }
+    if (isToday) {
+      _wake ??= Timer.periodic(const Duration(seconds: 10), (_) => _kick());
+    } else {
+      _wake?.cancel();
+      _wake = null;
     }
 
     // Сброс анимации если дата изменилась
@@ -440,6 +443,7 @@ class _DayCellState extends State<_DayCell> with TickerProviderStateMixin {
     if (dateChanged && isToday) {
       _displayFactor = 0.0; // новый день — заполнение начинается с нуля
       _playNewDayPulse();
+      _kick();
     }
   }
 
@@ -512,7 +516,20 @@ class _DayCellState extends State<_DayCell> with TickerProviderStateMixin {
       if (mounted) {
         setState(() {});
       }
+    } else if (_displayFactor == target || diff.abs() <= 0.0005) {
+      // Догнали: стоим до следующей побудки.
+      _chaseTicker?.stop();
     }
+  }
+
+  /// Таймер побудки заливки «сегодня».
+  Timer? _wake;
+
+  /// Разбудить догоняющий тикер: цель могла сдвинуться.
+  void _kick() {
+    if (!mounted || !isToday) return;
+    final t = _chaseTicker;
+    if (t != null && !t.isActive) t.start();
   }
 
   @override
@@ -538,6 +555,7 @@ class _DayCellState extends State<_DayCell> with TickerProviderStateMixin {
   @override
   void dispose() {
     _timer?.cancel();
+    _wake?.cancel();
     _chaseTicker?.dispose();
     _newDayPulseController?.dispose();
     super.dispose();
