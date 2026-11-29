@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/snow_fall.dart';
 import '../../theme/app_theme.dart';
+import '../common/ambient_clock.dart';
 
 /// Снегопад темы «Новый год» за интерфейсом, под всеми вкладками: хлопья в
 /// три глубины и изредка снежки.
@@ -24,40 +25,49 @@ class ThemeSnowLayer extends StatefulWidget {
 /// Картинка снежка — тот же снежок мастерской, что на значке темы.
 const String kSnowballAsset = 'assets/images/themes/newyear_badge.webp';
 
-class ThemeSnowLayerState extends State<ThemeSnowLayer> with SingleTickerProviderStateMixin {
-  // Часы снегопада: длиннее любого полёта, дальше идут по кругу.
-  late final AnimationController _clock =
-      AnimationController(vsync: this, duration: const Duration(seconds: 3600));
+class ThemeSnowLayerState extends State<ThemeSnowLayer> with AmbientTickerMixin {
+  // Снег идёт от общих часов фоновых анимаций (30 тиков в секунду), а не от
+  // своего контроллера на каждый кадр экрана: снег лежит под всеми
+  // вкладками и падает всегда, и с контроллером телефон пересобирал весь
+  // экран 120 раз в секунду даже на неподвижной ленте (замер 29.11.2026).
+  late final AmbientTicker _clock = createAmbientTicker(_onTick);
+  final ValueNotifier<double> _time = ValueNotifier(0);
   final List<SnowFlake> _flakes = snowFlakes();
   final Set<int> _caught = {};
   final List<_Poof> _poofs = [];
   Size _size = Size.zero;
   bool _still = false;
 
-  double get _seconds => _clock.value * 3600;
+  // Часы снегопада идут по кругу в час: длиннее любого полёта.
+  double get _seconds => _time.value;
+
+  void _onTick(Duration elapsed) => _time.value = (elapsed.inMicroseconds / 1e6) % 3600;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = MediaQuery.disableAnimationsOf(context);
-    if (_still) {
-      _clock.stop();
-    } else if (!_clock.isAnimating && widget.theme.bgSnow != null) {
-      _clock.repeat();
-    }
+    _sync();
   }
 
   @override
   void didUpdateWidget(ThemeSnowLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
     final on = widget.theme.bgSnow != null && !_still;
-    if (on && !_clock.isAnimating) _clock.repeat();
-    if (!on && _clock.isAnimating) _clock.stop();
+    if (on) {
+      _clock.start();
+    } else {
+      _clock.stop();
+    }
   }
 
   @override
   void dispose() {
-    _clock.dispose();
+    _time.dispose();
     super.dispose();
   }
 
@@ -86,32 +96,37 @@ class ThemeSnowLayerState extends State<ThemeSnowLayer> with SingleTickerProvide
         child: RepaintBoundary(
           child: LayoutBuilder(builder: (context, box) {
             _size = Size(box.maxWidth, box.maxHeight);
-            return AnimatedBuilder(
-              animation: _clock,
-              builder: (context, _) {
+            return ValueListenableBuilder<double>(
+              valueListenable: _time,
+              builder: (context, _, _) {
                 final t = _still ? 4.0 : _seconds;
                 _poofs.removeWhere((p) => t - p.born > 0.9 || t < p.born);
                 final balls = _still ? const <Snowball>[] : snowballsAt(_size, t, _caught);
-                return Opacity(
-                  opacity: snow.opacity,
-                  child: Stack(
-                    clipBehavior: Clip.hardEdge,
-                    children: [
-                      Positioned.fill(child: CustomPaint(painter: _FlakesPainter(_flakes, t, snow.rim))),
-                      for (final b in balls)
-                        Positioned(
-                          left: b.at.dx - b.radius * 1.15,
-                          top: b.at.dy - b.radius * 1.15,
-                          width: b.radius * 2.3,
-                          height: b.radius * 2.3,
-                          child: Transform.rotate(
-                            angle: b.turn,
-                            child: Image.asset(kSnowballAsset, gaplessPlayback: true, filterQuality: FilterQuality.medium),
+                // Прозрачность темы — прямо в краски, без `Opacity` над всем
+                // слоем: тот рисовал весь снег в отдельный слой каждый кадр.
+                final fade = snow.opacity;
+                return Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    Positioned.fill(child: CustomPaint(painter: _FlakesPainter(_flakes, t, snow.rim, fade))),
+                    for (final b in balls)
+                      Positioned(
+                        left: b.at.dx - b.radius * 1.15,
+                        top: b.at.dy - b.radius * 1.15,
+                        width: b.radius * 2.3,
+                        height: b.radius * 2.3,
+                        child: Transform.rotate(
+                          angle: b.turn,
+                          child: Image.asset(
+                            kSnowballAsset,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.medium,
+                            opacity: fade < 1 ? AlwaysStoppedAnimation(fade) : null,
                           ),
                         ),
-                      if (_poofs.isNotEmpty) Positioned.fill(child: CustomPaint(painter: _PoofPainter(_poofs, t))),
-                    ],
-                  ),
+                      ),
+                    if (_poofs.isNotEmpty) Positioned.fill(child: CustomPaint(painter: _PoofPainter(_poofs, t, fade))),
+                  ],
                 );
               },
             );
@@ -129,10 +144,13 @@ class _Poof {
 }
 
 class _FlakesPainter extends CustomPainter {
-  _FlakesPainter(this.flakes, this.t, this.rim);
+  _FlakesPainter(this.flakes, this.t, this.rim, this.fade);
   final List<SnowFlake> flakes;
   final double t;
   final Color rim;
+
+  /// Прозрачность снега темы.
+  final double fade;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -142,23 +160,24 @@ class _FlakesPainter extends CustomPainter {
     for (final f in flakes) {
       final p = flakePosition(f, size, t);
       if (hasRim) {
-        edge.color = rim.withValues(alpha: rim.a * f.alpha);
+        edge.color = rim.withValues(alpha: rim.a * f.alpha * fade);
         canvas.drawCircle(p, f.radius + 0.9, edge);
       }
-      white.color = Colors.white.withValues(alpha: f.alpha);
+      white.color = Colors.white.withValues(alpha: f.alpha * fade);
       canvas.drawCircle(p, f.radius, white);
     }
   }
 
   @override
-  bool shouldRepaint(_FlakesPainter old) => old.t != t || old.rim != rim;
+  bool shouldRepaint(_FlakesPainter old) => old.t != t || old.rim != rim || old.fade != fade;
 }
 
 /// Крошки пойманного снежка: десять комочков разлетаются и падают за 0,9 с.
 class _PoofPainter extends CustomPainter {
-  _PoofPainter(this.poofs, this.t);
+  _PoofPainter(this.poofs, this.t, this.fade);
   final List<_Poof> poofs;
   final double t;
+  final double fade;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -169,7 +188,7 @@ class _PoofPainter extends CustomPainter {
       ..strokeWidth = 1.4;
     for (final p in poofs) {
       final u = (t - p.born).clamp(0.0, 0.9);
-      final fade = 1 - u / 0.9;
+      final fade = (1 - u / 0.9) * this.fade;
       for (var i = 0; i < 10; i++) {
         final a = i / 10 * 2 * math.pi + 0.3 * math.sin(i * 2.7);
         final speed = 60 + 40 * ((i * 37) % 10) / 10;

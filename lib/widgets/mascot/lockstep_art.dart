@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 
 import '../../services/offline/media_view_cache.dart';
+import '../common/ambient_clock.dart';
 
 /// Какие слои пора сменить на следующий кадр: те, чьё время [dues] уже
 /// подошло к [elapsed].
@@ -75,8 +75,10 @@ class LockstepArt extends StatefulWidget {
   State<LockstepArt> createState() => _LockstepArtState();
 }
 
-class _LockstepArtState extends State<LockstepArt> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
+class _LockstepArtState extends State<LockstepArt> with AmbientTickerMixin {
+  // От общих часов фоновых анимаций: кадры слоёв по 50 мс, а свой тикер
+  // просил кадр экрана на каждом обновлении, пока Ту в одежде на экране.
+  late final AmbientTicker _ticker = createAmbientTicker(_tick);
   List<ui.Codec> _codecs = const [];
   List<LockstepLayer> _shownLayers = const [];
   List<ui.Image?> _frames = const [];

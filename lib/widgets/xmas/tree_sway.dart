@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../models/xmas_tree_geometry.dart';
+import '../common/ambient_clock.dart';
 import 'tree_draw.dart';
 
 /// Поворот ёлки в момент [phase] (доля семисекундного круга) при размахе
@@ -26,8 +27,12 @@ class XtSway extends StatefulWidget {
   State<XtSway> createState() => _XtSwayState();
 }
 
-class _XtSwayState extends State<XtSway> with TickerProviderStateMixin {
-  late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 7));
+class _XtSwayState extends State<XtSway> with TickerProviderStateMixin, AmbientTickerMixin {
+  // Круг качания — от общих часов фоновых анимаций (30 тиков в секунду):
+  // свой контроллер просил кадр на каждом обновлении экрана, и плитка ёлки
+  // держала главную на 120 кадрах в секунду без остановки (замер 29.11.2026).
+  late final AmbientTicker _clock = createAmbientTicker(_onClock);
+  double _phase = 0;
   late final AnimationController _amp = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 700),
@@ -36,10 +41,11 @@ class _XtSwayState extends State<XtSway> with TickerProviderStateMixin {
   final ValueNotifier<double> _yaw = ValueNotifier(kXtYaw);
   bool _still = false;
 
+  static const int _periodUs = 7000000;
+
   @override
   void initState() {
     super.initState();
-    _clock.addListener(_tick);
     _amp.addListener(_tick);
   }
 
@@ -50,8 +56,8 @@ class _XtSwayState extends State<XtSway> with TickerProviderStateMixin {
     if (_still) {
       _clock.stop();
       _yaw.value = kXtYaw;
-    } else if (!_clock.isAnimating) {
-      _clock.repeat();
+    } else {
+      _clock.start();
     }
   }
 
@@ -61,14 +67,18 @@ class _XtSwayState extends State<XtSway> with TickerProviderStateMixin {
     if (old.calm != widget.calm) _amp.animateTo(widget.calm ? 0 : 1, curve: Curves.easeInOut);
   }
 
+  void _onClock(Duration elapsed) {
+    _phase = (elapsed.inMicroseconds % _periodUs) / _periodUs;
+    _tick();
+  }
+
   void _tick() {
     if (_still) return;
-    _yaw.value = xtSwayYaw(_clock.value, _amp.value);
+    _yaw.value = xtSwayYaw(_phase, _amp.value);
   }
 
   @override
   void dispose() {
-    _clock.dispose();
     _amp.dispose();
     _yaw.dispose();
     super.dispose();

@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../services/offline/media_view_cache.dart';
+import '../common/ambient_clock.dart';
 
 /// Анимированный WebP, который крутит кадры сам, а не через [Image].
 ///
@@ -176,10 +177,13 @@ class ChestFrames extends StatefulWidget {
   State<ChestFrames> createState() => _ChestFramesState();
 }
 
-class _ChestFramesState extends State<ChestFrames> with SingleTickerProviderStateMixin {
+class _ChestFramesState extends State<ChestFrames> with AmbientTickerMixin {
   // Создаётся в initState, а не лениво: иначе виджет, закрытый до загрузки
   // файла, создавал бы тикер впервые в dispose — на уже отцепленном элементе.
-  late final Ticker _ticker;
+  // Тикер от общих часов фоновых анимаций: кадры файла по 50–60 мс, а свой
+  // тикер просил кадр экрана 120 раз в секунду, пока телевизор сундука
+  // стоял на главной (замер 29.11.2026).
+  late final AmbientTicker _ticker;
   ui.Codec? _codec;
   ui.Image? _image;
   int _index = 0;
@@ -210,7 +214,7 @@ class _ChestFramesState extends State<ChestFrames> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker(_onTick);
+    _ticker = createAmbientTicker(_onTick);
     _start();
   }
 
@@ -322,6 +326,10 @@ class _ChestFramesState extends State<ChestFrames> with SingleTickerProviderStat
         }
         _decoding = false;
         _ready = frame;
+        // Срок кадра уже пришёл (первый кадр, или распаковка опоздала) —
+        // показать сразу, не дожидаясь следующего тика часов.
+        final now = _ticker.elapsed;
+        if (now != null && !_ticker.muted && now >= _due && !_switching && !_finishing) _onTick(now);
       },
       onError: (Object _) {
         // Декодер закрыли сменой файла — новый запуск уже идёт сам.
