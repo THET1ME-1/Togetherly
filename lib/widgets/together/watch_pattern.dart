@@ -31,6 +31,10 @@ const Map<WatchMotifs, List<String>> _kinds = {
   WatchMotifs.newYear: ['gift', 'bauble', 'star', 'firtree', 'mitten', 'cane', 'quarter'],
 };
 
+/// Раскладка узора плитки Ту на главной: подарок, шар / звезда, ёлочка —
+/// выбрана владельцем на превью 29.11.2026.
+final int kTuTilePatternSeed = watchPatternSeed('mascot_2');
+
 /// Знаки, которые кладутся с поворотом на четверть круга.
 const Set<String> _rotating = {'quarter', 'half', 'clap', 'film', 'ticket', 'die'};
 

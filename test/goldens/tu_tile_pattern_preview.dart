@@ -93,6 +93,12 @@ void main() {
       }
     }
 
+    // раскладка плитки Ту в приложении — выбранная владельцем
+    expect(
+      [for (final c in watchPatternCells(WatchMotifs.newYear, kTuTilePatternSeed, 2, 2)) c.kind],
+      ['gift', 'bauble', 'star', 'firtree'],
+    );
+
     // все знаки крупно, по клетке 96 точек
     const kinds = ['gift', 'bauble', 'star', 'firtree', 'mitten', 'cane'];
     final key = GlobalKey();

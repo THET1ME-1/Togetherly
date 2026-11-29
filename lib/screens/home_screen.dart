@@ -5260,10 +5260,12 @@ class _MascotButtonState extends State<_MascotButton> {
       color: cs.secondaryContainer,
       onTap: widget.onTap,
       // Узор как у плиток экрана «Смотрим», знаки новогодние (владелец,
-      // 29.11.2026). Раскладка — от маскота пары: не скачет между заходами.
+      // 29.11.2026). Раскладка одна у всех — та, что владелец выбрал на
+      // превью («вот это прикольно»): подарок, шар, звезда, ёлочка. От
+      // маскота она выпадала бы с повторами (два подарка, две варежки).
       corner: WatchPattern(
         motifs: WatchMotifs.newYear,
-        seed: watchPatternSeed(mascot?.id ?? 'tu'),
+        seed: kTuTilePatternSeed,
         tones: watchPatternTones(cs.secondaryContainer),
         cols: 2,
         rows: 2,
