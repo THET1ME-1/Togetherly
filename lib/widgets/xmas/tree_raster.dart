@@ -50,6 +50,24 @@ class XtTreeRaster {
   /// 70 МБ, и с плиткой главной всё помещается в [budgetBytes].
   static const int maxSidePx = 1400;
 
+  /// Высота полосы растра в точках: полоса ёлки в 1400 точек — несколько
+  /// миллисекунд видеочипа, кадр экрана 120 Гц не ждёт.
+  static const int stripPx = 160;
+
+  /// Все позы качания этого размера готовы: ёлка может качаться без рывков.
+  /// Пока нет — стоит на средней позе.
+  static bool allReady(String kind, {required bool garland, required double side, required double dpr, bool lit = false}) =>
+      (_ready['${_kind(kind, lit)}|$garland|${_px(side, dpr)}']?.length ?? 0) >= poses;
+
+  /// Заранее растрировать одну среднюю позу (экран ёлки открывается с
+  /// главной — с ней ёлка видна сразу, остальные позы готовятся следом).
+  static Future<void> prewarm(String kind,
+      {required bool garland, required double side, required double dpr, bool lit = false}) async {
+    final k = _kind(kind, lit);
+    await _measure(k, garland);
+    _want(k, garland, _px(side, dpr), (poses - 1) / 2, all: false);
+  }
+
   /// Готова новая картинка или края слоёв: слоям пора перерисоваться.
   static final ValueNotifier<int> ready = ValueNotifier(0);
 
@@ -100,6 +118,7 @@ class XtTreeRaster {
       required double side,
       required double dpr,
       bool lit = false,
+      bool sways = true,
       double opacity = 1}) {
     final k = _kind(kind, lit);
     final box = _bounds['$k|$garland|$part'];
@@ -110,7 +129,7 @@ class XtTreeRaster {
     if (box.isEmpty) return true; // слоя нет (звезду сняли)
     final px = _px(side, dpr);
     final at = poseAt(yaw);
-    _want(k, garland, px, at);
+    _want(k, garland, px, at, all: sways);
     final a = _nearestReady(k, garland, px, at);
     if (a == null) return true;
     // Соседняя поза поверх с долей прозрачности — только когда готова и она:
@@ -172,14 +191,17 @@ class XtTreeRaster {
   }
 
   /// Заказать позы этого размера: нужные сейчас — первыми, остальные следом.
-  static void _want(String k, bool garland, int px, double at) {
+  /// Стоящей ёлке ([all] = false) — только поза, на которой она стоит.
+  static void _want(String k, bool garland, int px, double at, {bool all = true}) {
     if (PerfAblate.off('tree')) return;
     final tag = '$k|$garland|$px';
     _asked[tag] = _clock.elapsedMilliseconds;
     final lo = at.floor();
-    final order = <int>[
-      for (var d = 0; d < poses; d++) ...[lo - d, lo + 1 + d],
-    ].where((p) => p >= 0 && p < poses).toSet();
+    final order = all
+        ? <int>[
+            for (var d = 0; d < poses; d++) ...[lo - d, lo + 1 + d],
+          ].where((p) => p >= 0 && p < poses).toSet()
+        : <int>{lo.clamp(0, poses - 1), if (at - lo > 0.02) (lo + 1).clamp(0, poses - 1)};
     var added = false;
     for (final p in order) {
       final key = '$tag|$p';
@@ -229,21 +251,46 @@ class XtTreeRaster {
       final pix = _pixelBox(e.value, s);
       final w = math.max(1, pix.width.round());
       final h = math.max(1, pix.height.round());
-      final r = ui.PictureRecorder();
-      final c = ui.Canvas(r)
-        ..translate(-pix.left, -pix.top)
-        ..scale(s)
-        ..translate(8, 8);
       final pic = layers[part];
-      if (pic != null) c.drawPicture(pic);
-      final rec = r.endRecording();
-      final img = await rec.toImage(w, h);
-      rec.dispose();
+      // Полосами по [stripPx] точек, кадр экрана между ними: растр картинок и
+      // кадров идёт одним потоком видеочипа. Слой целиком (1400 точек)
+      // держал его десятки миллисекунд, и при открытии ёлки на экране 120 Гц
+      // шло 21–25 кадров в секунду (замер 29.11.2026). Пути вне полосы
+      // отсекаются по своим краям, поэтому полоса стоит долю слоя.
+      final strips = <(ui.Image, int)>[];
+      for (var y0 = 0; y0 < h; y0 += stripPx) {
+        final sh = math.min(stripPx, h - y0);
+        final r = ui.PictureRecorder();
+        final c = ui.Canvas(r)
+          ..clipRect(ui.Rect.fromLTWH(0, 0, w.toDouble(), sh.toDouble()))
+          ..translate(-pix.left, -pix.top - y0)
+          ..scale(s)
+          ..translate(8, 8);
+        if (pic != null) c.drawPicture(pic);
+        final rec = r.endRecording();
+        strips.add((await rec.toImage(w, sh), y0));
+        rec.dispose();
+        await yieldFrame();
+      }
+      final ui.Image img;
+      if (strips.length == 1) {
+        img = strips.single.$1;
+      } else {
+        // склейка — только копирование готовых картинок, дёшево
+        final r = ui.PictureRecorder();
+        final c = ui.Canvas(r);
+        for (final (strip, y0) in strips) {
+          c.drawImage(strip, ui.Offset(0, y0.toDouble()), ui.Paint());
+        }
+        final rec = r.endRecording();
+        img = await rec.toImage(w, h);
+        rec.dispose();
+        for (final (strip, _) in strips) {
+          strip.dispose();
+        }
+        await yieldFrame();
+      }
       _store(key, img, w * h * 4);
-      // Между слоями — кадр экрана: растр картинок и кадров идёт одним
-      // потоком, и слои подряд без паузы держали его секундами (замер на
-      // телефоне: первые 4 с после открытия ёлки 12–34 кадра в секунду).
-      await yieldFrame();
     }
     // Поза готова, если ни один её слой не вытеснен, пока делались остальные.
     final all = _bounds.entries.where((e) => e.key.startsWith('${j.k}|${j.garland}|') && !e.value.isEmpty);

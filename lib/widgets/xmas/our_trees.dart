@@ -204,7 +204,7 @@ class _OurTreesScreenState extends State<OurTreesScreen> {
                 decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(22)),
                 child: XtSway(
                   builder: (context, yaw) =>
-                      TreeStage(side: 230, tree: st?.tree ?? const PairTree(), toys: toys, still: true, yaw: yaw),
+                      TreeStage(side: 230, tree: st?.tree ?? const PairTree(), toys: toys, still: true, yaw: yaw, sways: true),
                 ),
               ),
               Padding(

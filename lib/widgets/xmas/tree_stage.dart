@@ -80,7 +80,12 @@ class TreeStage extends StatelessWidget {
     this.yaw = kXtYaw,
     this.lit = false,
     this.light,
+    this.sways = false,
   });
+
+  /// Ёлка качается (`XtSway`): растр готовит все позы качания. Стоящей
+  /// (плитка главной, миниатюры) нужна одна — растр делает только её.
+  final bool sways;
 
   /// Ёлка в вечерней комнате экрана наряжения: хвоя в свете окна и камина,
   /// ореол лампочек и отсвет огня (`xtTreePictures(lit: true)`).
@@ -121,7 +126,7 @@ class TreeStage extends StatelessWidget {
     for (final l in byTier.values) {
       l.sort((a, b) => a.$2.screen.dy.compareTo(b.$2.screen.dy));
     }
-    Widget layer(String part) => _Layer(kind, part, tree.garland, yaw, lit, light);
+    Widget layer(String part) => _Layer(kind, part, tree.garland, yaw, lit, light, sways);
 
     final tiers = xtTiers(kind).length;
     return ListenableBuilder(
@@ -173,9 +178,9 @@ class TreeStage extends StatelessWidget {
 
 /// Слой ёлки, нарисованный кодом при повороте [yaw] (`tree_draw.dart`).
 class _Layer extends StatelessWidget {
-  const _Layer(this.kind, this.part, this.garland, this.yaw, this.lit, this.light);
+  const _Layer(this.kind, this.part, this.garland, this.yaw, this.lit, this.light, this.sways);
   final String kind, part;
-  final bool garland, lit;
+  final bool garland, lit, sways;
   final double yaw;
   final ValueListenable<double>? light;
 
@@ -186,7 +191,7 @@ class _Layer extends StatelessWidget {
       child: IgnorePointer(
         child: CustomPaint(
           painter: _LayerPainter(kind, part, garland, yaw, MediaQuery.devicePixelRatioOf(context), lit,
-              part == 'fire' || part == 'glow' ? (still ? null : light) : null),
+              part == 'fire' || part == 'glow' ? (still ? null : light) : null, sways),
         ),
       ),
     );
@@ -217,10 +222,10 @@ double xtLightOpacity(String part, double? v) {
 class _LayerPainter extends CustomPainter {
   // Края слоя померились — перерисоваться картинкой вместо вектора; свет
   // мерцает — перерисоваться с новой прозрачностью.
-  _LayerPainter(this.kind, this.part, this.garland, this.yaw, this.dpr, this.lit, this.light)
+  _LayerPainter(this.kind, this.part, this.garland, this.yaw, this.dpr, this.lit, this.light, this.sways)
       : super(repaint: light == null ? XtTreeRaster.ready : Listenable.merge([XtTreeRaster.ready, light]));
   final String kind, part;
-  final bool garland, lit;
+  final bool garland, lit, sways;
   final double yaw, dpr;
   final ValueListenable<double>? light;
 
@@ -236,6 +241,7 @@ class _LayerPainter extends CustomPainter {
         side: size.width,
         dpr: dpr,
         lit: lit,
+        sways: sways,
         opacity: xtLightOpacity(part, light?.value))) {
       return;
     }
@@ -258,6 +264,7 @@ class _LayerPainter extends CustomPainter {
       old.garland != garland ||
       old.dpr != dpr ||
       old.lit != lit ||
+      old.sways != sways ||
       old.light != light;
 }
 

@@ -10,8 +10,8 @@ import '../../services/xmas_tree_service.dart';
 import '../../theme/profile_theme.dart';
 import 'home_half_tile.dart';
 import 'tile_frost.dart';
+import 'tree_raster.dart';
 import 'tree_stage.dart';
-import 'tree_sway.dart';
 
 /// Плитка ёлки на главной (декабрь): правая половина блока маскота. Крупно —
 /// сколько игрушек, у пустой — круглая «+», после новой игрушки партнёра —
@@ -39,10 +39,32 @@ class TreeHomeTile extends StatefulWidget {
 }
 
 class _TreeHomeTileState extends State<TreeHomeTile> {
+  Timer? _prewarm;
+
   @override
   void initState() {
     super.initState();
     _bind();
+    // Через 6 с на главной (запуск уже прошёл) — средняя поза вечерней ёлки
+    // экрана наряжения: открытая ёлка видна сразу, а не после растра.
+    _prewarm = Timer(const Duration(seconds: 6), () {
+      if (!mounted) return;
+      final size = MediaQuery.sizeOf(context);
+      final tree = XmasTreeService.instance.state?.tree ?? const PairTree();
+      unawaited(XtTreeRaster.prewarm(
+        tree.kind,
+        garland: tree.garland,
+        side: math.min(size.width * 1.56, size.height * 0.72),
+        dpr: MediaQuery.devicePixelRatioOf(context),
+        lit: true,
+      ));
+    });
+  }
+
+  @override
+  void dispose() {
+    _prewarm?.cancel();
+    super.dispose();
   }
 
   @override
@@ -115,9 +137,11 @@ class _TreeHomeTileState extends State<TreeHomeTile> {
                     right: -20,
                     bottom: -4,
                     child: IgnorePointer(
-                      child: XtSway(
-                        builder: (context, yaw) => TreeStage(side: 100, tree: s?.tree ?? const PairTree(), toys: toys, still: true, yaw: yaw),
-                      ),
+                      // Неподвижная (владелец 29.11.2026: «в главном меню можно
+                      // не анимированную ёлку, и лагать не будет»): качание
+                      // растрировало девять поз при каждом запуске, стоящей
+                      // нужна одна.
+                      child: TreeStage(side: 100, tree: s?.tree ?? const PairTree(), toys: toys, still: true),
                     ),
                   ),
                   HomeHalfTile(

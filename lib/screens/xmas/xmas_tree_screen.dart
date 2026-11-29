@@ -23,6 +23,7 @@ import '../../theme/profile_theme.dart';
 import '../../widgets/common/ambient_clock.dart';
 import '../../widgets/xmas/toy_boxes.dart';
 import '../../widgets/xmas/toy_sheets.dart';
+import '../../widgets/xmas/tree_raster.dart';
 import '../../widgets/xmas/tree_stage.dart';
 import '../../widgets/xmas/tree_sway.dart';
 import '../chest_screen.dart';
@@ -383,9 +384,16 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                   onPanStart: _onPanStart,
                   onPanUpdate: _onPanUpdate,
                   onPanEnd: _onPanEnd,
-                  // игрушка в руке — ёлка перестаёт качаться, чтобы вешать было точно
-                  child: XtSway(
-                    calm: _pick != null || _ghost != null,
+                  // Игрушка в руке — ёлка перестаёт качаться, чтобы вешать было
+                  // точно. И пока не готовы все позы качания, ёлка стоит на
+                  // средней: качаясь, она заказывала бы позы, которых ещё нет.
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: XtTreeRaster.ready,
+                    builder: (context, _, _) => XtSway(
+                    calm: _pick != null ||
+                        _ghost != null ||
+                        !XtTreeRaster.allReady(tree.kind,
+                            garland: tree.garland, side: side, dpr: MediaQuery.devicePixelRatioOf(context), lit: true),
                     builder: (context, yaw) {
                       _yaw = yaw;
                       return TreeStage(
@@ -397,8 +405,10 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                         yaw: yaw,
                         lit: true,
                         light: _ambient,
+                        sways: true,
                       );
                     },
+                  ),
                   ),
                 ),
               ),
