@@ -328,8 +328,14 @@ class XtTreeRaster {
       {required bool garland, required double side, required double dpr, bool lit = false}) async {
     final k = _kind(kind, lit);
     await _measure(k, garland);
-    _want(k, garland, _px(side, dpr), (poses - 1) / 2);
-    await debugIdle();
+    final px = _px(side, dpr);
+    // Заказ повторяется, пока не готовы все позы: очередь выбрасывает размер,
+    // который не просили полторы секунды, а в приложении его просит каждый
+    // кадр. Большая вечерняя ёлка растрируется дольше этого срока.
+    for (var i = 0; i < poses * 2 && (_ready['$k|$garland|$px']?.length ?? 0) < poses; i++) {
+      _want(k, garland, px, (poses - 1) / 2);
+      await debugIdle();
+    }
   }
 
   /// Края слоя [box] (единицы холста) в точках картинки при [scale] точек на
