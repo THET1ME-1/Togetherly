@@ -359,7 +359,12 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                 top: oy,
                 width: _roomW * k,
                 height: _roomH * k,
-                child: PerfAblate.off('dim') ? const _Room() : const ColorFiltered(colorFilter: _roomDim, child: _Room()),
+                // Своим слоем: комната неподвижна, видеочип держит её готовой
+                // картинкой и не перекрашивает фильтром каждый кадр (кадр
+                // экрана ёлки не укладывался в 8,3 мс обновления 120 Гц).
+                child: RepaintBoundary(
+                  child: PerfAblate.off('dim') ? const _Room() : const ColorFiltered(colorFilter: _roomDim, child: _Room()),
+                ),
               ),
               Positioned.fromRect(rect: glass, child: _WindowSnow(anim: _ambient)),
               // отсвет шириной в 600 точек комнаты: камин и пол перед ним
@@ -370,7 +375,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                 top: rug.dy - 1.9 * kb - 28 * kb,
                 width: 310 * kb,
                 height: 56 * kb,
-                child: const IgnorePointer(child: _TreeShadow()),
+                child: const IgnorePointer(child: RepaintBoundary(child: _TreeShadow())),
               ),
               Positioned(
                 left: rug.dx - side / 2,
@@ -435,7 +440,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                   );
                 }),
               // виньетка: панели не лежат на пёстром рисунке, взгляд идёт к ёлке
-              if (!PerfAblate.off('dim')) const Positioned.fill(child: IgnorePointer(child: _Vignette())),
+              if (!PerfAblate.off('dim')) const Positioned.fill(child: IgnorePointer(child: RepaintBoundary(child: _Vignette()))),
               Positioned(
                 left: 0,
                 right: 0,

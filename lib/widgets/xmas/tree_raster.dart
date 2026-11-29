@@ -156,8 +156,16 @@ class XtTreeRaster {
       final paint = ui.Paint()
         ..filterQuality = exact && _res(part) == 1 ? ui.FilterQuality.low : ui.FilterQuality.medium
         ..color = ui.Color.fromRGBO(0, 0, 0, alpha * opacity);
-      // ореол лампочек и отсвет огня светят, а не закрывают: «экран», как в макете
-      if (part == 'glow' || part == 'fire') paint.blendMode = ui.BlendMode.screen;
+      // Ореол лампочек и отсвет огня светят, а не закрывают. В макете —
+      // «экран», но его видеочип смешивает с копией того, что под слоем, на
+      // каждом кадре; сложение для слабого света на вид то же и стоит как
+      // обычная картинка (кадр ёлки не укладывался в 8,3 мс, 29.11.2026).
+      if (part == 'glow' || part == 'fire') {
+        paint.blendMode = ui.BlendMode.plus;
+        // сложение ярче «экрана» на произведение цветов: отсвет огня по
+        // хвое приглушён, чтобы правый бок ёлки совпал с макетом
+        if (part == 'fire') paint.color = ui.Color.fromRGBO(0, 0, 0, alpha * opacity * 0.6);
+      }
       canvas.drawImageRect(
           img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), dst, paint);
     }
