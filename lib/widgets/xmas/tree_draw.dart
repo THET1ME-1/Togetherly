@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../../models/xmas_tree_geometry.dart';
@@ -153,17 +152,27 @@ ui.Color xtEveningTone(ui.Color c, double x, double y) {
   final r = ((xs - 0.55) / 0.3).clamp(0.0, 1.0);
   final f = ((ys - 0.62) / 0.3).clamp(0.0, 1.0);
   final shade = 1 - 0.38 * l - 0.16 * f;
-  double ch(double v, double k, double add, double blue, double warm) {
+  // Отсвет камина: пятно exp(−(dx/34,8)² − (dy/32,5)²) силой 0,55 вокруг
+  // (90,6; 75,5), оранжевое (1; 0,55; 0,22), ложится «экраном» — в макете
+  // отдельным мерцающим слоем, здесь в самом цвете: слой поверх ёлки на
+  // каждом кадре не укладывался в 8,3 мс кадра 120 Гц (29.11.2026). Сила —
+  // средняя за мерцание макета (0,82).
+  final dx = (x - 90.6) / 34.8, dy = (y - 75.5) / 32.5;
+  // 0,7 вместо 0,55·0,82: в макете поверх ещё сияние гирлянды, правый бок
+  // сверен с ним по снимку (111/94/51)
+  final fire = 0.7 * math.exp(-(dx * dx + dy * dy));
+  double ch(double v, double k, double add, double blue, double warm, double flame) {
     var o = (v * k + add) * 0.88 * shade;
     o = o * (1 - 0.25 * l) + blue * 0.25 * l;
-    return (o + warm * r * 0.55).clamp(0.0, 1.0);
+    o = (o + warm * r * 0.55).clamp(0.0, 1.0);
+    return 1 - (1 - o) * (1 - fire * flame);
   }
 
   return ui.Color.from(
     alpha: c.a,
-    red: ch(c.r, 0.80, 0.06, 0.10, 0.20),
-    green: ch(c.g, 0.82, 0.035, 0.14, 0.09),
-    blue: ch(c.b, 0.76, 0, 0.26, 0.02),
+    red: ch(c.r, 0.80, 0.06, 0.10, 0.20, 1.0),
+    green: ch(c.g, 0.82, 0.035, 0.14, 0.09, 0.55),
+    blue: ch(c.b, 0.76, 0, 0.26, 0.02, 0.22),
   );
 }
 
@@ -190,8 +199,6 @@ class _XtTreeDraw {
   final String kind;
   final bool garland, lit;
 
-  /// Лампочки для ореола: центр на холсте и радиус.
-  final List<(ui.Offset, double)> _glowAt = [];
   final XtCam cam;
   final List<List<double>> tiers;
   int key = 0;
@@ -346,81 +353,7 @@ class _XtTreeDraw {
     _begin();
     _star();
     layers['star'] = _end();
-    if (lit) {
-      _begin();
-      _glow();
-      layers['glow'] = _end();
-      _begin();
-      _fireLight(screens);
-      layers['fire'] = _end();
-    }
     return XtTreePictures._(layers);
-  }
-
-  static const _span = ui.Rect.fromLTRB(-8, -8, 108, 108);
-  static double _at(double frac) => -8 + frac * 116;
-
-  /// Ореол: тёплое размытое пятно за каждой видимой лампочкой и звездой.
-  /// Слабый — владелец про первый вариант: «слишком много свечения».
-  void _glow() {
-    final p = ui.Paint()
-      ..color = const ui.Color(0xFFFFD185)
-      ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 0.6);
-    for (final (at, r) in _glowAt) {
-      c.drawCircle(at, r, p);
-    }
-  }
-
-  /// Отсвет камина: оранжевое пятно справа внизу, только по силуэту ёлки.
-  void _fireLight(List<_TierScreen> screens) {
-    c.saveLayer(_span, ui.Paint());
-    final fill = ui.Paint()..color = const ui.Color(0xFF000000);
-    for (final sc in screens) {
-      c.drawPath(_poly(sc.sil), fill);
-    }
-    c.drawPath(_poly(_baseHull()), fill);
-    // пятно exp(−(dx/34,8)² − (dy/32,5)²), сила 0,55
-    final center = ui.Offset(_at(0.85), _at(0.72));
-    const a = [140, 109, 52, 15, 0];
-    final spot = ui.Paint()
-      ..blendMode = ui.BlendMode.srcIn
-      ..shader = ui.Gradient.radial(
-        center,
-        34.8 * 2,
-        [for (final v in a) ui.Color.fromARGB(v, 255, 140, 56)],
-        const [0, 0.25, 0.5, 0.75, 1],
-        ui.TileMode.clamp,
-        Float64List.fromList([1, 0, 0, 0, 0, 32.5 / 34.8, 0, 0, 0, 0, 1, 0, 0, center.dy * (1 - 32.5 / 34.8), 0, 1]),
-      );
-    c.drawRect(_span, spot);
-    c.restore();
-  }
-
-  /// Силуэт горшка или сугроба: выпуклая оболочка колец тела вращения.
-  List<_V> _baseHull() {
-    final rings = kind == 'snowy'
-        ? const [[5.0, 89.0], [18.0, 92.8], [26.5, 99.6], [27.5, 101.5]]
-        : const [[18.4, 83.6], [18.4, 88.6], [15.7, 92.4], [14.0, 97.8], [12.8, 101.5]];
-    final pts = <_V>[
-      for (final r in rings)
-        for (var i = 0; i < 24; i++) s([r[0] * math.cos(i / 24 * math.pi * 2), r[1], r[0] * math.sin(i / 24 * math.pi * 2)]),
-    ];
-    pts.sort((a, b) => a[0] != b[0] ? a[0].compareTo(b[0]) : a[1].compareTo(b[1]));
-    double cross(_V o, _V a, _V b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-    final lower = <_V>[], upper = <_V>[];
-    for (final p in pts) {
-      while (lower.length >= 2 && cross(lower[lower.length - 2], lower.last, p) <= 0) {
-        lower.removeLast();
-      }
-      lower.add(p);
-    }
-    for (final p in pts.reversed) {
-      while (upper.length >= 2 && cross(upper[upper.length - 2], upper.last, p) <= 0) {
-        upper.removeLast();
-      }
-      upper.add(p);
-    }
-    return [...lower.sublist(0, lower.length - 1), ...upper.sublist(0, upper.length - 1)];
   }
 
   void _floorShadow() {
@@ -666,7 +599,18 @@ class _XtTreeDraw {
       final bulb = ui.Rect.fromCenter(center: at, width: 2.9, height: 3.8);
       c.drawOval(bulb, _fillPaint(col));
       c.drawOval(bulb, _strokePaint(_ink, 0.9));
-      if (lit) _glowAt.add((at, 1.7));
+    }
+    if (lit) {
+      // Ореол — в том же слое, сложением: тёплое размытое пятно чуть шире
+      // стекла, слабое (владелец: «слишком много свечения»). Отдельным слоем
+      // поверх ёлки он стоил кадру лишнюю большую картинку.
+      final glow = ui.Paint()
+        ..blendMode = ui.BlendMode.plus
+        ..color = const ui.Color(0x59FFD185)
+        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 0.6);
+      for (final (at, _) in bulbs) {
+        c.drawCircle(at, 1.7, glow);
+      }
     }
   }
 

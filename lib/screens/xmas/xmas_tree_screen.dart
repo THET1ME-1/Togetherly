@@ -410,7 +410,6 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                         hidden: _dragId,
                         yaw: yaw,
                         lit: !PerfAblate.off('lit'),
-                        light: _ambient,
                         sways: true,
                       );
                     },

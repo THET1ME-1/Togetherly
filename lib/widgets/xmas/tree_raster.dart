@@ -95,10 +95,6 @@ class XtTreeRaster {
   /// Ключ рисунка: вид ёлки и вечерний свет (`fir`, `fir+lit`).
   static String _kind(String kind, [bool lit = false]) => '${kind == 'snowy' ? 'snowy' : 'fir'}${lit ? '+lit' : ''}';
 
-  /// Доля точек слоя: мягкий свет растрируется мельче — ореол вдвое, отсвет
-  /// огня (плавное пятно) вчетверо.
-  static double _res(String part) => part == 'fire' ? 0.25 : (part == 'glow' ? 0.5 : 1);
-
   /// Слои рисунка по ключу [_kind].
   static XtTreePictures _pictures(String k, int pose, bool garland) =>
       xtTreePictures(k.split('+').first, poseYaw(pose), garland: garland, lit: k.endsWith('+lit'));
@@ -118,8 +114,7 @@ class XtTreeRaster {
       required double side,
       required double dpr,
       bool lit = false,
-      bool sways = true,
-      double opacity = 1}) {
+      bool sways = true}) {
     final k = _kind(kind, lit);
     final box = _bounds['$k|$garland|$part'];
     if (box == null) {
@@ -154,26 +149,13 @@ class XtTreeRaster {
       _images[key] = hit; // показанная — в конец, вытесняются давние
       final img = hit.image;
       final paint = ui.Paint()
-        ..filterQuality = exact && _res(part) == 1 ? ui.FilterQuality.low : ui.FilterQuality.medium
-        ..color = ui.Color.fromRGBO(0, 0, 0, alpha * opacity);
-      // Ореол лампочек и отсвет огня светят, а не закрывают. В макете —
-      // «экран», но его видеочип смешивает с копией того, что под слоем, на
-      // каждом кадре; сложение для слабого света на вид то же и стоит как
-      // обычная картинка (кадр ёлки не укладывался в 8,3 мс, 29.11.2026).
-      if (part == 'glow' || part == 'fire') {
-        paint.blendMode = ui.BlendMode.plus;
-        // сложение ярче «экрана» на произведение цветов: отсвет огня по
-        // хвое приглушён, чтобы правый бок ёлки совпал с макетом
-        if (part == 'fire') paint.color = ui.Color.fromRGBO(0, 0, 0, alpha * opacity * 0.6);
-      }
+        ..filterQuality = exact ? ui.FilterQuality.low : ui.FilterQuality.medium
+        ..color = ui.Color.fromRGBO(0, 0, 0, alpha);
       canvas.drawImageRect(
           img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), dst, paint);
     }
 
-    // Свет «экраном» складывается: две позы делят его между собой, иначе на
-    // переходе отсвет и ореол светили бы почти вдвое.
-    final light = part == 'glow' || part == 'fire';
-    draw(a, blend && light ? 1 - t : 1);
+    draw(a, 1);
     if (blend) draw(b, t);
     return true;
   }
@@ -253,9 +235,7 @@ class XtTreeRaster {
       final part = e.key.split('|').last;
       final key = '${j.k}|${j.garland}|$part|${j.pose}|${j.px}';
       if (_images.containsKey(key)) continue;
-      // Ореол и отсвет мягкие — в половину точек: на глаз то же, а девять поз
-      // вечерней ёлки помещаются в бюджет и не вытесняют друг друга.
-      final s = scale * _res(part);
+      final s = scale;
       final pix = _pixelBox(e.value, s);
       final w = math.max(1, pix.width.round());
       final h = math.max(1, pix.height.round());
@@ -419,20 +399,10 @@ class XtTreeRaster {
         while (_measuring.contains('$base|$garland')) {
           await Future<void>.delayed(const Duration(milliseconds: 16));
         }
-        ui.Rect? lamps, all;
         for (final part in const ['base', 't0', 't1', 't2', 't3', 'star']) {
           final b = _bounds['$base|$garland|$part'];
-          if (b == null) continue;
-          _bounds['$tag|$part'] = b;
-          if (b.isEmpty || part == 'star') continue;
-          all = all == null ? b : all.expandToInclude(b);
-          // гирлянда висит на ярусах ниже верхнего
-          if (part == 't1' || part == 't2' || part == 't3') lamps = lamps == null ? b : lamps.expandToInclude(b);
+          if (b != null) _bounds['$tag|$part'] = b;
         }
-        _bounds['$tag|glow'] = garland ? (lamps ?? ui.Rect.zero) : ui.Rect.zero;
-        // отсвет — пятно радиусом 69,6 вокруг (90,6; 75,5), в краях холста +8
-        final spot = ui.Rect.fromCircle(center: const ui.Offset(98.6, 83.5), radius: 69.6);
-        _bounds['$tag|fire'] = all == null ? ui.Rect.zero : all.intersect(spot);
         ready.value++;
         return;
       }

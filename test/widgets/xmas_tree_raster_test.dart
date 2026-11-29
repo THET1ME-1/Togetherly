@@ -182,15 +182,18 @@ void main() {
       print('все позы вечерней ёлки: ${(lit / 1048576).toStringAsFixed(1)} МБ');
       // 69,5 МБ при потолке 1400; бюджет 80 — место для плитки главной
       expect(lit, lessThan(72 * 1048576));
-      // база, четыре яруса, звезда, ореол и отсвет — восемь слоёв на позу
-      expect(XtTreeRaster.debugCached(side: litSide, dpr: phoneDpr), XtTreeRaster.poses * 8,
+      // база, четыре яруса, звезда — шесть слоёв на позу, свет внутри них
+      expect(XtTreeRaster.debugCached(side: litSide, dpr: phoneDpr), XtTreeRaster.poses * 6,
           reason: 'ни одна поза не вытеснена');
     });
   });
 
-  test('вечерняя ёлка: свои слои ореола и отсвета, у обычной их нет', () {
-    expect(xtTreePictures('fir', kXtYaw, garland: true, lit: true).layers.keys, containsAll(['glow', 'fire']));
-    expect(xtTreePictures('fir', kXtYaw, garland: true).layers.keys, isNot(contains('glow')));
+  // Ореол и отсвет огня — в самих слоях (29.11.2026): отдельными слоями
+  // поверх ёлки они добавляли кадру по две большие картинки на позу, и кадр
+  // экрана ёлки не укладывался в 8,3 мс обновления 120 Гц.
+  test('вечерняя ёлка: те же шесть слоёв, что у обычной, без слоёв света', () {
+    expect(xtTreePictures('fir', kXtYaw, garland: true, lit: true).layers.keys.toSet(),
+        xtTreePictures('fir', kXtYaw, garland: true).layers.keys.toSet());
   });
 
   test('слой обрезан по своим краям: память меньше полного кадра', () async {
