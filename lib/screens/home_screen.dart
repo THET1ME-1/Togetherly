@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../debug/perf_ablate.dart';
 import '../utils/safe_launch.dart';
 import 'dart:io';
 import 'package:in_app_update/in_app_update.dart';
@@ -1422,6 +1423,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Синхронизирует виджеты рабочего стола.
   /// Вызов дешёвый — обновляет данные виджета только при необходимости.
   Future<void> _syncHomeWidgets() async {
+    if (PerfAblate.off('widgets')) return;
     // Allow single user mode (no group) to sync personal widgets
 
     final hws = HomeWidgetService.instance;

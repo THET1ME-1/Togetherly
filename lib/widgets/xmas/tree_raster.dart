@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 
+import '../../debug/perf_ablate.dart';
 import '../../models/xmas_tree_geometry.dart';
 import 'tree_draw.dart';
 import 'tree_stage.dart' show kXtSpan;
@@ -154,6 +155,7 @@ class XtTreeRaster {
 
   /// Заказать позы этого размера: нужные сейчас — первыми, остальные следом.
   static void _want(String k, bool garland, int px, double at) {
+    if (PerfAblate.off('tree')) return;
     final tag = '$k|$garland|$px';
     _asked[tag] = _clock.elapsedMilliseconds;
     final lo = at.floor();

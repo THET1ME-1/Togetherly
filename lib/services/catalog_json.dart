@@ -18,13 +18,14 @@ import 'dart:typed_data';
 /// Строки каталога из кэша-файла (JSON-массив).
 Future<List<dynamic>> decodeCatalog(String raw) => Isolate.run(() => jsonDecode(raw) as List<dynamic>);
 
-/// Сколько страниц у ответа списка PocketBase — по хвосту тела (PocketBase
-/// пишет `"totalPages":N` последним), без разбора и раскодирования всего
-/// ответа. null — не нашлось.
+/// Сколько страниц у ответа списка PocketBase — по началу тела, без разбора
+/// всего ответа. PocketBase пишет `{"page":…,"perPage":…,"totalItems":…,
+/// "totalPages":N,"items":[…` — число стоит до записей, и ищется только там:
+/// внутри записей может встретиться то же слово. null — не нашлось.
 int? catalogTotalPages(Uint8List body) {
-  final from = body.length > 256 ? body.length - 256 : 0;
-  final tail = latin1.decode(Uint8List.sublistView(body, from));
-  final m = RegExp(r'"totalPages"\s*:\s*(\d+)').firstMatch(tail);
+  final head = latin1.decode(Uint8List.sublistView(body, 0, body.length < 256 ? body.length : 256));
+  final items = head.indexOf('"items"');
+  final m = RegExp(r'"totalPages"\s*:\s*(\d+)').firstMatch(items < 0 ? head : head.substring(0, items));
   return m == null ? null : int.parse(m.group(1)!);
 }
 
@@ -44,13 +45,32 @@ Future<List<Map<String, dynamic>>> parseCatalogPages(List<Uint8List> pages, {Str
   });
 }
 
-/// Записать кэш каталога в фоновом изоляте.
-Future<void> writeCatalogCache(String path, List<dynamic> rows) => Isolate.run(() => _write(path, jsonEncode(rows)));
+/// Дописать строки [added] в кэш-файл поверх прежних с тем же id — в фоновом
+/// изоляте. Основной отдаёт только новые строки: весь каталог (7 тысяч
+/// записей) ушёл бы в изолят копией, а копирование идёт в основном.
+/// Файла нет или он битый — кэш из одних [added].
+Future<void> mergeCatalogCache(String path, List<Map<String, dynamic>> added) {
+  return Isolate.run(() {
+    final file = File(path);
+    var rows = const <dynamic>[];
+    try {
+      if (file.existsSync()) rows = jsonDecode(file.readAsStringSync()) as List<dynamic>;
+    } catch (_) {}
+    final got = {for (final a in added) a['id']};
+    _write(path, jsonEncode([
+      for (final r in rows)
+        if (r is! Map || !got.contains(r['id'])) r,
+      ...added,
+    ]));
+  });
+}
 
 void _write(String path, String json) {
   final file = File(path);
   file.parent.createSync(recursive: true);
-  final tmp = File('$path.tmp');
+  // Своё имя временного файла на каждую запись: обновление каталога и запись
+  // после догрузки идут в разных изолятах и могут совпасть по времени.
+  final tmp = File('$path.${DateTime.now().microsecondsSinceEpoch}-${Isolate.current.hashCode}.tmp');
   tmp.writeAsStringSync(json, flush: true);
   tmp.renameSync(path);
 }

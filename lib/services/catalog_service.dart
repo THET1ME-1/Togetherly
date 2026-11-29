@@ -21,6 +21,7 @@ import '../models/season_backdrop.dart';
 import '../models/tu_wear.dart';
 import '../models/xmas_tree.dart';
 import '../models/rank_art.dart';
+import '../debug/perf_ablate.dart';
 import 'catalog_json.dart';
 import 'launch_splash_service.dart';
 import 'pb_data_service.dart';
@@ -49,6 +50,7 @@ Future<void> catalogStartup({
     } catch (_) {}
   }
 
+  if (PerfAblate.off('catalog')) return;
   await Future.wait([quiet(full), quiet(preview)]);
   final hidden = sets();
   if (hidden.isNotEmpty) await quiet(() => loadSets(hidden));
@@ -322,7 +324,7 @@ class CatalogService extends ChangeNotifier {
       // как `RecordModel.data`) и запись кэша — в фоновом изоляте.
       final pages = await PbDataService.instance.loadCatalogPagesRaw();
       final path = (await _cachePath()).path;
-      final list = await parseCatalogPages(pages, writeTo: path);
+      final list = await _cacheSerial(() => parseCatalogPages(pages, writeTo: path));
       _apply(list, await _appVersion());
     } catch (e) {
       debugPrint('CatalogService.refresh failed (using cache/bundled): $e');
@@ -373,22 +375,48 @@ class CatalogService extends ChangeNotifier {
       ...added,
     ];
     _apply(rows, _rowsVersion ?? await _appVersion());
-    _scheduleCacheWrite();
+    _scheduleCacheWrite(added);
   }
 
-  /// Кэш после догрузки пишется один раз, через 2 с после последней, и в
-  /// фоновом изоляте: при запуске догрузок несколько (набор предпросмотра,
-  /// рамки, картинки сундука, ёлки), и каждая прежде заново кодировала
-  /// весь каталог в основном изоляте.
+  /// Догрузки ложатся в кэш одной записью, через 2 с после последней, в
+  /// фоновом изоляте и только своими строками (`mergeCatalogCache`): при
+  /// запуске догрузок несколько (набор предпросмотра, рамки, картинки
+  /// сундука, ёлки), и каждая прежде заново кодировала весь каталог в
+  /// основном изоляте.
   Timer? _cacheWrite;
-  void _scheduleCacheWrite() {
+  final List<Map<String, dynamic>> _cacheAdded = [];
+  void _scheduleCacheWrite(List<Map<String, dynamic>> added) {
+    _cacheAdded.addAll(added);
     _cacheWrite?.cancel();
     _cacheWrite = Timer(const Duration(seconds: 2), () async {
       _cacheWrite = null;
+      final batch = List<Map<String, dynamic>>.of(_cacheAdded);
+      _cacheAdded.clear();
       try {
-        await writeCatalogCache((await _cachePath()).path, _rows);
+        final path = (await _cachePath()).path;
+        await _cacheSerial(() => mergeCatalogCache(path, batch));
       } catch (_) {}
     });
+  }
+
+  /// Записи кэш-файла по одной: обновление каталога и догрузка пишут его из
+  /// разных изолятов, и догрузка читает файл, на который ложится. Без
+  /// очереди догрузка, прочитавшая файл до обновления, записала бы прежний
+  /// каталог поверх свежего. Замок — `Completer`, а не цепочка `Future`:
+  /// служба одна на процесс, и завершённый `Future` чужой зоны (другого
+  /// теста) продолжение не запускает.
+  Completer<void>? _cacheBusy;
+  Future<T> _cacheSerial<T>(Future<T> Function() write) async {
+    while (_cacheBusy != null) {
+      await _cacheBusy!.future;
+    }
+    final mine = _cacheBusy = Completer<void>();
+    try {
+      return await write();
+    } finally {
+      _cacheBusy = null;
+      mine.complete();
+    }
   }
 
   /// Каталог кэшируется файлом, а не в SharedPreferences.

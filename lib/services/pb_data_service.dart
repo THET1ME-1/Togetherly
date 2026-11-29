@@ -3600,7 +3600,11 @@ class PbDataService {
         final res = await client.get(uri).timeout(const Duration(seconds: 60));
         if (res.statusCode != 200) throw Exception('каталог: ответ ${res.statusCode}');
         pages.add(res.bodyBytes);
-        if (p == 1) total = catalogTotalPages(res.bodyBytes) ?? 1;
+        if (p == 1) {
+          // Не нашлось — ошибка, а не «одна страница»: усечённый каталог лёг
+          // бы в кэш, а прежний полный остался бы ни с чем.
+          total = catalogTotalPages(res.bodyBytes) ?? (throw Exception('каталог: нет числа страниц'));
+        }
       }
       return pages;
     } finally {

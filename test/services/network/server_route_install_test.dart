@@ -63,12 +63,15 @@ void main() {
     );
   });
 
-  test('канала часового пояса больше нет ни в Dart, ни в нативе', () {
-    final kotlin = File('android/app/src/main/kotlin/com/togetherly/love/MainActivity.kt')
-        .readAsStringSync();
-    final swift = File('ios/Runner/AppDelegate.swift').readAsStringSync();
-    expect(kotlin, isNot(contains('love_app/time_zone')));
-    expect(swift, isNot(contains('love_app/time_zone')));
-    expect(swift, isNot(contains('setupTimeZoneChannel')));
+  // Канал `love_app/time_zone` с 28.11.2026 снова есть: имя пояса для
+  // напоминаний «Наших дат» (`device_time_zone.dart`). Обходу пояс по-прежнему
+  // ничего не решает — сторожим это, а не сам канал.
+  test('обход не смотрит на часовой пояс', () {
+    for (final f in Directory('lib/services/network').listSync().whereType<File>()) {
+      final text = f.readAsStringSync();
+      expect(text, isNot(contains('time_zone')), reason: f.path);
+      expect(text, isNot(contains('DeviceTimeZone')), reason: f.path);
+      expect(text, isNot(contains('device_time_zone')), reason: f.path);
+    }
   });
 }
