@@ -77,6 +77,10 @@ class PetalTimerDial extends StatefulWidget {
   @visibleForTesting
   static double debugLastPaintedRotation = 0;
 
+  /// Сколько надписей разложено с запуска (для теста кэша надписей).
+  @visibleForTesting
+  static int debugTextLayouts = 0;
+
   @override
   State<PetalTimerDial> createState() => _PetalTimerDialState();
 }
@@ -796,6 +800,10 @@ class _PetalDialPainter extends CustomPainter {
     return path;
   }
 
+  /// Разложенные надписи колеса: числа, подписи, во всех цветах тем.
+  static final Map<(String, double, FontWeight, int), TextPainter> _texts = {};
+  static const int _textsLimit = 96;
+
   void _drawText(
     Canvas canvas, {
     required String text,
@@ -806,14 +814,24 @@ class _PetalDialPainter extends CustomPainter {
     required Color color,
     required double counterRotation,
   }) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: AppFonts.onest(size: fontSize, color: color).copyWith(fontWeight: fontWeight),
-      ),
-      textDirection: TextDirection.ltr,
-    );
-    tp.layout();
+    // Разложенная надпись берётся из кэша: колесо перерисовывается десятки
+    // раз в секунду (догонялка на смене секунды, поворот пальцем), а надписи
+    // меняются раз в секунду. Раскладка каждой заново стояла первой в
+    // профиле запуска (29.11.2026).
+    final key = (text, fontSize, fontWeight, color.toARGB32());
+    var tp = _texts.remove(key);
+    if (tp == null) {
+      tp = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: AppFonts.onest(size: fontSize, color: color).copyWith(fontWeight: fontWeight),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      PetalTimerDial.debugTextLayouts++;
+      if (_texts.length >= _textsLimit) _texts.remove(_texts.keys.first)?.dispose();
+    }
+    _texts[key] = tp; // свежая — в конец, вытесняются давние
 
     canvas.save();
     canvas.translate(x, y);

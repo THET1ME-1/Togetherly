@@ -36,4 +36,38 @@ void main() {
     expect(asked, lessThan(120), reason: 'просило кадр $asked раз из 360 — тикер не останавливается');
     await tester.pumpWidget(const SizedBox());
   });
+
+  // Выборочный профиль на телефоне: в первые 7 с после запуска первым шёл
+  // `_PetalDialPainter._drawText` — каждая перерисовка заново раскладывала
+  // все надписи лепестков, а на смене секунды колесо перерисовывается
+  // около 20 раз. Надписи, которые не поменялись, берутся готовыми.
+  testWidgets('перерисовка колеса не раскладывает надписи заново', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 280,
+            height: 280,
+            child: PetalTimerDial(startDate: DateTime(2024, 1, 1), theme: AppThemes.all.first),
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final before = PetalTimerDial.debugTextLayouts;
+    // Крутим колесо пальцем: 30 перерисовок с теми же надписями.
+    final center = tester.getCenter(find.byType(PetalTimerDial));
+    final gesture = await tester.startGesture(center + const Offset(0, -100));
+    for (var i = 0; i < 30; i++) {
+      await gesture.moveBy(const Offset(6, 2));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    final made = PetalTimerDial.debugTextLayouts - before;
+    expect(made, lessThan(20), reason: 'разложено $made надписей за 30 перерисовок');
+    await tester.pumpWidget(const SizedBox());
+  });
 }
