@@ -23,6 +23,7 @@ import '../../theme/profile_theme.dart';
 import '../../widgets/common/ambient_clock.dart';
 import '../../widgets/xmas/toy_boxes.dart';
 import '../../widgets/xmas/toy_sheets.dart';
+import '../../debug/perf_ablate.dart';
 import '../../widgets/xmas/tree_raster.dart';
 import '../../widgets/xmas/tree_stage.dart';
 import '../../widgets/xmas/tree_sway.dart';
@@ -358,7 +359,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                 top: oy,
                 width: _roomW * k,
                 height: _roomH * k,
-                child: const ColorFiltered(colorFilter: _roomDim, child: _Room()),
+                child: PerfAblate.off('dim') ? const _Room() : const ColorFiltered(colorFilter: _roomDim, child: _Room()),
               ),
               Positioned.fromRect(rect: glass, child: _WindowSnow(anim: _ambient)),
               // отсвет шириной в 600 точек комнаты: камин и пол перед ним
@@ -393,7 +394,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                     calm: _pick != null ||
                         _ghost != null ||
                         !XtTreeRaster.allReady(tree.kind,
-                            garland: tree.garland, side: side, dpr: MediaQuery.devicePixelRatioOf(context), lit: true),
+                            garland: tree.garland, side: side, dpr: MediaQuery.devicePixelRatioOf(context), lit: !PerfAblate.off('lit')),
                     builder: (context, yaw) {
                       _yaw = yaw;
                       return TreeStage(
@@ -403,7 +404,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                         ghost: _ghost,
                         hidden: _dragId,
                         yaw: yaw,
-                        lit: true,
+                        lit: !PerfAblate.off('lit'),
                         light: _ambient,
                         sways: true,
                       );
@@ -413,7 +414,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                 ),
               ),
               // коробки с игрушками под нижними ветками: нажатие — лист на их разделе
-              for (var i = 0; i < kXtToyBoxes.length; i++)
+              for (var i = 0; i < (PerfAblate.off('boxes') ? 0 : kXtToyBoxes.length); i++)
                 Builder(builder: (context) {
                   final b = kXtToyBoxes[i];
                   final f = XtToyBox.frame(b, i, kb);
@@ -434,7 +435,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                   );
                 }),
               // виньетка: панели не лежат на пёстром рисунке, взгляд идёт к ёлке
-              const Positioned.fill(child: IgnorePointer(child: _Vignette())),
+              if (!PerfAblate.off('dim')) const Positioned.fill(child: IgnorePointer(child: _Vignette())),
               Positioned(
                 left: 0,
                 right: 0,

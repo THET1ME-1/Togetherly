@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// Общие часы фоновых анимаций: 30 тиков в секунду на всё приложение.
@@ -69,11 +72,55 @@ class AmbientClock {
     _listenLifecycle();
     final wanted = !_paused && _tickers.any((t) => t.isActive && !t.muted);
     if (wanted && _timer == null) {
-      _timer = Timer.periodic(period, _tick);
+      _timer = _aligned ? Timer(Duration.zero, _alignedTick) : Timer.periodic(period, _tick);
     } else if (!wanted && _timer != null) {
       _timer!.cancel();
       _timer = null;
     }
+  }
+
+  // ── тик по обновлениям экрана ──
+  //
+  // 29.11.2026, экран ёлки на телефоне 120 Гц: тик раз в 33,3 мс по таймеру
+  // не совпадал с обновлениями экрана (раз в 8,3 мс), и кадр выходил то
+  // через 25, то через 42 мс — снег, огонь и качание дёргались. Теперь тик
+  // ставится на ровное число обновлений экрана от начала прошлого кадра
+  // (4 на 120 Гц, 3 на 90, 2 на 60), таймер срабатывает за 0,6 обновления до
+  // нужного, и кадр ложится ровно через 33,3 мс.
+
+  /// Тесты Flutter: время поддельное, кадров без `pump` нет — там прежний
+  /// таймер с ровным шагом.
+  static final bool _aligned = !_inTest();
+
+  static bool _inTest() {
+    try {
+      return Platform.environment.containsKey('FLUTTER_TEST');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Одно обновление экрана.
+  static Duration _vsync() {
+    try {
+      final hz = WidgetsBinding.instance.platformDispatcher.views.first.display.refreshRate;
+      if (hz >= 30 && hz <= 240) return Duration(microseconds: (1e6 / hz).round());
+    } catch (_) {}
+    return const Duration(microseconds: 16667);
+  }
+
+  static void _alignedTick() {
+    _timer = null;
+    if (_paused || !_tickers.any((t) => t.isActive && !t.muted)) return;
+    _tick(null);
+    // Начало кадра, который вызвал этот тик, — опора для следующего.
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      if (_timer != null || _paused || !_tickers.any((t) => t.isActive && !t.muted)) return;
+      final v = _vsync();
+      final n = math.max(1, (period.inMicroseconds / v.inMicroseconds).round());
+      final wait = v * n - v * 0.6;
+      _timer = Timer(wait, _alignedTick);
+    });
   }
 
   static void _listenLifecycle() {
@@ -89,7 +136,7 @@ class AmbientClock {
     });
   }
 
-  static void _tick(Timer _) {
+  static void _tick(Timer? _) {
     _ticks++;
     final now = _now;
     if (kDebugMode || kProfileMode) {
