@@ -1064,7 +1064,9 @@ abstract final class AppThemes {
     textPrimary: Color(0xFF3B2A21),
     textSecondary: Color(0xFF8A6D5C),
     textMuted: Color(0xFF8A6D5C),
-    surfaceMuted: Color(0xFFF2E1CD),
+    // Тёплый нейтральный фон второстепенных экранов: был `#F2E1CD`, ровно
+    // `surfaceContainerHigh`, и элементы на нём пропадали, как у «Нового года».
+    surfaceMuted: Color(0xFFF2EEE8),
     divider: Color(0xFFD9BFA7),
   );
 
@@ -1211,7 +1213,11 @@ abstract final class AppThemes {
     textPrimary: Color(0xFF2B1517),
     textSecondary: Color(0xFF7C5759),
     textMuted: Color(0xFF7C5759),
-    surfaceMuted: Color(0xFFF6DCDA),
+    // Фон второстепенных экранов — нейтральный, как у обычных палитр: был
+    // `#F6DCDA`, ровно `surfaceContainerHigh`, и карточки, клетки календаря и
+    // кнопки на нём пропадали (владелец 29.11.2026: «почти у всех элементов
+    // нет фона»). Сторож — screen_background_contrast_test.dart.
+    surfaceMuted: Color(0xFFF2F2F4),
     divider: Color(0xFFEBC9C6),
   );
 

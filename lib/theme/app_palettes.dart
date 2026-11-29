@@ -496,8 +496,14 @@ AppTheme buildAppTheme(
   final bg1 = (dark && amoled) ? const Color(0xFF000000) : s.surface;
   final bg2 =
       (dark && amoled) ? const Color(0xFF000000) : s.surfaceContainerLow;
-  final muted =
-      (dark && amoled) ? const Color(0xFF222222) : s.surfaceContainerHighest;
+  // Фон второстепенных экранов. В светлом — нейтральный, как у обычных
+  // палитр: ступень `Highest` здесь давала фон, на котором клетки календаря и
+  // кнопки той же ступени пропадали (screen_background_contrast_test.dart).
+  final muted = (dark && amoled)
+      ? const Color(0xFF222222)
+      : dark
+          ? s.surfaceContainerHighest
+          : const Color(0xFFF2F2F4);
 
   return AppTheme(
     index: p.index,
