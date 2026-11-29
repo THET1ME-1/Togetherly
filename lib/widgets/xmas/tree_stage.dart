@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../debug/perf_ablate.dart';
 import '../../models/xmas_tree.dart';
 import '../../models/xmas_tree_geometry.dart';
 import '../../services/catalog_service.dart';
@@ -107,7 +108,7 @@ class TreeStage extends StatelessWidget {
     final kind = tree.kind;
     final byTier = <int, List<(TreeToy, XtHang)>>{};
     for (final t in toys) {
-      if (t.id == hidden) continue;
+      if (t.id == hidden || PerfAblate.off('toys')) continue;
       final a = xtAnchor(kind, t.x, t.y);
       if (a == null) continue;
       final h = xtHangPoint(kind, a, yaw: yaw);
@@ -194,6 +195,7 @@ class _LayerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (PerfAblate.off('treeimg')) return;
     // Готовыми кадрами (`XtTreeRaster`): вектор Impeller растрировал бы в
     // каждом кадре приложения. Края ещё меряются — один кадр вектором.
     if (XtTreeRaster.paint(canvas,

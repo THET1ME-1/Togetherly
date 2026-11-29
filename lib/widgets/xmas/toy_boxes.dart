@@ -62,25 +62,65 @@ class XtToyBoxSpec {
 /// Середина ковра в макете — низ горшка ёлки: (195; 751,9) на экране 390×844.
 const List<XtToyBoxSpec> kXtToyBoxes = [
   XtToyBoxSpec(
-    cat: 'balls', x: 52 - 195, y: 762 - 751.9, l: 80, w: 60, h: 56, tilt: -2.2, delay: 0,
-    lit: Color(0xFFE0483F), dark: Color(0xFFB5322C), top: Color(0xFFEC6B60),
-    inner: Color(0xFF6B1E1A), innerDark: Color(0xFF43110F),
-    ribbon: Color(0xFFF3C24F), ribbonDark: Color(0xFFC8962B), pat: 'dots', patInk: Color(0xFFFFE6E0),
+    cat: 'balls',
+    x: 52 - 195,
+    y: 762 - 751.9,
+    l: 80,
+    w: 60,
+    h: 56,
+    tilt: -2.2,
+    delay: 0,
+    lit: Color(0xFFE0483F),
+    dark: Color(0xFFB5322C),
+    top: Color(0xFFEC6B60),
+    inner: Color(0xFF6B1E1A),
+    innerDark: Color(0xFF43110F),
+    ribbon: Color(0xFFF3C24F),
+    ribbonDark: Color(0xFFC8962B),
+    pat: 'dots',
+    patInk: Color(0xFFFFE6E0),
     peek: [(-0.02, 52), (-0.36, 44), (0.33, 44)],
   ),
   // правее x ≈ 290 макета на рисунке комнаты уже кресло: коробки только на ковре
   XtToyBoxSpec(
-    cat: 'figs', x: 216 - 195, y: 760 - 751.9, l: 80, w: 60, h: 56, tilt: 1.6, delay: -1.7,
-    lit: Color(0xFFD4A36C), dark: Color(0xFFA87841), top: Color(0xFFE3BC8B),
-    inner: Color(0xFF4F341B), innerDark: Color(0xFF33210F),
-    ribbon: Color(0xFFF5EAD5), ribbonDark: Color(0xFFCDBA98), pat: 'stars', patInk: Color(0xFFA9763F), twine: true,
+    cat: 'figs',
+    x: 216 - 195,
+    y: 760 - 751.9,
+    l: 80,
+    w: 60,
+    h: 56,
+    tilt: 1.6,
+    delay: -1.7,
+    lit: Color(0xFFD4A36C),
+    dark: Color(0xFFA87841),
+    top: Color(0xFFE3BC8B),
+    inner: Color(0xFF4F341B),
+    innerDark: Color(0xFF33210F),
+    ribbon: Color(0xFFF5EAD5),
+    ribbonDark: Color(0xFFCDBA98),
+    pat: 'stars',
+    patInk: Color(0xFFA9763F),
+    twine: true,
     peek: [(0.02, 52), (-0.36, 48), (0.36, 44)],
   ),
   XtToyBoxSpec(
-    cat: 'tu', x: 148 - 195, y: 767 - 751.9, l: 52, w: 42, h: 40, tilt: 3, delay: -0.9,
-    lit: Color(0xFF57AC88), dark: Color(0xFF3B8565), top: Color(0xFF75C3A1),
-    inner: Color(0xFF1C4434), innerDark: Color(0xFF112C21),
-    ribbon: Color(0xFFE9675C), ribbonDark: Color(0xFFB9473E), pat: 'flakes', patInk: Color(0xFFDDF4E8),
+    cat: 'tu',
+    x: 148 - 195,
+    y: 767 - 751.9,
+    l: 52,
+    w: 42,
+    h: 40,
+    tilt: 3,
+    delay: -0.9,
+    lit: Color(0xFF57AC88),
+    dark: Color(0xFF3B8565),
+    top: Color(0xFF75C3A1),
+    inner: Color(0xFF1C4434),
+    innerDark: Color(0xFF112C21),
+    ribbon: Color(0xFFE9675C),
+    ribbonDark: Color(0xFFB9473E),
+    pat: 'flakes',
+    patInk: Color(0xFFDDF4E8),
     peek: [(0, 50)],
   ),
 ];
@@ -179,10 +219,8 @@ class _BoxGeo {
     minY = _ax.dy * l + _bx.dy * w + _up.dy * h - 140;
     maxY = 16;
     o = Offset(-minX, -minY);
-    Offset j(Offset p) => Offset(
-          p.dx + (_hash(p.dx + bi * 11, p.dy + 3) - 0.5) * 2.2,
-          p.dy + (_hash(p.dx + 5, p.dy + bi * 7) - 0.5) * 1.6,
-        );
+    Offset j(Offset p) =>
+        Offset(p.dx + (_hash(p.dx + bi * 11, p.dy + 3) - 0.5) * 2.2, p.dy + (_hash(p.dx + 5, p.dy + bi * 7) - 0.5) * 1.6);
     p0 = o;
     final p1 = _add(p0, _ax, l), p3 = _add(p0, _bx, w), p2 = _add(p1, _bx, w);
     t0 = _add(p0, _up, h);
@@ -249,7 +287,14 @@ class _BoxGeo {
   Path hitArea(double lift) {
     final k = b.l / 72;
     final pts = <Offset>[
-      bP0, bP1, bP2, bP3, bT0, bT1, bT2, bT3,
+      bP0,
+      bP1,
+      bP2,
+      bP3,
+      bT0,
+      bT1,
+      bT2,
+      bT3,
       for (final p in [...bQ, ...bU]) p.translate(0, -lift),
       lidCenter.translate(-26 * k, -19 * k - lift),
       lidCenter.translate(26 * k, -19 * k - lift),
@@ -401,8 +446,10 @@ class _BackPainter extends CustomPainter {
     c.save();
     c.clipPath(opening);
     c.drawPath(_hand([g.bT3, g.bT2, _add(g.bT2, _up, -b.h), _add(g.bT3, _up, -b.h)]), _fill(b.inner));
-    c.drawPath(_handLine([g.bT3 + const Offset(3, 4), g.bT2 + const Offset(0, 5), g.bT1 + const Offset(-3, 4)]),
-        _stroke(const Color(0xFF000000), 3, opacity: 0.25));
+    c.drawPath(
+      _handLine([g.bT3 + const Offset(3, 4), g.bT2 + const Offset(0, 5), g.bT1 + const Offset(-3, 4)]),
+      _stroke(const Color(0xFF000000), 3, opacity: 0.25),
+    );
     c.restore();
     c.drawPath(opening, _stroke(_ink, 2.3));
   }
@@ -440,15 +487,23 @@ class _FrontPainter extends CustomPainter {
     c.drawPath(_hand(_band(_add(p0, _ax, b.l / 2), _up, h + 2, _ax, rw)), _fill(b.ribbon));
     _hatch(c, _hand(_band(_add(p0, _ax, b.l / 2 + rw * 0.18), _up, h + 2, _ax, rw * 0.36)));
     if (b.twine) {
-      _dashed(c, _handLine([_add(_add(p0, _ax, b.l / 2), _up, 1), _add(_add(p0, _ax, b.l / 2), _up, h)]), _stroke(b.ribbonDark, 1.4));
+      _dashed(
+        c,
+        _handLine([_add(_add(p0, _ax, b.l / 2), _up, 1), _add(_add(p0, _ax, b.l / 2), _up, h)]),
+        _stroke(b.ribbonDark, 1.4),
+      );
     }
     c.restore();
     c.drawPath(left, _stroke(_ink, 2.6));
     c.drawPath(right, _stroke(_ink, 2.6));
-    c.drawPath(_handLine([g.bT3 + const Offset(3, 3.4), g.bT0 + const Offset(0, 3.6), g.bT1 + const Offset(-4, 3.2)]),
-        _stroke(const Color(0xFFFFFFFF), 2, opacity: 0.5));
-    c.drawPath(_handLine([_add(_add(g.bP0, _ax, 5), _up, h - 9), _add(_add(g.bP0, _ax, 5), _up, h - 17)]),
-        _stroke(const Color(0xFFFFFFFF), 2.2, opacity: 0.45));
+    c.drawPath(
+      _handLine([g.bT3 + const Offset(3, 3.4), g.bT0 + const Offset(0, 3.6), g.bT1 + const Offset(-4, 3.2)]),
+      _stroke(const Color(0xFFFFFFFF), 2, opacity: 0.5),
+    );
+    c.drawPath(
+      _handLine([_add(_add(g.bP0, _ax, 5), _up, h - 9), _add(_add(g.bP0, _ax, 5), _up, h - 17)]),
+      _stroke(const Color(0xFFFFFFFF), 2.2, opacity: 0.45),
+    );
   }
 
   @override
@@ -459,6 +514,62 @@ class _FrontPainter extends CustomPainter {
 }
 
 /// Ничего не рисует: решает, попало ли нажатие в коробку.
+/// Готовые картинки качающихся частей коробок: `раздел|часть|штук|точки`.
+final Map<String, ui.Image> _bakedParts = {};
+
+/// Качающаяся часть коробки (крышка, бирка, бант) готовой картинкой.
+///
+/// 29.11.2026: под меняющимся поворотом видеочип не берёт слой из кэша и
+/// рисовал крышки с узорами, бирки и банты трёх коробок вектором в каждом
+/// кадре — 19 из 24 мс кадра экрана ёлки (замер выключателями на телефоне,
+/// бюджет 120 Гц — 8,3 мс). Картинка делается один раз на размер и дальше
+/// только поворачивается.
+class _Baked extends CustomPainter {
+  _Baked(this.key, this.inner, this.px);
+  final String key;
+  final CustomPainter inner;
+
+  /// Точек экрана на единицу коробки.
+  final double px;
+
+  /// Запас вокруг поля: крышка, бант и бирка выходят за край коробки.
+  static const double _pad = 0.3;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final padX = size.width * _pad, padY = size.height * _pad;
+    final area = Rect.fromLTWH(-padX, -padY, size.width + 2 * padX, size.height + 2 * padY);
+    final w = (area.width * px).ceil(), h = (area.height * px).ceil();
+    final k = '$key|$w|$h';
+    var img = _bakedParts[k];
+    if (img == null) {
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec)
+        ..scale(px)
+        ..translate(padX, padY);
+      inner.paint(c, size);
+      final pic = rec.endRecording();
+      img = pic.toImageSync(w, h);
+      pic.dispose();
+      _bakedParts[k] = img;
+    }
+    canvas.drawImageRect(
+      img,
+      Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+      Rect.fromLTWH(area.left, area.top, w / px, h / px),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+
+  // Касание ловит только оболочка коробки (`_HitPainter`), иначе поле
+  // картинки с запасом закрыло бы нижние ветки ёлки.
+  @override
+  bool? hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_Baked old) => old.key != key || old.px != px;
+}
+
 class _HitPainter extends CustomPainter {
   _HitPainter(this.g, this.lift);
   final _BoxGeo g;
@@ -521,7 +632,13 @@ class _TagPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: '$count',
-        style: const TextStyle(fontFamily: ProfileTheme.displayFont, fontWeight: FontWeight.w800, fontSize: 10.5, color: _ink, height: 1),
+        style: const TextStyle(
+          fontFamily: ProfileTheme.displayFont,
+          fontWeight: FontWeight.w800,
+          fontSize: 10.5,
+          color: _ink,
+          height: 1,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -570,8 +687,10 @@ class _LidPainter extends CustomPainter {
     c.drawPath(lidR, _stroke(_ink, 2.5));
     c.drawPath(lidL, _stroke(_ink, 2.5));
     final u = g.bU;
-    c.drawPath(_handLine([u[3] + const Offset(2, 2.4), u[0] + const Offset(0, 2.6), u[1] + const Offset(-3, 2.2)]),
-        _stroke(const Color(0xFFFFFFFF), 1.8, opacity: 0.55));
+    c.drawPath(
+      _handLine([u[3] + const Offset(2, 2.4), u[0] + const Offset(0, 2.6), u[1] + const Offset(-3, 2.2)]),
+      _stroke(const Color(0xFFFFFFFF), 1.8, opacity: 0.55),
+    );
   }
 
   @override
@@ -670,7 +789,11 @@ class XtToyBox extends StatefulWidget {
 
 class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
   late _BoxGeo _g = _BoxGeo(widget.spec, widget.index);
-  late final AnimationController _lid = AnimationController(vsync: this, duration: const Duration(milliseconds: 460), value: widget.open ? 1 : 0);
+  late final AnimationController _lid = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 460),
+    value: widget.open ? 1 : 0,
+  );
   late final AnimationController _squash = AnimationController(vsync: this, duration: const Duration(milliseconds: 360));
 
   static const _decel = Cubic(0.05, 0.7, 0.1, 1);
@@ -739,132 +862,144 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
 
     // ряд игрушек поперёк коробки, дальние раньше
     final peeks = [
-      for (final i in shown)
-        (i, _add(_add(g.c0, _ax, b.peek[i].$1 * b.l * 0.62), _bx, -b.peek[i].$1 * b.w * 0.62), b.peek[i].$2),
+      for (final i in shown) (i, _add(_add(g.c0, _ax, b.peek[i].$1 * b.l * 0.62), _bx, -b.peek[i].$1 * b.w * 0.62), b.peek[i].$2),
     ]..sort((a, c) => a.$2.dy.compareTo(c.$2.dy));
 
-    Widget layer(CustomPainter p) => Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: p, isComplex: true)));
+    Widget layer(CustomPainter p) => Positioned.fill(
+      child: RepaintBoundary(child: CustomPaint(painter: p, isComplex: true)),
+    );
 
-    final body = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        layer(_BackPainter(g)),
-        for (final (i, at, s) in peeks)
-          Positioned(
-            left: at.dx - s / 2,
-            top: g.rimY(at.dx) + s * _sink - s,
-            width: s,
-            height: s,
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: Listenable.merge([clock, _lid]),
-                builder: (context, child) {
-                  final v = still ? 0.0 : _breath(clock.value, 2.8, b.delay - i * 0.45);
-                  final r = (i.isOdd ? -1.8 : 1.6) * v * math.pi / 180;
-                  return Transform(
-                    alignment: Alignment.bottomCenter,
-                    transform: Matrix4.identity()
-                      ..translateByDouble(0, -3.2 * v - 10 * Curves.easeOut.transform(_lid.value), 0, 1)
-                      ..rotateZ(r),
-                    child: child,
-                  );
-                },
-                child: XtArt(CatalogService.instance.xmasToy(widget.free[i])?.pickArt ?? 'xt_pick_${widget.free[i]}', side: s, still: true),
+    // [px] — точек экрана на единицу коробки: качающиеся части готовятся
+    // картинкой этой чёткости.
+    Widget sceneFor(double px) {
+      Widget baked(String part, CustomPainter p) => CustomPaint(painter: _Baked('${b.cat}|$part|$count', p, px));
+
+      final body = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          layer(_BackPainter(g)),
+          for (final (i, at, s) in peeks)
+            Positioned(
+              left: at.dx - s / 2,
+              top: g.rimY(at.dx) + s * _sink - s,
+              width: s,
+              height: s,
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([clock, _lid]),
+                  builder: (context, child) {
+                    final v = still ? 0.0 : _breath(clock.value, 2.8, b.delay - i * 0.45);
+                    final r = (i.isOdd ? -1.8 : 1.6) * v * math.pi / 180;
+                    return Transform(
+                      alignment: Alignment.bottomCenter,
+                      transform: Matrix4.identity()
+                        ..translateByDouble(0, -3.2 * v - 10 * Curves.easeOut.transform(_lid.value), 0, 1)
+                        ..rotateZ(r),
+                      child: child,
+                    );
+                  },
+                  child: XtArt(
+                    CatalogService.instance.xmasToy(widget.free[i])?.pickArt ?? 'xt_pick_${widget.free[i]}',
+                    side: s,
+                    still: true,
+                  ),
+                ),
               ),
             ),
-          ),
-        layer(_FrontPainter(g)),
-        if (has) ...[
+          layer(_FrontPainter(g)),
+          if (has) ...[
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _lid,
+                builder: (context, child) => Opacity(opacity: 1 - _lid.value, child: child),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    layer(_StringPainter(g)),
+                    Positioned.fill(
+                      child: AnimatedBuilder(
+                        animation: clock,
+                        builder: (context, child) {
+                          final v = still ? 0.5 : _breath(clock.value, 3.6, b.delay);
+                          final w = _TagPainter.tagW(count);
+                          final pivot = Offset(-3 + 0.12 * (w + 5), 8);
+                          final m = Matrix4.fromFloat64List(_mat(_ax, const Offset(0, 1), g.tagAt))
+                            ..translateByDouble(pivot.dx, pivot.dy, 0, 1)
+                            ..rotateZ((-4 + 9 * v) * math.pi / 180)
+                            ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1);
+                          return Transform(transform: m, child: child);
+                        },
+                        child: baked('tag', _TagPainter(g, count)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           Positioned.fill(
             child: AnimatedBuilder(
-              animation: _lid,
-              builder: (context, child) => Opacity(opacity: 1 - _lid.value, child: child),
+              animation: Listenable.merge([clock, _lid]),
+              builder: (context, child) {
+                final idle = still ? 0.0 : _breath(clock.value, 2.8, b.delay);
+                return Transform(transform: _lidMatrix(_lid.value, idle), child: child);
+              },
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  layer(_StringPainter(g)),
+                  Positioned.fill(child: baked('lid', _LidPainter(g))),
                   Positioned.fill(
                     child: AnimatedBuilder(
                       animation: clock,
                       builder: (context, child) {
-                        final v = still ? 0.5 : _breath(clock.value, 3.6, b.delay);
-                        final w = _TagPainter.tagW(count);
-                        final pivot = Offset(-3 + 0.12 * (w + 5), 8);
-                        final m = Matrix4.fromFloat64List(_mat(_ax, const Offset(0, 1), g.tagAt))
+                        final v = still ? 0.5 : _breath(clock.value, 3.2, b.delay);
+                        final k = b.l / 72, c = g.lidCenter;
+                        // середина банта по ширине и 70% по высоте его поля
+                        final pivot = Offset(c.dx - 0.5 * k, c.dy + (-19 + 0.7 * 36) * k);
+                        final m = Matrix4.identity()
                           ..translateByDouble(pivot.dx, pivot.dy, 0, 1)
-                          ..rotateZ((-4 + 9 * v) * math.pi / 180)
+                          ..rotateZ((-2.5 + 5 * v) * math.pi / 180)
+                          ..scaleByDouble(1 + 0.03 * v, 1 + 0.03 * v, 1, 1)
                           ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1);
                         return Transform(transform: m, child: child);
                       },
-                      child: RepaintBoundary(child: CustomPaint(painter: _TagPainter(g, count))),
+                      child: baked('bow', _BowPainter(g)),
                     ),
                   ),
                 ],
               ),
             ),
           ),
+          Positioned.fill(child: CustomPaint(painter: _HitPainter(g, _lift()))),
         ],
-        Positioned.fill(
-          child: AnimatedBuilder(
-            animation: Listenable.merge([clock, _lid]),
-            builder: (context, child) {
-              final idle = still ? 0.0 : _breath(clock.value, 2.8, b.delay);
-              return Transform(transform: _lidMatrix(_lid.value, idle), child: child);
-            },
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                layer(_LidPainter(g)),
-                Positioned.fill(
-                  child: AnimatedBuilder(
-                    animation: clock,
-                    builder: (context, child) {
-                      final v = still ? 0.5 : _breath(clock.value, 3.2, b.delay);
-                      final k = b.l / 72, c = g.lidCenter;
-                      // середина банта по ширине и 70% по высоте его поля
-                      final pivot = Offset(c.dx - 0.5 * k, c.dy + (-19 + 0.7 * 36) * k);
-                      final m = Matrix4.identity()
-                        ..translateByDouble(pivot.dx, pivot.dy, 0, 1)
-                        ..rotateZ((-2.5 + 5 * v) * math.pi / 180)
-                        ..scaleByDouble(1 + 0.03 * v, 1 + 0.03 * v, 1, 1)
-                        ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1);
-                      return Transform(transform: m, child: child);
-                    },
-                    child: RepaintBoundary(child: CustomPaint(painter: _BowPainter(g))),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Positioned.fill(child: CustomPaint(painter: _HitPainter(g, _lift()))),
-      ],
-    );
+      );
 
-    final squashOrigin = Offset(g.cx, g.o.dy);
-    final scene = Transform(
-      // наклон коробки на полу вокруг её низа
-      transform: Matrix4.identity()
-        ..translateByDouble(squashOrigin.dx, squashOrigin.dy, 0, 1)
-        ..rotateZ(b.tilt * math.pi / 180)
-        ..translateByDouble(-squashOrigin.dx, -squashOrigin.dy, 0, 1),
-      child: AnimatedBuilder(
-        animation: _squash,
-        builder: (context, child) {
-          // приседание: 38% хода — 1,04 × 0,93, потом обратно
-          final t = _squash.value;
-          final f = t == 0 || t == 1 ? 0.0 : (t < 0.38 ? _decel.transform(t / 0.38) : 1 - _decel.transform((t - 0.38) / 0.62));
-          return Transform(
-            transform: Matrix4.identity()
-              ..translateByDouble(squashOrigin.dx, squashOrigin.dy, 0, 1)
-              ..scaleByDouble(1 + 0.04 * f, 1 - 0.07 * f, 1, 1)
-              ..translateByDouble(-squashOrigin.dx, -squashOrigin.dy, 0, 1),
-            child: child,
-          );
-        },
-        child: body,
-      ),
-    );
+      final squashOrigin = Offset(g.cx, g.o.dy);
+      final scene = Transform(
+        // наклон коробки на полу вокруг её низа
+        transform: Matrix4.identity()
+          ..translateByDouble(squashOrigin.dx, squashOrigin.dy, 0, 1)
+          ..rotateZ(b.tilt * math.pi / 180)
+          ..translateByDouble(-squashOrigin.dx, -squashOrigin.dy, 0, 1),
+        child: AnimatedBuilder(
+          animation: _squash,
+          builder: (context, child) {
+            // приседание: 38% хода — 1,04 × 0,93, потом обратно
+            final t = _squash.value;
+            final f = t == 0 || t == 1 ? 0.0 : (t < 0.38 ? _decel.transform(t / 0.38) : 1 - _decel.transform((t - 0.38) / 0.62));
+            return Transform(
+              transform: Matrix4.identity()
+                ..translateByDouble(squashOrigin.dx, squashOrigin.dy, 0, 1)
+                ..scaleByDouble(1 + 0.04 * f, 1 - 0.07 * f, 1, 1)
+                ..translateByDouble(-squashOrigin.dx, -squashOrigin.dy, 0, 1),
+              child: child,
+            );
+          },
+          child: body,
+        ),
+      );
+      return scene;
+    }
 
     return Semantics(
       button: true,
@@ -872,9 +1007,14 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
       child: GestureDetector(
         behavior: HitTestBehavior.deferToChild,
         onTap: _tap,
-        child: FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox.fromSize(size: g.size, child: scene),
+        child: LayoutBuilder(
+          builder: (context, c) => FittedBox(
+            fit: BoxFit.fill,
+            child: SizedBox.fromSize(
+              size: g.size,
+              child: sceneFor(c.maxWidth / g.size.width * MediaQuery.devicePixelRatioOf(context)),
+            ),
+          ),
         ),
       ),
     );

@@ -369,7 +369,11 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                           top: oy,
                           width: _roomW * k,
                           height: _roomH * k,
-                          child: PerfAblate.off('dim') ? const _Room() : const ColorFiltered(colorFilter: _roomDim, child: _Room()),
+                          child: PerfAblate.off('room')
+                              ? const ColoredBox(color: Color(0xFF3A2A22))
+                              : PerfAblate.off('dim')
+                                  ? const _Room()
+                                  : const ColorFiltered(colorFilter: _roomDim, child: _Room()),
                         ),
                         Positioned(
                           left: rug.dx - 155 * kb,
@@ -384,9 +388,10 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                   ),
                 ),
               ),
-              Positioned.fromRect(rect: glass, child: _WindowSnow(anim: _ambient)),
+              if (!PerfAblate.off('snow')) Positioned.fromRect(rect: glass, child: _WindowSnow(anim: _ambient)),
               // отсвет шириной в 600 точек комнаты: камин и пол перед ним
-              Positioned(left: fire.dx - 300 * k, top: fire.dy - 300 * k, width: 600 * k, height: 600 * k, child: _FireGlow(anim: _ambient)),
+              if (!PerfAblate.off('fire'))
+                Positioned(left: fire.dx - 300 * k, top: fire.dy - 300 * k, width: 600 * k, height: 600 * k, child: _FireGlow(anim: _ambient)),
               Positioned(
                 left: rug.dx - side / 2,
                 top: stageTop,
