@@ -34,6 +34,20 @@ void main() {
     expect(s.openFor(before, DateTime.utc(2026, 11, 28)), isFalse);
   });
 
+  // 30.11.2026, владелец в 0:10 по Кишинёву: «у меня пропала новогодняя
+  // тема». Сезон сверялся по UTC, и на часах UTC+2 первые два часа 1 декабря
+  // ещё считались ноябрём. Сезон идёт по календарю телефона, как зимний
+  // сундук. Ловит только под поясом не UTC: `TZ=Europe/Chisinau flutter test`.
+  test('сезон открывается в полночь по часам телефона, а не по UTC', () {
+    final s = ny.season!;
+    final firstNight = DateTime(2026, 12, 1, 0, 30);
+    expect(s.runningYear(firstNight), 2026);
+    expect(s.openFor(null, firstNight, marks: const {}), isTrue);
+    expect(s.runningYear(DateTime(2026, 11, 30, 23, 30)), isNull);
+    expect(s.runningYear(DateTime(2027, 1, 15, 23, 30)), 2026);
+    expect(s.runningYear(DateTime(2027, 1, 16, 0, 30)), isNull);
+  });
+
   // Владелец 29.11.2026: тема остаётся у тех, кто заходил в приложение в
   // декабре. Сервер ставит им отметку `ny2026` в профиле (`season_keep`).
   group('после сезона — по отметке «заходил в декабре»', () {

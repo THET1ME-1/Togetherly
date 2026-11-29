@@ -117,9 +117,16 @@ class PaletteSeason {
   DateTime _start(int y) => DateTime.utc(y, fromMonth, fromDay);
   DateTime _end(int y) => DateTime.utc(_wraps ? y + 1 : y, untilMonth, untilDay);
 
+  /// Время по календарю телефона: местные часы читаются как есть, без
+  /// перевода в UTC. 30.11.2026 владелец в 0:10 по Кишинёву потерял тему:
+  /// по UTC первые два часа 1 декабря были ещё ноябрём. Сезон открывается и
+  /// закрывается в полночь по часам человека, как зимний сундук.
+  static DateTime _wall(DateTime d) =>
+      d.isUtc ? d : DateTime.utc(d.year, d.month, d.day, d.hour, d.minute, d.second, d.millisecond);
+
   /// Год начала сезона, который идёт в [now]; null — сезон сейчас не идёт.
   int? runningYear(DateTime now) {
-    final t = now.toUtc();
+    final t = _wall(now);
     for (final y in [t.year, t.year - 1]) {
       if (!t.isBefore(_start(y)) && t.isBefore(_end(y))) return y >= firstYear ? y : null;
     }
@@ -134,7 +141,7 @@ class PaletteSeason {
   /// чем отнять её у того, кто её застал. Неизвестные отметки — тоже: тогда
   /// решает дата регистрации, как до отметок.
   bool openFor(DateTime? registeredAt, DateTime now, {Set<String>? marks}) {
-    final t = now.toUtc();
+    final t = _wall(now);
     // Сезон, начавшийся в году [y]: конец в том же году или, если сезон
     // переходит через Новый год, в следующем.
     for (final y in [t.year, t.year - 1]) {

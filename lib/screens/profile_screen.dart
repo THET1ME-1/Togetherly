@@ -2008,12 +2008,26 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             // Заставка при запуске (20.10.2026): кадры рядом, как палитры.
             // Заставок на сервере нет и ничего не выбрано — ряда нет вовсе.
-            if (CatalogService.instance.splashesOn(null, ud.seasonMarks).isNotEmpty ||
-                LaunchSplashService.instance.selected.isNotEmpty) ...[
-              const SizedBox(height: 18),
-              caption(trKey('splashTitle')),
-              LaunchSplashPicker(splashes: CatalogService.instance.splashesOn(null, ud.seasonMarks)),
-            ],
+            // Ряд следит за каталогом (30.11.2026): экран, открытый до
+            // прихода свежего каталога, показывал заставки из старой копии —
+            // у владельца не было «Ключа», которому на сервере сняли срок.
+            ListenableBuilder(
+              listenable: CatalogService.instance,
+              builder: (context, _) {
+                final splashes = CatalogService.instance.splashesOn(null, ud.seasonMarks);
+                if (splashes.isEmpty && LaunchSplashService.instance.selected.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 18),
+                    caption(trKey('splashTitle')),
+                    LaunchSplashPicker(splashes: splashes),
+                  ],
+                );
+              },
+            ),
           ],
         ),
       ),
