@@ -176,6 +176,38 @@ ui.Color xtEveningTone(ui.Color c, double x, double y) {
   );
 }
 
+/// Тот же вечерний свет в точке ([x], [y] в единицах ёлки) цветовой
+/// матрицей 4×5 для `ColorFilter.matrix`: в одной точке формула
+/// [xtEveningTone] линейна по каждому каналу. Так тонируются коробки под
+/// ёлкой (30.11.2026, владелец: «коробки без освещения и не вписываются в
+/// сцену») — готовой картинкой при рисовании, без пересчёта граней.
+List<double> xtEveningToneMatrix(double x, double y) {
+  final xs = (x + 8) / 116, ys = (y + 8) / 116;
+  final l = ((0.55 - xs) / 0.35).clamp(0.0, 1.0);
+  final r = ((xs - 0.55) / 0.3).clamp(0.0, 1.0);
+  final f = ((ys - 0.62) / 0.3).clamp(0.0, 1.0);
+  final shade = 1 - 0.38 * l - 0.16 * f;
+  final dx = (x - 90.6) / 34.8, dy = (y - 75.5) / 32.5;
+  final fire = 0.7 * math.exp(-(dx * dx + dy * dy));
+  // o = v·a + b: те же шаги, что у ch в xtEveningTone
+  (double, double) ch(double k, double add, double blue, double warm, double flame) {
+    final keep = 0.88 * shade * (1 - 0.25 * l), ff = fire * flame;
+    final a = k * keep * (1 - ff);
+    final b = (add * keep + blue * 0.25 * l + warm * r * 0.55) * (1 - ff) + ff;
+    return (a, b);
+  }
+
+  final (ra, rb) = ch(0.80, 0.06, 0.10, 0.20, 1.0);
+  final (ga, gb) = ch(0.82, 0.035, 0.14, 0.09, 0.55);
+  final (ba, bb) = ch(0.76, 0, 0.26, 0.02, 0.22);
+  return [
+    ra, 0, 0, 0, rb * 255, //
+    0, ga, 0, 0, gb * 255,
+    0, 0, ba, 0, bb * 255,
+    0, 0, 0, 1, 0,
+  ];
+}
+
 XtTreePictures xtTreePictures(String kind, double yaw, {required bool garland, bool lit = false}) {
   final k = kind == 'snowy' ? 'snowy' : 'fir';
   final key = '$k|${garland ? 1 : 0}|${lit ? 1 : 0}|${(yaw / kXtYawStep).round()}';

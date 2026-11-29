@@ -514,7 +514,11 @@ class _FrontPainter extends CustomPainter {
 }
 
 /// Ничего не рисует: решает, попало ли нажатие в коробку.
-/// Готовые картинки качающихся частей коробок: `раздел|часть|штук|точки`.
+/// Игрушка, выглядывающая из коробки, в свете сцены: картинка маленькая,
+/// отдельный слой фильтра ей дёшев.
+Widget _toned(ColorFilter? tone, Widget child) => tone == null ? child : ColorFiltered(colorFilter: tone, child: child);
+
+/// Готовые картинки частей коробок: `раздел|часть|штук|точки`.
 final Map<String, ui.Image> _bakedParts = {};
 
 /// Качающаяся часть коробки (крышка, бирка, бант) готовой картинкой.
@@ -525,9 +529,13 @@ final Map<String, ui.Image> _bakedParts = {};
 /// бюджет 120 Гц — 8,3 мс). Картинка делается один раз на размер и дальше
 /// только поворачивается.
 class _Baked extends CustomPainter {
-  _Baked(this.key, this.inner, this.px);
+  _Baked(this.key, this.inner, this.px, this.tone);
   final String key;
   final CustomPainter inner;
+
+  /// Вечерний свет сцены в точке коробки (`xtEveningToneMatrix`): ложится
+  /// при рисовании готовой картинки, без отдельного слоя.
+  final ColorFilter? tone;
 
   /// Точек экрана на единицу коробки.
   final double px;
@@ -557,7 +565,9 @@ class _Baked extends CustomPainter {
       img,
       Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
       Rect.fromLTWH(area.left, area.top, w / px, h / px),
-      Paint()..filterQuality = FilterQuality.medium,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..colorFilter = tone,
     );
   }
 
@@ -567,7 +577,7 @@ class _Baked extends CustomPainter {
   bool? hitTest(Offset position) => false;
 
   @override
-  bool shouldRepaint(_Baked old) => old.key != key || old.px != px;
+  bool shouldRepaint(_Baked old) => old.key != key || old.px != px || old.tone != tone;
 }
 
 class _HitPainter extends CustomPainter {
@@ -767,6 +777,7 @@ class XtToyBox extends StatefulWidget {
     required this.open,
     required this.onTap,
     this.clock,
+    this.tone,
   });
 
   final XtToyBoxSpec spec;
@@ -776,6 +787,10 @@ class XtToyBox extends StatefulWidget {
   final bool open;
   final VoidCallback onTap;
   final ValueListenable<double>? clock;
+
+  /// Вечерний свет сцены в точке коробки — матрица `xtEveningToneMatrix`;
+  /// null — коробка в своих цветах (без вечернего света).
+  final List<double>? tone;
 
   /// Поле коробки в точках экрана и где в нём передний нижний угол.
   static ({Size size, Offset corner}) frame(XtToyBoxSpec spec, int index, double k) {
@@ -865,19 +880,18 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
       for (final i in shown) (i, _add(_add(g.c0, _ax, b.peek[i].$1 * b.l * 0.62), _bx, -b.peek[i].$1 * b.w * 0.62), b.peek[i].$2),
     ]..sort((a, c) => a.$2.dy.compareTo(c.$2.dy));
 
-    Widget layer(CustomPainter p) => Positioned.fill(
-      child: RepaintBoundary(child: CustomPaint(painter: p, isComplex: true)),
-    );
+    final tone = widget.tone == null ? null : ColorFilter.matrix(widget.tone!);
 
-    // [px] — точек экрана на единицу коробки: качающиеся части готовятся
-    // картинкой этой чёткости.
+    // [px] — точек экрана на единицу коробки: части коробки готовятся
+    // картинкой этой чёткости и при рисовании берут свет сцены [tone].
     Widget sceneFor(double px) {
-      Widget baked(String part, CustomPainter p) => CustomPaint(painter: _Baked('${b.cat}|$part|$count', p, px));
+      Widget baked(String part, CustomPainter p) => CustomPaint(painter: _Baked('${b.cat}|$part|$count', p, px, tone));
+      Widget layer(String part, CustomPainter p) => Positioned.fill(child: RepaintBoundary(child: baked(part, p)));
 
       final body = Stack(
         clipBehavior: Clip.none,
         children: [
-          layer(_BackPainter(g)),
+          layer('back', _BackPainter(g)),
           for (final (i, at, s) in peeks)
             Positioned(
               left: at.dx - s / 2,
@@ -898,15 +912,15 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
                       child: child,
                     );
                   },
-                  child: XtArt(
-                    CatalogService.instance.xmasToy(widget.free[i])?.pickArt ?? 'xt_pick_${widget.free[i]}',
-                    side: s,
-                    still: true,
-                  ),
+                  // xt_peek — рамка листа до 30.11.2026: место в коробке
+                  // рассчитано на неё, а у xt_pick теперь рамка по краям
+                  // игрушки (низ больше не обрезан), и из коробки торчал бы
+                  // лишь краешек.
+                  child: _toned(tone, XtArt('xt_peek_${widget.free[i]}', side: s, still: true)),
                 ),
               ),
             ),
-          layer(_FrontPainter(g)),
+          layer('front', _FrontPainter(g)),
           if (has) ...[
             Positioned.fill(
               child: AnimatedBuilder(
@@ -915,7 +929,7 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    layer(_StringPainter(g)),
+                    layer('string', _StringPainter(g)),
                     Positioned.fill(
                       child: AnimatedBuilder(
                         animation: clock,

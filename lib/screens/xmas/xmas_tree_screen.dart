@@ -25,6 +25,7 @@ import '../../widgets/xmas/toy_boxes.dart';
 import '../../widgets/xmas/toy_sheets.dart';
 import '../../debug/perf_ablate.dart';
 import '../../widgets/xmas/tree_raster.dart';
+import '../../widgets/xmas/tree_draw.dart' show xtEveningToneMatrix;
 import '../../widgets/xmas/tree_stage.dart';
 import '../../widgets/xmas/tree_sway.dart';
 import '../chest_screen.dart';
@@ -449,6 +450,15 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                       free: xtBoxFree(b.cat, free),
                       open: _openBox == b.cat,
                       clock: MediaQuery.disableAnimationsOf(context) ? null : _boxClock,
+                      // вечерний свет ёлки в середине коробки: слева синяя
+                      // тень, справа отсвет камина (30.11.2026, владелец:
+                      // «коробки без освещения и не вписываются в сцену»)
+                      tone: PerfAblate.off('lit')
+                          ? null
+                          : xtEveningToneMatrix(
+                              (rug.dx + b.x * kb - f.corner.dx + f.size.width / 2 - (rug.dx - side / 2)) / side * kXtSpan - 8,
+                              (rug.dy + b.y * kb - f.corner.dy + f.size.height / 2 - stageTop) / side * kXtSpan - 8,
+                            ),
                       onTap: () => _onBox(b.cat),
                     ),
                   );
