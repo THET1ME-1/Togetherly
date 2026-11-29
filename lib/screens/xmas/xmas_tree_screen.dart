@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,6 +18,7 @@ import '../../models/custom_theme.dart';
 import '../../theme/app_palettes.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/profile_theme.dart';
+import '../../widgets/common/ambient_clock.dart';
 import '../../widgets/xmas/toy_sheets.dart';
 import '../../widgets/xmas/tree_stage.dart';
 import '../../widgets/xmas/tree_sway.dart';
@@ -61,9 +63,16 @@ class XmasTreeScreen extends StatefulWidget {
   State<XmasTreeScreen> createState() => _XmasTreeScreenState();
 }
 
-class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStateMixin {
+class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStateMixin, AmbientTickerMixin {
   final _stageKey = GlobalKey();
-  late final AnimationController _ambient = AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat();
+
+  /// Круг комнаты (снег за окном, отсвет огня) — доля 24-секундного круга.
+  /// Идёт от общих часов фоновых анимаций: свой контроллер перерисовывал
+  /// весь экран ёлки — комнату, ёлку и игрушки — 120 раз в секунду
+  /// (замер 29.11.2026).
+  final ValueNotifier<double> _ambient = ValueNotifier(0);
+  late final AmbientTicker _ambientClock = createAmbientTicker(
+      (e) => _ambient.value = (e.inMicroseconds % 24000000) / 24000000);
 
   String? _pick;
   XtGhost? _ghost;
@@ -77,6 +86,16 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
   String get _me => widget.userData?.uid ?? _svc.myUid;
   String get _lang => LocaleService.instance.language.code;
   String _name(String toy) => CatalogService.instance.xmasToy(toy)?.name(_lang) ?? toy;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ambientClock.stop();
+    } else {
+      _ambientClock.start();
+    }
+  }
 
   @override
   void initState() {
@@ -93,6 +112,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
   void dispose() {
     _svc.removeListener(_onState);
     _svc.markSeen();
+    _ambientClock.dispose();
     _ambient.dispose();
     _toastTimer?.cancel();
     super.dispose();
@@ -415,7 +435,7 @@ class _Room extends StatelessWidget {
 /// Снег за стеклом окна: несколько хлопьев медленно падают и покачиваются.
 class _WindowSnow extends StatelessWidget {
   const _WindowSnow({required this.anim});
-  final Animation<double> anim;
+  final ValueListenable<double> anim;
 
   @override
   Widget build(BuildContext context) {
@@ -434,7 +454,7 @@ class _WindowSnow extends StatelessWidget {
 
 class _SnowPainter extends CustomPainter {
   _SnowPainter(this.anim) : super(repaint: anim);
-  final Animation<double> anim;
+  final ValueListenable<double> anim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -455,7 +475,7 @@ class _SnowPainter extends CustomPainter {
 /// Отсвет огня: тёплое пятно у камина мягко дышит.
 class _FireGlow extends StatelessWidget {
   const _FireGlow({required this.anim});
-  final Animation<double> anim;
+  final ValueListenable<double> anim;
 
   @override
   Widget build(BuildContext context) {
