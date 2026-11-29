@@ -133,7 +133,10 @@ dependencies:
   # Офлайн-кэш (offline-first): чистый Dart NoSQL-стор документов — кладём
   # JSON-записи PB как есть, без нативного кода (сборки iOS/RuStore не трогаем).
   sembast: ^3.7.0
-  encrypt: ^5.0.3
+  # AES-GCM кэша. Не `encrypt` (pointycastle): тот шифровал запись 3,9 мс,
+  # и уплотнение базы при запуске держало главный поток больше секунды
+  # (29.11.2026). Формат тот же байт в байт — кэш у людей читается как был.
+  cryptography: ^2.9.0
   flutter_secure_storage: ^10.3.1
   visibility_detector: ^0.4.0+2
   image: ^4.8.0
@@ -150,6 +153,9 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.13.1
   qr: ^3.0.2
+  # Прежняя реализация шифра кэша — для проверки, что строки, записанные
+  # выпущенными сборками, читаются новой (test/offline/cache_cipher_test.dart).
+  encrypt: ^5.0.3
 
 flutter_launcher_icons:
   android: "launcher_icon"

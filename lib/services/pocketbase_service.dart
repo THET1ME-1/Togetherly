@@ -62,7 +62,12 @@ class PocketBaseService {
       },
     );
 
-    _pb = PocketBase(baseUrl, authStore: authStore);
+    // Один HTTP-клиент на все запросы: соединения с сервером держатся и
+    // переиспользуются. Без этого SDK заводит клиента на каждый запрос, и
+    // каждый начинает с TLS-рукопожатия — при запуске их десятки, и они
+    // занимали главный поток Android, а с ним сигнал кадра (29.11.2026).
+    // Клиент живёт всё время работы приложения, `close()` не нужен.
+    _pb = PocketBase(baseUrl, authStore: authStore, reuseHTTPClient: true);
     _initialized = true;
     debugPrint('PocketBaseService: init, авторизован=$isLoggedIn');
   }

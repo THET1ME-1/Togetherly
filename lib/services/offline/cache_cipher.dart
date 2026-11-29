@@ -3,7 +3,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
-import 'package:encrypt/encrypt.dart';
+import 'package:cryptography/cryptography.dart' show Mac, SecretBox, SecretKeyData;
+import 'package:cryptography/dart.dart' show DartAesGcm;
 import 'package:sembast/sembast.dart';
 
 /// Шифрование офлайн-кэша (sembast) — AES-256-GCM на каждую запись.
@@ -21,8 +22,8 @@ import 'package:sembast/sembast.dart';
 /// • подпись базы — отпечаток ключа, поэтому чужим ключом sembast откажется
 ///   открывать файл сразу, не расшифровывая построчно.
 ///
-/// Чистый Dart (pointycastle), нативного кода не добавляет — сборки iOS и
-/// RuStore не трогаем, как и задумано у офлайн-стора.
+/// Чистый Dart (`cryptography`, синхронный AES-GCM), нативного кода не
+/// добавляет — сборки iOS и RuStore не трогаем, как и задумано у офлайн-стора.
 class CacheCipher {
   CacheCipher._();
 
@@ -73,34 +74,51 @@ class _AesGcmCodec extends Codec<Object?, String> {
   final Converter<String, Object?> decoder;
 }
 
-class _AesGcmEncoder extends Converter<Object?, String> {
-  _AesGcmEncoder(Uint8List key)
-      : _encrypter = Encrypter(AES(Key(key), mode: AESMode.gcm));
+/// AES-256-GCM пакета `cryptography`, синхронно (кодек sembast синхронный).
+///
+/// До 29.11.2026 здесь был `encrypt` (pointycastle): 3,9 мс на запись в
+/// полтора килобайта против 0,23 мс. sembast при запуске уплотняет файл и
+/// заново шифрует каждую запись — на телефоне владельца это держало главный
+/// поток (а с ним и сигнал кадра) больше секунды при каждом запуске. Шифр
+/// тот же байт в байт: строки выпущенных сборок читаются, и обратно.
+final DartAesGcm _aes = DartAesGcm.with256bits();
 
-  final Encrypter _encrypter;
+/// Длина тега GCM.
+const int _tagLength = 16;
+
+class _AesGcmEncoder extends Converter<Object?, String> {
+  _AesGcmEncoder(Uint8List key) : _key = SecretKeyData(key);
+
+  final SecretKeyData _key;
+  final Random _random = Random.secure();
 
   @override
   String convert(Object? input) {
-    final iv = IV.fromSecureRandom(CacheCipher._ivLength);
-    final body = _encrypter.encrypt(json.encode(input), iv: iv);
-    return base64.encode(<int>[...iv.bytes, ...body.bytes]);
+    final iv = Uint8List(CacheCipher._ivLength);
+    for (var i = 0; i < iv.length; i++) {
+      iv[i] = _random.nextInt(256);
+    }
+    final box = _aes.encryptSync(utf8.encode(json.encode(input)), secretKeyData: _key, nonce: iv);
+    return base64.encode(<int>[...iv, ...box.cipherText, ...box.mac.bytes]);
   }
 }
 
 class _AesGcmDecoder extends Converter<String, Object?> {
-  _AesGcmDecoder(Uint8List key)
-      : _encrypter = Encrypter(AES(Key(key), mode: AESMode.gcm));
+  _AesGcmDecoder(Uint8List key) : _key = SecretKeyData(key);
 
-  final Encrypter _encrypter;
+  final SecretKeyData _key;
 
   @override
   Object? convert(String input) {
     final all = base64.decode(input);
-    if (all.length <= CacheCipher._ivLength) {
-      throw const FormatException('строка кэша короче nonce');
+    if (all.length <= CacheCipher._ivLength + _tagLength) {
+      throw const FormatException('строка кэша короче nonce и тега');
     }
-    final iv = IV(Uint8List.sublistView(all, 0, CacheCipher._ivLength));
-    final body = Encrypted(Uint8List.sublistView(all, CacheCipher._ivLength));
-    return json.decode(_encrypter.decrypt(body, iv: iv));
+    final box = SecretBox(
+      Uint8List.sublistView(all, CacheCipher._ivLength, all.length - _tagLength),
+      nonce: Uint8List.sublistView(all, 0, CacheCipher._ivLength),
+      mac: Mac(Uint8List.sublistView(all, all.length - _tagLength)),
+    );
+    return json.decode(utf8.decode(_aes.decryptSync(box, secretKeyData: _key)));
   }
 }

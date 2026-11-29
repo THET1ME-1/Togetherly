@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:encrypt/encrypt.dart' as old;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/services/offline/cache_cipher.dart';
 import 'package:love_app/services/offline/cache_migration.dart';
@@ -16,6 +19,32 @@ void main() {
 
   tearDown(() async {
     if (await tmp.exists()) await tmp.delete(recursive: true);
+  });
+
+  // 29.11.2026 шифр переехал с `encrypt` (pointycastle, 3,9 мс на запись —
+  // уплотнение базы при запуске держало главный поток больше секунды) на
+  // `cryptography` (0,23 мс). Формат строки тот же: base64(IV ‖ шифр ‖ тег).
+  // Строки, записанные выпущенными сборками, обязаны читаться, а новые —
+  // читаться прежней сборкой, если человек откатится.
+  group('совместимость с прежним шифром', () {
+    final key = CacheCipher.generateKey();
+    final legacy = old.Encrypter(old.AES(old.Key(key), mode: old.AESMode.gcm));
+    const value = {'id': 'm1', 'text': 'люблю тебя', 'n': 3};
+
+    test('строку прежней сборки новая читает', () {
+      final iv = old.IV.fromSecureRandom(12);
+      final body = legacy.encrypt(json.encode(value), iv: iv);
+      final line = base64.encode(<int>[...iv.bytes, ...body.bytes]);
+      expect(CacheCipher.codec(key).codec!.decode(line), value);
+    });
+
+    test('строку новой прежняя читает', () {
+      final line = CacheCipher.codec(key).codec!.encode(value);
+      final all = base64.decode(line);
+      final iv = old.IV(Uint8List.sublistView(all, 0, 12));
+      final text = legacy.decrypt(old.Encrypted(Uint8List.sublistView(all, 12)), iv: iv);
+      expect(json.decode(text), value);
+    });
   });
 
   group('CacheCipher', () {
