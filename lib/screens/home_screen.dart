@@ -7,6 +7,7 @@ import '../widgets/storage_image.dart';
 import 'package:exif/exif.dart';
 import 'package:flutter/material.dart';
 import '../widgets/common/ad_result.dart';
+import '../widgets/common/ambient_clock.dart';
 import '../widgets/common/ailment_icon.dart';
 import '../widgets/common/email_typo_prompt.dart';
 import '../widgets/common/tab_fade.dart';
@@ -5021,25 +5022,8 @@ class _MascotButton extends StatefulWidget {
   State<_MascotButton> createState() => _MascotButtonState();
 }
 
-class _MascotButtonState extends State<_MascotButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseCtrl;
+class _MascotButtonState extends State<_MascotButton> {
   bool _pressed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _pulseCtrl.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -5118,7 +5102,6 @@ class _MascotButtonState extends State<_MascotButton>
                       _StreakBadge(
                         streak: streak,
                         theme: t,
-                        pulseCtrl: _pulseCtrl,
                       )
                     else
                       Text(
@@ -5259,7 +5242,7 @@ class _MascotButtonState extends State<_MascotButton>
     } else if (mascot != null && widget.isHidden) {
       second = pill(Icons.visibility_rounded, LocaleService.current.showLabel, () => widget.onShowOverlay?.call());
     } else if (widget.streak > 0) {
-      second = _StreakBadge(streak: widget.streak, theme: widget.theme, pulseCtrl: _pulseCtrl, short: true);
+      second = _StreakBadge(streak: widget.streak, theme: widget.theme, short: true);
     } else {
       second = Text(
         mascot != null ? '' : (isLoading ? LocaleService.current.loading : LocaleService.current.selectMascot),
@@ -5298,10 +5281,15 @@ class _MascotButtonState extends State<_MascotButton>
 
 // ── Animated streak badge ─────────────────────────────────────────────────────
 
-class _StreakBadge extends StatelessWidget {
+/// Значок серии с пульсирующим огоньком.
+///
+/// Пульс живёт в самом значке и идёт от общих часов фоновых анимаций: прежде
+/// контроллер пульса держала кнопка маскота и крутила его всегда, даже когда
+/// значка на ней нет, — и главная стояла на 120 кадрах в секунду (замер
+/// 29.11.2026).
+class _StreakBadge extends StatefulWidget {
   final int streak;
   final AppTheme theme;
-  final AnimationController pulseCtrl;
 
   /// «12 дней» вместо «Серия: 12 дней» — для половины блока.
   final bool short;
@@ -5309,19 +5297,53 @@ class _StreakBadge extends StatelessWidget {
   const _StreakBadge({
     required this.streak,
     required this.theme,
-    required this.pulseCtrl,
     this.short = false,
   });
 
+  @override
+  State<_StreakBadge> createState() => _StreakBadgeState();
+}
+
+class _StreakBadgeState extends State<_StreakBadge> with AmbientTickerMixin {
+  /// Пульс туда и обратно за 2,2 с, как прежний `repeat(reverse: true)` по 1,1 с.
+  static const int _cycleMs = 2200;
+  late final AmbientTicker _clock = createAmbientTicker(_onTick);
+  final ValueNotifier<double> _pulse = ValueNotifier(0);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _clock.stop();
+      _pulse.value = 0;
+    } else {
+      _clock.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final u = (elapsed.inMilliseconds % _cycleMs) / _cycleMs;
+    _pulse.value = u < 0.5 ? u * 2 : 2 - u * 2;
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
   Color _color() {
+    final streak = widget.streak;
     if (streak >= 30) return const Color(0xFFFF9500);
     if (streak >= 7) return const Color(0xFFFF6B35);
-    return theme.primary;
+    return widget.theme.primary;
   }
 
   @override
   Widget build(BuildContext context) {
     final color = _color();
+    final streak = widget.streak;
+    final short = widget.short;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -5332,14 +5354,10 @@ class _StreakBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedBuilder(
-            animation: pulseCtrl,
-            builder: (_, _) {
-              final scale = Tween<double>(begin: 1.0, end: 1.4)
-                  .animate(
-                    CurvedAnimation(parent: pulseCtrl, curve: Curves.easeInOut),
-                  )
-                  .value;
+          ValueListenableBuilder<double>(
+            valueListenable: _pulse,
+            builder: (_, p, _) {
+              final scale = 1.0 + 0.4 * Curves.easeInOut.transform(p);
               return Transform.scale(
                 scale: scale,
                 child: Icon(Icons.local_fire_department_rounded,

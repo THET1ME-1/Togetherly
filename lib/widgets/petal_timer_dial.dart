@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -127,8 +128,29 @@ class _PetalTimerDialState extends State<PetalTimerDial>
     _currentPetals = _computePetals();
     _displayFactors = List.filled(6, 0.0);
 
-    // Запускаем ticker для плавной анимации
+    // Тикер догоняет цель, пока лепесток едет, и останавливается, когда всё
+    // встало: работающий тикер просит кадр на каждом обновлении экрана, а
+    // кадр пересобирает весь экран (замер 29.11.2026: верх главной 120
+    // кадров в секунду в покое). Секунду будит [_secondTimer].
     _chaseTicker = createTicker(_onChaseTick)..start();
+    _scheduleSecond();
+  }
+
+  Timer? _secondTimer;
+
+  /// Разбудить колесо на смене секунды: секундный лепесток подрос.
+  void _scheduleSecond() {
+    final ms = DateTime.now().millisecond;
+    _secondTimer = Timer(Duration(milliseconds: 1000 - ms + 5), () {
+      if (!mounted) return;
+      _kick();
+      _scheduleSecond();
+    });
+  }
+
+  /// Запустить догоняющий тикер, если он стоит.
+  void _kick() {
+    if (!_chaseTicker.isActive) _chaseTicker.start();
   }
 
   void _onChaseTick(Duration elapsed) {
@@ -165,6 +187,8 @@ class _PetalTimerDialState extends State<PetalTimerDial>
     }
     if (changed && mounted) {
       _ping();
+    } else {
+      _chaseTicker.stop();
     }
   }
 
@@ -177,11 +201,13 @@ class _PetalTimerDialState extends State<PetalTimerDial>
       _petalsSecond = -1;
       _petalsCache = null;
       _ping();
+      _kick();
     }
   }
 
   @override
   void dispose() {
+    _secondTimer?.cancel();
     _flingCtrl.dispose();
     _chaseTicker.dispose();
     _repaint.dispose();
@@ -373,6 +399,7 @@ class _PetalTimerDialState extends State<PetalTimerDial>
         HapticFeedback.selectionClick();
         _hiddenIndices.clear();
         _ping();
+        _kick();
       }
       return;
     }
@@ -422,6 +449,7 @@ class _PetalTimerDialState extends State<PetalTimerDial>
       HapticFeedback.mediumImpact();
       _hiddenIndices.add(tappedIdx);
       _ping();
+      _kick();
     }
   }
 
