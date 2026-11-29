@@ -132,7 +132,13 @@ class XtTreeRaster {
     final lo = at.floor();
     final b = math.min(lo + 1, poses - 1);
     final t = at - lo;
-    final blend = a == lo && b != a && t > 0.02 && _poseReady(k, garland, px, b);
+    // Две позы друг на друге — только в середине перехода (четверть хода с
+    // каждой стороны — одна поза). Каждая поза — шесть больших картинок, и
+    // наложение на всём ходу удваивало работу видеочипа: кадр ёлки не
+    // укладывался в 8,3 мс обновления 120 Гц (29.11.2026).
+    final bReady = a == lo && b != a && _poseReady(k, garland, px, b);
+    final pick = bReady && t > 0.75 ? b : a;
+    final blend = bReady && t > 0.25 && t <= 0.75;
 
     // Картинка лежит по сетке своих точек; на плотном экране большая ёлка
     // растянута до стороны [side] (сторона картинки ограничена [maxSidePx]).
@@ -155,8 +161,8 @@ class XtTreeRaster {
           img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), dst, paint);
     }
 
-    draw(a, 1);
-    if (blend) draw(b, t);
+    draw(pick, 1);
+    if (blend) draw(b, (t - 0.25) / 0.5);
     return true;
   }
 

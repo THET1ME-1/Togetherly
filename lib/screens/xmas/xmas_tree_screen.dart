@@ -353,30 +353,40 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
           final free = _svc.freeToys;
           return Stack(
             children: [
-              // комната чуть притушена: главный свет в кадре — ёлка
-              Positioned(
-                left: ox,
-                top: oy,
-                width: _roomW * k,
-                height: _roomH * k,
-                // Своим слоем: комната неподвижна, видеочип держит её готовой
-                // картинкой и не перекрашивает фильтром каждый кадр (кадр
-                // экрана ёлки не укладывался в 8,3 мс обновления 120 Гц).
-                child: RepaintBoundary(
-                  child: PerfAblate.off('dim') ? const _Room() : const ColorFiltered(colorFilter: _roomDim, child: _Room()),
+              // Неподвижный задник одной картинкой: комната (притушена — главный
+              // свет в кадре ёлка), тень ёлки на ковре и виньетка. Видеочип
+              // заливает экран им один раз за кадр, а не трижды: кадр экрана
+              // ёлки занимал 23 мс при 8,3 мс на обновление 120 Гц, и
+              // открытие дёргалось (29.11.2026). Виньетка лежит под ёлкой, а
+              // не над ней — разница только у самых краёв кадра.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: ox,
+                          top: oy,
+                          width: _roomW * k,
+                          height: _roomH * k,
+                          child: PerfAblate.off('dim') ? const _Room() : const ColorFiltered(colorFilter: _roomDim, child: _Room()),
+                        ),
+                        Positioned(
+                          left: rug.dx - 155 * kb,
+                          top: rug.dy - 1.9 * kb - 28 * kb,
+                          width: 310 * kb,
+                          height: 56 * kb,
+                          child: const _TreeShadow(),
+                        ),
+                        if (!PerfAblate.off('dim')) const Positioned.fill(child: _Vignette()),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               Positioned.fromRect(rect: glass, child: _WindowSnow(anim: _ambient)),
               // отсвет шириной в 600 точек комнаты: камин и пол перед ним
               Positioned(left: fire.dx - 300 * k, top: fire.dy - 300 * k, width: 600 * k, height: 600 * k, child: _FireGlow(anim: _ambient)),
-              // ёлка стоит на ковре: мягкая тень под ней
-              Positioned(
-                left: rug.dx - 155 * kb,
-                top: rug.dy - 1.9 * kb - 28 * kb,
-                width: 310 * kb,
-                height: 56 * kb,
-                child: const IgnorePointer(child: RepaintBoundary(child: _TreeShadow())),
-              ),
               Positioned(
                 left: rug.dx - side / 2,
                 top: stageTop,
@@ -439,7 +449,6 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                   );
                 }),
               // виньетка: панели не лежат на пёстром рисунке, взгляд идёт к ёлке
-              if (!PerfAblate.off('dim')) const Positioned.fill(child: IgnorePointer(child: RepaintBoundary(child: _Vignette()))),
               Positioned(
                 left: 0,
                 right: 0,

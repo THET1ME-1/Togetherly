@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -271,83 +272,108 @@ class _BoxGeo {
   }
 }
 
-/// Узор грани: горошек, звёзды или снежинки в плоскости грани.
-void _pattern(Canvas c, XtToyBoxSpec b, Path clip, Float64List mat) {
-  c.save();
-  c.clipPath(clip);
-  c.transform(mat);
-  final ink = b.patInk;
-  switch (b.pat) {
+// Узоры граней — плиткой-обоями (ImageShader), одной командой на грань.
+// 29.11.2026: прежде каждая грань рисовалась сотнями кружков, звёзд и полос
+// штриховки, а крышка, бант и бирка покачиваются — готовой картинкой их не
+// взять, и тысячи фигур перерисовывались каждый кадр: кадр экрана ёлки
+// стоил видеочипу 34 мс при 8,3 мс на обновление экрана 120 Гц.
+
+/// Во сколько раз плитка узора подробнее единиц коробки: коробка на экране
+/// около трёх точек на единицу, с запасом.
+const double _tileScale = 4;
+
+final Map<String, ui.Image> _tiles = {};
+
+/// Плитка узора [pat] цвета [ink]: одна клетка повтора в [_tileScale] раз крупнее.
+ui.Image _patternTile(String pat, Color ink) {
+  final key = '$pat|${ink.toARGB32()}';
+  final hit = _tiles[key];
+  if (hit != null) return hit;
+  final (w, h) = switch (pat) {
+    'dots' => (13.0, 13.0),
+    'flakes' => (15.0, 15.0),
+    'hatch' => (4.6, 4.6),
+    _ => (17.0, 16.0),
+  };
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..scale(_tileScale);
+  switch (pat) {
     case 'dots':
       final p = _fill(ink);
-      for (var x = -78.0; x < 170; x += 13) {
-        for (var y = -156.0; y < 156; y += 13) {
-          c.drawCircle(Offset(x + 3.5, y + 3.5), 2.3, p);
-          c.drawCircle(Offset(x + 10, y + 10), 2.3, p);
-        }
-      }
+      c.drawCircle(const Offset(3.5, 3.5), 2.3, p);
+      c.drawCircle(const Offset(10, 10), 2.3, p);
     case 'flakes':
-      final a = _stroke(ink, 1.2), bb = _stroke(ink, 1.2, opacity: 0.8);
-      for (var x = -75.0; x < 170; x += 15) {
-        for (var y = -150.0; y < 150; y += 15) {
-          c.drawPath(
-            Path()
-              ..moveTo(x + 4, y + 1)
-              ..lineTo(x + 4, y + 7)
-              ..moveTo(x + 1.4, y + 2.5)
-              ..lineTo(x + 6.6, y + 5.5)
-              ..moveTo(x + 1.4, y + 5.5)
-              ..lineTo(x + 6.6, y + 2.5),
-            a,
-          );
-          c.drawPath(
-            Path()
-              ..moveTo(x + 11.5, y + 8.5)
-              ..lineTo(x + 11.5, y + 13.5)
-              ..moveTo(x + 9.3, y + 9.7)
-              ..lineTo(x + 13.7, y + 12.3)
-              ..moveTo(x + 9.3, y + 12.3)
-              ..lineTo(x + 13.7, y + 9.7),
-            bb,
-          );
-        }
-      }
+      c.drawPath(
+        Path()
+          ..moveTo(4, 1)
+          ..lineTo(4, 7)
+          ..moveTo(1.4, 2.5)
+          ..lineTo(6.6, 5.5)
+          ..moveTo(1.4, 5.5)
+          ..lineTo(6.6, 2.5),
+        _stroke(ink, 1.2),
+      );
+      c.drawPath(
+        Path()
+          ..moveTo(11.5, 8.5)
+          ..lineTo(11.5, 13.5)
+          ..moveTo(9.3, 9.7)
+          ..lineTo(13.7, 12.3)
+          ..moveTo(9.3, 12.3)
+          ..lineTo(13.7, 9.7),
+        _stroke(ink, 1.2, opacity: 0.8),
+      );
+    case 'hatch':
+      c.drawRect(const Rect.fromLTWH(0, 0, 1.4, 4.6), _fill(ink, 0.26));
     default: // звёзды
-      final star = _fill(ink, 0.7), dot = _fill(ink, 0.6);
-      for (var x = -85.0; x < 170; x += 17) {
-        for (var y = -160.0; y < 160; y += 16) {
-          c.drawPath(
-            Path()
-              ..moveTo(x + 5, y + 1.2)
-              ..lineTo(x + 6.2, y + 3.8)
-              ..lineTo(x + 9, y + 4.1)
-              ..lineTo(x + 6.9, y + 6)
-              ..lineTo(x + 7.5, y + 8.8)
-              ..lineTo(x + 5, y + 7.4)
-              ..lineTo(x + 2.5, y + 8.8)
-              ..lineTo(x + 3.1, y + 6)
-              ..lineTo(x + 1, y + 4.1)
-              ..lineTo(x + 3.8, y + 3.8)
-              ..close(),
-            star,
-          );
-          c.drawCircle(Offset(x + 13, y + 12), 1.5, dot);
-        }
-      }
+      c.drawPath(
+        Path()
+          ..moveTo(5, 1.2)
+          ..lineTo(6.2, 3.8)
+          ..lineTo(9, 4.1)
+          ..lineTo(6.9, 6)
+          ..lineTo(7.5, 8.8)
+          ..lineTo(5, 7.4)
+          ..lineTo(2.5, 8.8)
+          ..lineTo(3.1, 6)
+          ..lineTo(1, 4.1)
+          ..lineTo(3.8, 3.8)
+          ..close(),
+        _fill(ink, 0.7),
+      );
+      c.drawCircle(const Offset(13, 12), 1.5, _fill(ink, 0.6));
   }
-  c.restore();
+  final pic = rec.endRecording();
+  final img = pic.toImageSync((w * _tileScale).round(), (h * _tileScale).round());
+  pic.dispose();
+  return _tiles[key] = img;
 }
+
+/// Залить [clip] плиткой [tile], положенной матрицей [mat] (пространство
+/// узора → координаты коробки).
+void _tilePaint(Canvas c, Path clip, ui.Image tile, Float64List mat) {
+  final m = Matrix4.fromFloat64List(mat)..scaleByDouble(1 / _tileScale, 1 / _tileScale, 1, 1);
+  c.drawPath(
+    clip,
+    Paint()
+      ..isAntiAlias = true
+      ..filterQuality = FilterQuality.medium
+      ..shader = ImageShader(tile, TileMode.repeated, TileMode.repeated, m.storage),
+  );
+}
+
+/// Узор грани: горошек, звёзды или снежинки в плоскости грани.
+void _pattern(Canvas c, XtToyBoxSpec b, Path clip, Float64List mat) => _tilePaint(c, clip, _patternTile(b.pat, b.patInk), mat);
 
 /// Штриховка тени: косые полосы под 40°.
 void _hatch(Canvas c, Path clip) {
-  c.save();
-  c.clipPath(clip);
-  c.rotate(40 * math.pi / 180);
-  final p = _fill(_ink, 0.26);
-  for (var x = -400.0; x < 400; x += 4.6) {
-    c.drawRect(Rect.fromLTWH(x, -400, 1.4, 800), p);
-  }
-  c.restore();
+  final a = 40 * math.pi / 180;
+  _tilePaint(
+    c,
+    clip,
+    _patternTile('hatch', _ink),
+    Float64List.fromList([math.cos(a), math.sin(a), 0, 0, -math.sin(a), math.cos(a), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+  );
 }
 
 void _dashed(Canvas c, Path path, Paint paint) {
