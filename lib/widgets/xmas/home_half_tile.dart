@@ -12,6 +12,7 @@ class HomeHalfTile extends StatefulWidget {
     required this.bottom,
     required this.onTap,
     this.height = 116,
+    this.corner,
   });
 
   final Color color;
@@ -19,6 +20,10 @@ class HomeHalfTile extends StatefulWidget {
   final Widget bottom;
   final VoidCallback onTap;
   final double height;
+
+  /// Узор в правом верхнем углу, квадрат 72 со скруглённым нижним левым
+  /// углом — как у плитки «Играть вместе» экрана «Смотрим».
+  final Widget? corner;
 
   @override
   State<HomeHalfTile> createState() => _HomeHalfTileState();
@@ -40,25 +45,45 @@ class _HomeHalfTileState extends State<HomeHalfTile> {
         curve: Curves.easeOut,
         child: Container(
           height: widget.height,
-          padding: const EdgeInsets.all(12),
+          clipBehavior: widget.corner == null ? Clip.none : Clip.antiAlias,
           decoration: BoxDecoration(color: widget.color, borderRadius: BorderRadius.circular(24)),
-          child: LayoutBuilder(
-            builder: (context, c) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                widget.top,
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomLeft,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.bottomLeft,
-                      child: SizedBox(width: c.maxWidth, child: widget.bottom),
+          child: Stack(
+            children: [
+              if (widget.corner != null)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  width: 72,
+                  height: 72,
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(24)),
+                      child: widget.corner,
                     ),
                   ),
                 ),
-              ],
-            ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: LayoutBuilder(
+                  builder: (context, c) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      widget.top,
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.bottomLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.bottomLeft,
+                            child: SizedBox(width: c.maxWidth, child: widget.bottom),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -17,14 +17,18 @@ import '../../models/symbol_catalog.dart';
 /// лайки, у игр кубики и масти, у компьютера клавиши и курсор. Раскладку задаёт
 /// число пары, поэтому она не скачет от захода к заходу.
 
-/// Словарь знаков карточки.
-enum WatchMotifs { kino, reels, games, computer }
+/// Словарь знаков карточки. [newYear] — плитка Ту на главной в декабре
+/// (29.11.2026, владелец: «оформи как на странице совместного просмотра,
+/// узоры только под Новый год»): подарок, шар, звезда, ёлочка, варежка,
+/// леденец. Снежинок нет: ими уже покрыта соседняя плитка «Ёлка».
+enum WatchMotifs { kino, reels, games, computer, newYear }
 
 const Map<WatchMotifs, List<String>> _kinds = {
   WatchMotifs.kino: ['film', 'reel', 'ticket', 'clap', 'seat', 'playbtn', 'quarter', 'half'],
   WatchMotifs.reels: ['phone', 'stack', 'like', 'swipe', 'dots', 'phone', 'half', 'quarter'],
   WatchMotifs.games: ['die', 'die', 'diamond', 'club', 'pad', 'hearts', 'quarter'],
   WatchMotifs.computer: ['key', 'key', 'window', 'cursor', 'pixels', 'quarter'],
+  WatchMotifs.newYear: ['gift', 'bauble', 'star', 'firtree', 'mitten', 'cane', 'quarter'],
 };
 
 /// Знаки, которые кладутся с поворотом на четверть круга.
@@ -237,6 +241,62 @@ void paintWatchMotif(Canvas c, String kind, double s, int rot, Color col, Color 
       rr(5.4, 5.4, 3.6, 3.6, .6);
       rr(5.4, 1, 3.6, 3.6, .6, bg);
       rr(1, 5.4, 3.6, 3.6, .6, bg);
+    // ── Новый год ──
+    case 'gift': // коробка с лентой и бантом из двух петель
+      rr(1.4, 4.4, 7.2, 5, .8);
+      rr(1, 3.2, 8, 1.9, .6);
+      rr(4.4, 3.2, 1.2, 6.2, 0, bg);
+      poly([5, 3.1, 2.2, 1, 1.9, 3.1]);
+      poly([5, 3.1, 7.8, 1, 8.1, 3.1]);
+    case 'bauble': // ёлочный шар с колпачком и бусинами по кругу
+      ci(5, 5.8, 3.7);
+      rr(4, 1.2, 2, 1.4, .4);
+      for (final (x, y) in const <(double, double)>[(2.4, 5.4), (3.7, 6.1), (5, 6.4), (6.3, 6.1), (7.6, 5.4)]) {
+        ci(x, y, .5, bg);
+      }
+    case 'star': // пятиконечная звезда
+      poly([
+        for (var i = 0; i < 10; i++) ...[
+          5 + (i.isEven ? 4.4 : 1.9) * math.cos(-math.pi / 2 + i * math.pi / 5),
+          5.4 + (i.isEven ? 4.4 : 1.9) * math.sin(-math.pi / 2 + i * math.pi / 5),
+        ],
+      ]);
+    case 'firtree': // ёлочка тремя ярусами со стволом
+      poly([5, .8, 7.6, 4.2, 2.4, 4.2]);
+      poly([5, 2.8, 8.4, 6.6, 1.6, 6.6]);
+      poly([5, 5, 9.2, 8.8, .8, 8.8]);
+      rr(4.3, 8.4, 1.4, 1.3, .2);
+    case 'mitten': // варежка: большой палец отставлен влево, внизу отворот
+      rr(3, .9, 4.8, 6.9, 2.4);
+      c.save();
+      c.translate(2.6 * u, 4.6 * u);
+      c.rotate(-.5);
+      c.drawOval(Rect.fromCenter(center: Offset.zero, width: 2.2 * u, height: 3.6 * u), fg);
+      c.restore();
+      rr(2.6, 7.2, 5.6, 2, .6);
+      rr(2.6, 7.9, 5.6, .5, .25, bg);
+    case 'cane': // леденец-тросточка с полосками
+      {
+        final stroke = Paint()
+          ..color = col
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8 * u
+          ..strokeCap = StrokeCap.round;
+        final path = Path()
+          ..moveTo(4 * u, 9 * u)
+          ..lineTo(4 * u, 4 * u)
+          ..arcToPoint(Offset(7.6 * u, 4 * u), radius: Radius.circular(1.8 * u))
+          ..lineTo(7.6 * u, 5 * u);
+        c.drawPath(path, stroke);
+        final cut = Paint()
+          ..color = bgColor
+          ..strokeWidth = .55 * u
+          ..strokeCap = StrokeCap.butt;
+        for (final y in const [5.2, 7.2]) {
+          c.drawLine(Offset(3.1 * u, (y + .5) * u), Offset(4.9 * u, (y - .4) * u), cut);
+        }
+        c.drawLine(Offset(5.2 * u, 1.9 * u), Offset(5.9 * u, 3.4 * u), cut);
+      }
     // ── простая геометрия ──
     case 'quarter': // четверть круга из угла
       c.drawPath(

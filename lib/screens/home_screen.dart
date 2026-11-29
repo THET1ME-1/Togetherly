@@ -159,6 +159,7 @@ import '../services/live_location_service.dart';
 import '../widgets/active_mascot_widget.dart';
 import '../widgets/xmas/tree_home_tile.dart';
 import '../widgets/xmas/home_half_tile.dart';
+import '../widgets/together/watch_pattern.dart';
 import '../models/xmas_tree.dart' show xtActiveSeason, xtNow;
 import '../l10n/xmas_text.dart';
 import 'xmas/xmas_tree_screen.dart';
@@ -5258,6 +5259,16 @@ class _MascotButtonState extends State<_MascotButton> {
     return HomeHalfTile(
       color: cs.secondaryContainer,
       onTap: widget.onTap,
+      // Узор как у плиток экрана «Смотрим», знаки новогодние (владелец,
+      // 29.11.2026). Раскладка — от маскота пары: не скачет между заходами.
+      corner: WatchPattern(
+        motifs: WatchMotifs.newYear,
+        seed: watchPatternSeed(mascot?.id ?? 'tu'),
+        tones: watchPatternTones(cs.secondaryContainer),
+        cols: 2,
+        rows: 2,
+        cell: 36,
+      ),
       top: SizedBox(
         width: 48,
         height: 48,

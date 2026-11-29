@@ -77,8 +77,9 @@ class XtTreeRaster {
   /// Ключ рисунка: вид ёлки и вечерний свет (`fir`, `fir+lit`).
   static String _kind(String kind, [bool lit = false]) => '${kind == 'snowy' ? 'snowy' : 'fir'}${lit ? '+lit' : ''}';
 
-  /// Доля точек слоя: мягкий свет растрируется вдвое мельче.
-  static double _res(String part) => part == 'glow' || part == 'fire' ? 0.5 : 1;
+  /// Доля точек слоя: мягкий свет растрируется мельче — ореол вдвое, отсвет
+  /// огня (плавное пятно) вчетверо.
+  static double _res(String part) => part == 'fire' ? 0.25 : (part == 'glow' ? 0.5 : 1);
 
   /// Слои рисунка по ключу [_kind].
   static XtTreePictures _pictures(String k, int pose, bool garland) =>
@@ -352,6 +353,34 @@ class XtTreeRaster {
     final tag = '$k|$garland';
     if (_bounds.containsKey('$tag|base') || !_measuring.add(tag)) return;
     try {
+      // Вечерняя ёлка той же формы, что обычная: края её слоёв — те же, а
+      // ореол и отсвет лежат внутри ярусов. Мерить заново значило бы 24
+      // растра и 24 чтения пикселей с видеочипа прямо при открытии экрана —
+      // замер на телефоне: пауза 1,25 с (29.11.2026). Обычную обычно уже
+      // померила плитка главной.
+      if (k.endsWith('+lit')) {
+        final base = k.split('+').first;
+        await _measure(base, garland);
+        while (_measuring.contains('$base|$garland')) {
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        }
+        ui.Rect? lamps, all;
+        for (final part in const ['base', 't0', 't1', 't2', 't3', 'star']) {
+          final b = _bounds['$base|$garland|$part'];
+          if (b == null) continue;
+          _bounds['$tag|$part'] = b;
+          if (b.isEmpty || part == 'star') continue;
+          all = all == null ? b : all.expandToInclude(b);
+          // гирлянда висит на ярусах ниже верхнего
+          if (part == 't1' || part == 't2' || part == 't3') lamps = lamps == null ? b : lamps.expandToInclude(b);
+        }
+        _bounds['$tag|glow'] = garland ? (lamps ?? ui.Rect.zero) : ui.Rect.zero;
+        // отсвет — пятно радиусом 69,6 вокруг (90,6; 75,5), в краях холста +8
+        final spot = ui.Rect.fromCircle(center: const ui.Offset(98.6, 83.5), radius: 69.6);
+        _bounds['$tag|fire'] = all == null ? ui.Rect.zero : all.intersect(spot);
+        ready.value++;
+        return;
+      }
       const scale = 2.0;
       final n = (kXtSpan * scale).round();
       final found = <String, ui.Rect>{};
