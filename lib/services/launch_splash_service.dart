@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/launch_splash.dart';
+import '../models/season_marks.dart';
 
 /// Заставка с уже разжатыми картинками: её и играет оверлей при запуске.
 class LaunchSplashReady {
@@ -122,7 +123,11 @@ class LaunchSplashService extends ChangeNotifier {
       final manifest = File('${(await rootDir()).path}/$_selected/splash.json');
       if (!manifest.existsSync()) return null;
       final splash = LaunchSplash.fromJson(jsonDecode(await manifest.readAsString()) as Map<String, dynamic>);
-      if (splash == null || !splash.isOn(now)) return null;
+      // Отметки сезонов из профиля кладёт UserData (`season_keep`); профиля
+      // ещё ни разу не было — не знаем, и заставку не отнимаем.
+      final prefs = await SharedPreferences.getInstance();
+      final marks = seasonMarksFrom(prefs.getString(kSeasonKeepPref));
+      if (splash == null || !splash.isOn(now, marks: marks)) return null;
       for (final name in splash.fileNames) {
         final file = File(splash.files[name]!);
         if (!file.existsSync() || file.lengthSync() == 0) return null;

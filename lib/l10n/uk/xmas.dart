@@ -33,6 +33,8 @@ const Map<String, String> xmasUk = {
   'xt.cat.tu': 'Ту',
   'xt.cat.figs': 'Фігурки',
   'xt.cat.tree': 'Для ялинки',
+  'xt.boxFree': 'Коробка «{name}»: у запасі {n}',
+  'xt.boxEmpty': 'Коробка «{name}»: усі на ялинці',
   'xt.allOnTree': 'усі на ялинці',
   'xt.fromChest': 'зі скрині',
   'xt.on': 'на ялинці',

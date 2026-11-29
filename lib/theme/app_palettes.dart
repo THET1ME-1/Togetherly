@@ -92,20 +92,29 @@ class PaletteSeason {
   /// Год первого сезона: раньше палитры не было вовсе.
   final int firstYear;
 
+  /// Отметка «заходил в сезон» (приставка, к ней — год начала сезона: `ny2026`).
+  /// Задана — после сезона тема остаётся только у тех, кому сервер поставил
+  /// отметку в профиль (`users.season_keep`), а не у всех, кто пришёл раньше.
+  /// Новый год — `ny` (владелец 29.11.2026: «у тех, кто заходил в декабре»).
+  final String? keepMark;
+
   const PaletteSeason({
     required this.fromMonth,
     required this.fromDay,
     required this.untilMonth,
     required this.untilDay,
     required this.firstYear,
+    this.keepMark,
   });
 
   /// Открыта ли палитра человеку, пришедшему [registeredAt], в момент [now].
+  /// [marks] — отметки сезонов из профиля; null — ещё не знаем.
   ///
   /// Неизвестная дата регистрации тему не отнимает: запись профиля иногда не
   /// поднимается с диска при живой сессии, и лучше показать тему лишний раз,
-  /// чем отнять её у того, кто её застал.
-  bool openFor(DateTime? registeredAt, DateTime now) {
+  /// чем отнять её у того, кто её застал. Неизвестные отметки — тоже: тогда
+  /// решает дата регистрации, как до отметок.
+  bool openFor(DateTime? registeredAt, DateTime now, {Set<String>? marks}) {
     final t = now.toUtc();
     // Сезон, начавшийся в году [y]: конец в том же году или, если сезон
     // переходит через Новый год, в следующем.
@@ -121,15 +130,18 @@ class PaletteSeason {
       y--;
     }
     if (y < firstYear) return false;
+    final mark = keepMark;
+    if (mark != null && marks != null) return marks.contains('$mark$y');
     if (registeredAt == null) return true;
     return registeredAt.toUtc().isBefore(end(y));
   }
 }
 
 /// Открыта ли палитра человеку: у обычных палитр сезона нет, они открыты
-/// всегда (платность решает владение, а не этот вопрос).
-bool paletteOpen(Palette p, {DateTime? registeredAt, required DateTime now}) =>
-    p.season?.openFor(registeredAt, now) ?? true;
+/// всегда (платность решает владение, а не этот вопрос). [marks] — отметки
+/// сезонов из профиля (`UserData.seasonMarks`), null — ещё не знаем.
+bool paletteOpen(Palette p, {DateTime? registeredAt, required DateTime now, Set<String>? marks}) =>
+    p.season?.openFor(registeredAt, now, marks: marks) ?? true;
 
 /// Одна палитра: имя, акцент, платность. Индекс сохраняем прежним — на нём
 /// висит владение (`owned_themes` на сервере), ломать нельзя.
@@ -269,10 +281,12 @@ const List<Palette> kPalettes = [
   // Макет «Новогодняя тема со снежками» (27.11.2026): тёмная — ночь зимнего
   // сундука, светлая — красный и белый; снег и снежки за интерфейсом.
   // Сезон как у зимнего сундука: всем с 1 декабря по 15 января, потом
-  // остаётся у тех, кто её застал.
+  // остаётся у тех, кто заходил в приложение в декабре (отметка `ny<год>`,
+  // владелец 29.11.2026).
   Palette(27, 'Новый год', Color(0xFFD8413B),
       season: PaletteSeason(
-          fromMonth: 12, fromDay: 1, untilMonth: 1, untilDay: 16, firstYear: 2026),
+          fromMonth: 12, fromDay: 1, untilMonth: 1, untilDay: 16, firstYear: 2026,
+          keepMark: 'ny'),
       badge: PaletteBadge(
           'assets/images/themes/newyear_badge.webp', Color(0xFF16203A)),
       target: PaletteTarget('новогодний красный', 25, 50, 0.7)),

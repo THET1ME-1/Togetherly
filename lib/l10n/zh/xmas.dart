@@ -33,6 +33,8 @@ const Map<String, String> xmasZh = {
   'xt.cat.tu': '图图',
   'xt.cat.figs': '小摆件',
   'xt.cat.tree': '树的装饰',
+  'xt.boxFree': '「{name}」盒子：还有 {n} 个',
+  'xt.boxEmpty': '「{name}」盒子：都挂上了',
   'xt.allOnTree': '都挂上了',
   'xt.fromChest': '宝箱获得',
   'xt.on': '已挂上',

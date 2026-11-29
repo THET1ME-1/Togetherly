@@ -7,9 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _heart = 'M0,19 C-10,10 -20,0 -18,-10 C-14,-18 -4,-16 0,-10 C4,-16 14,-18 18,-10 C20,0 10,10 0,19 Z';
 
-LaunchSplash _splash({String until = '2026-11-01', String suffix = 'a'}) => LaunchSplash.fromCatalog({
+LaunchSplash _splash({String until = '2026-11-01', String suffix = 'a', Map<String, dynamic> extra = const {}}) =>
+    LaunchSplash.fromCatalog({
       'kind': 'splash',
       'data': {
+        ...extra,
         'key': 'hw_key',
         'ms': 1800,
         'step': 20,
@@ -117,6 +119,30 @@ void main() {
     final service = LaunchSplashService.instance;
     await service.select(_splash());
     expect(await service.readyForLaunch(DateTime(2026, 11, 1, 9)), isNull);
+  });
+
+  // Новогодняя после сезона играет только тем, кто заходил в декабре: отметки
+  // из профиля лежат в prefs (`season_keep`), сети при запуске нет.
+  group('отметка сезона при запуске', () {
+    LaunchSplash ny() => _splash(until: '', extra: {'keep': 'ny2026', 'keep_from': '2027-01-16'});
+    final february = DateTime(2027, 2, 1, 12);
+
+    test('с отметкой играет', () async {
+      SharedPreferences.setMockInitialValues({'season_keep': 'ny2026'});
+      await LaunchSplashService.instance.select(ny());
+      expect(await LaunchSplashService.instance.readyForLaunch(february), isNotNull);
+    });
+
+    test('без отметки не играет', () async {
+      SharedPreferences.setMockInitialValues({'season_keep': ''});
+      await LaunchSplashService.instance.select(ny());
+      expect(await LaunchSplashService.instance.readyForLaunch(february), isNull);
+    });
+
+    test('отметок ещё не знаем — играет', () async {
+      await LaunchSplashService.instance.select(ny());
+      expect(await LaunchSplashService.instance.readyForLaunch(february), isNotNull);
+    });
   });
 
   test('«Без заставки» — не играет и место на диске свободно', () async {

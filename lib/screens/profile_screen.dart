@@ -1914,6 +1914,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     customCount: ud.customThemes.length,
                     plusVisible: PlusService.instance.visible,
                     registeredAt: ud.registeredAt,
+                    marks: ud.seasonMarks,
                   );
                   return ListView.separated(
                     scrollDirection: Axis.horizontal,
@@ -2007,10 +2008,11 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             // Заставка при запуске (20.10.2026): кадры рядом, как палитры.
             // Заставок на сервере нет и ничего не выбрано — ряда нет вовсе.
-            if (CatalogService.instance.splashesOn().isNotEmpty || LaunchSplashService.instance.selected.isNotEmpty) ...[
+            if (CatalogService.instance.splashesOn(null, ud.seasonMarks).isNotEmpty ||
+                LaunchSplashService.instance.selected.isNotEmpty) ...[
               const SizedBox(height: 18),
               caption(trKey('splashTitle')),
-              LaunchSplashPicker(splashes: CatalogService.instance.splashesOn()),
+              LaunchSplashPicker(splashes: CatalogService.instance.splashesOn(null, ud.seasonMarks)),
             ],
           ],
         ),

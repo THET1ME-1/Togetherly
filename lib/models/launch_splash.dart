@@ -26,6 +26,8 @@ class LaunchSplash {
     required this.raw,
     this.from = '',
     this.until = '',
+    this.keep = '',
+    this.keepFrom = '',
     this.sort = 500,
   });
 
@@ -56,6 +58,13 @@ class LaunchSplash {
   /// заставки уже нет (пусто — без конца).
   final String from, until;
 
+  /// Отметка сезона (`keep`, например `ny2026`) и день, с которого заставка
+  /// идёт только тем, у кого эта отметка есть в профиле (`keep_from`). До
+  /// этого дня — всем. Пусто — по одним датам. Владелец 29.11.2026: новогодняя
+  /// остаётся у тех, кто заходил в приложение в декабре, как и тема.
+  /// Выпущенные сборки этих полей не знают и показывают заставку по датам.
+  final String keep, keepFrom;
+
   final int sort;
 
   /// Описание как пришло: оно и ложится на диск рядом с рисунками.
@@ -77,12 +86,15 @@ class LaunchSplash {
 
   String nameFor(String lang) => names[lang] ?? names['en'] ?? names['ru'] ?? key;
 
-  /// Идёт ли заставка в этот день по часам человека.
-  bool isOn(DateTime now) {
+  /// Идёт ли заставка в этот день по часам человека. [marks] — отметки
+  /// сезонов из профиля; null — ещё не знаем, и заставку не отнимаем.
+  bool isOn(DateTime now, {Set<String>? marks}) {
     final day = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')}';
     if (from.isNotEmpty && day.compareTo(from) < 0) return false;
-    return until.isEmpty || day.compareTo(until) < 0;
+    if (until.isNotEmpty && day.compareTo(until) >= 0) return false;
+    if (keep.isEmpty || keepFrom.isEmpty || day.compareTo(keepFrom) < 0 || marks == null) return true;
+    return marks.contains(keep);
   }
 
   Map<String, dynamic> toJson() => {...raw, 'files': files};
@@ -156,6 +168,8 @@ class LaunchSplash {
       raw: Map<String, dynamic>.of(d)..remove('files'),
       from: _day(d['from']),
       until: _day(d['until']),
+      keep: RegExp(r'^[a-z0-9_]{1,32}$').hasMatch('${d['keep'] ?? ''}') ? '${d['keep']}' : '',
+      keepFrom: _day(d['keep_from']),
       sort: _num(d['sort'])?.toInt() ?? 500,
     );
   }

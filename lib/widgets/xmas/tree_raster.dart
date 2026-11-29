@@ -72,7 +72,12 @@ class XtTreeRaster {
   static final Map<String, int> _asked = {};
   static final Stopwatch _clock = Stopwatch()..start();
 
-  static String _kind(String kind) => kind == 'snowy' ? 'snowy' : 'fir';
+  /// Ключ рисунка: вид ёлки и вечерний свет (`fir`, `fir+lit`).
+  static String _kind(String kind, [bool lit = false]) => '${kind == 'snowy' ? 'snowy' : 'fir'}${lit ? '+lit' : ''}';
+
+  /// Слои рисунка по ключу [_kind].
+  static XtTreePictures _pictures(String k, int pose, bool garland) =>
+      xtTreePictures(k.split('+').first, poseYaw(pose), garland: garland, lit: k.endsWith('+lit'));
 
   /// Сторона ёлки в точках картинки при стороне [side] на экране.
   static int _px(double side, double dpr) => math.min((side * dpr).round(), maxSidePx);
@@ -87,8 +92,10 @@ class XtTreeRaster {
       required String part,
       required double yaw,
       required double side,
-      required double dpr}) {
-    final k = _kind(kind);
+      required double dpr,
+      bool lit = false,
+      double opacity = 1}) {
+    final k = _kind(kind, lit);
     final box = _bounds['$k|$garland|$part'];
     if (box == null) {
       _measure(k, garland);
@@ -115,7 +122,7 @@ class XtTreeRaster {
     final exact = px == (side * dpr).round();
     final unit = exact ? 1 / dpr : side / px;
     final dst = ui.Rect.fromLTRB(pix.left * unit, pix.top * unit, pix.right * unit, pix.bottom * unit);
-    void draw(int pose, double opacity) {
+    void draw(int pose, double alpha) {
       final key = '$k|$garland|$part|$pose|$px';
       final hit = _images.remove(key);
       if (hit == null) return;
@@ -123,7 +130,9 @@ class XtTreeRaster {
       final img = hit.image;
       final paint = ui.Paint()
         ..filterQuality = exact ? ui.FilterQuality.low : ui.FilterQuality.medium
-        ..color = ui.Color.fromRGBO(0, 0, 0, opacity);
+        ..color = ui.Color.fromRGBO(0, 0, 0, alpha * opacity);
+      // ореол лампочек и отсвет огня светят, а не закрывают: «экран», как в макете
+      if (part == 'glow' || part == 'fire') paint.blendMode = ui.BlendMode.screen;
       canvas.drawImageRect(
           img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), dst, paint);
     }
@@ -198,7 +207,7 @@ class XtTreeRaster {
   }
 
   static Future<void> _rasterPose(_PoseJob j) async {
-    final layers = xtTreePictures(j.k, poseYaw(j.pose), garland: j.garland).layers;
+    final layers = _pictures(j.k, j.pose, j.garland).layers;
     final scale = j.px / kXtSpan;
     for (final e in _bounds.entries.toList()) {
       if (!e.key.startsWith('${j.k}|${j.garland}|') || e.value.isEmpty) continue;
@@ -266,8 +275,8 @@ class XtTreeRaster {
   /// Сколько весят кадры всех слоёв позы [pose] (для проверки обрезки).
   @visibleForTesting
   static int bytesFor(String kind,
-      {required bool garland, required double side, required double dpr, required int pose}) {
-    final k = _kind(kind);
+      {required bool garland, required double side, required double dpr, required int pose, bool lit = false}) {
+    final k = _kind(kind, lit);
     final px = _px(side, dpr);
     var sum = 0;
     for (final e in _images.entries) {
@@ -304,8 +313,9 @@ class XtTreeRaster {
   }
 
   /// Измерить края и растрировать все позы заранее (тест, прогрев экрана).
-  static Future<void> warm(String kind, {required bool garland, required double side, required double dpr}) async {
-    final k = _kind(kind);
+  static Future<void> warm(String kind,
+      {required bool garland, required double side, required double dpr, bool lit = false}) async {
+    final k = _kind(kind, lit);
     await _measure(k, garland);
     _want(k, garland, _px(side, dpr), (poses - 1) / 2);
     await debugIdle();
@@ -329,7 +339,7 @@ class XtTreeRaster {
       final n = (kXtSpan * scale).round();
       final found = <String, ui.Rect>{};
       for (final pose in const [0, poses ~/ 2, poses - 1]) {
-        final layers = xtTreePictures(k, poseYaw(pose), garland: garland).layers;
+        final layers = _pictures(k, pose, garland).layers;
         for (final part in layers.keys) {
           final r = ui.PictureRecorder();
           ui.Canvas(r)

@@ -54,6 +54,8 @@ def main() -> None:
     ap.add_argument("key", nargs="?", help="ключ сундука (hw)")
     ap.add_argument("--from", dest="start", help="первый день, ГГГГ-ММ-ДД")
     ap.add_argument("--until", help="день, с которого сундука уже нет, ГГГГ-ММ-ДД")
+    ap.add_argument("--forever", action="store_true",
+                    help="без даты окончания: идёт всегда, как заставка «Ключ» после сезона (владелец 29.11.2026)")
     ap.add_argument("--on", action="store_true", help="включить")
     ap.add_argument("--off", action="store_true", help="выключить")
     ap.add_argument("--kind", choices=("chest", "backdrop", "splash"), default="chest",
@@ -82,6 +84,8 @@ def main() -> None:
             data["from"] = args.start
         if args.until:
             data["until"] = args.until
+        if args.forever:
+            data["until"] = ""
         if args.home and args.kind == "chest":
             data["home"] = args.home == "on"
         fields = {"data": json.dumps(data, ensure_ascii=False)}

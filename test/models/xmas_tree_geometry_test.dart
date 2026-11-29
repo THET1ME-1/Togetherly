@@ -6,7 +6,8 @@ import 'package:love_app/models/xmas_tree_geometry.dart';
 
 /// Порт геометрии 2,5D-ёлки (мастерская, `xmas_tree3d.js`) обязан отвечать
 /// так же, как рисунок: иначе игрушка, повешенная на ветку, ляжет в приложении
-/// мимо хвои. Эталон снят node-скриптом из JS (`test/fixtures/xmas_tree_geometry.json`).
+/// мимо хвои. Эталон снимает `node tool/xmas_tree_geometry_fixture.js <xmas_tree3d.js> <старый json> <новый json>`
+/// (те же точки, ответы генератора; ярусы ступенькой с 29.11.2026).
 void main() {
   final cases = (jsonDecode(File('test/fixtures/xmas_tree_geometry.json').readAsStringSync()) as List)
       .cast<Map<String, dynamic>>();

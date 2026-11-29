@@ -34,6 +34,36 @@ void main() {
     expect(s.openFor(before, DateTime.utc(2026, 11, 28)), isFalse);
   });
 
+  // Владелец 29.11.2026: тема остаётся у тех, кто заходил в приложение в
+  // декабре. Сервер ставит им отметку `ny2026` в профиле (`season_keep`).
+  group('после сезона — по отметке «заходил в декабре»', () {
+    final march = DateTime.utc(2027, 3, 1);
+    final longAgo = DateTime.utc(2025, 5, 1);
+
+    test('с отметкой остаётся, без неё — нет, сколько бы человек ни был с нами', () {
+      final s = ny.season!;
+      expect(s.openFor(longAgo, march, marks: {'ny2026'}), isTrue);
+      expect(s.openFor(longAgo, march, marks: const {}), isFalse);
+      expect(s.openFor(longAgo, march, marks: {'ny2025', 'hw2026'}), isFalse);
+    });
+
+    test('в сам сезон открыта всем, отметка не нужна', () {
+      final s = ny.season!;
+      expect(s.openFor(DateTime.utc(2027, 1, 10), DateTime.utc(2027, 1, 12), marks: const {}), isTrue);
+    });
+
+    test('отметок ещё не знаем — решает дата регистрации, как раньше', () {
+      final s = ny.season!;
+      expect(s.openFor(longAgo, march), isTrue);
+      expect(s.openFor(DateTime.utc(2027, 1, 20), march), isFalse);
+    });
+
+    test('через paletteOpen отметки доходят до темы', () {
+      expect(paletteOpen(ny, registeredAt: longAgo, now: march, marks: {'ny2026'}), isTrue);
+      expect(paletteOpen(ny, registeredAt: longAgo, now: march, marks: const {}), isFalse);
+    });
+  });
+
   test('тёмная — цвета зимнего сундука, светлая — красный и белый, обе со снегом', () {
     final light = buildAppTheme(ny, Brightness.light);
     final dark = buildAppTheme(ny, Brightness.dark);

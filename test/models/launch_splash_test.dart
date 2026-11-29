@@ -148,6 +148,33 @@ void main() {
     });
   });
 
+  // Владелец 29.11.2026: новогодняя заставка, как тема, остаётся у тех, кто
+  // заходил в приложение в декабре: `keep` — отметка в профиле, `keep_from` —
+  // день, с которого без неё заставки нет.
+  group('после сезона — по отметке', () {
+    LaunchSplash keep() =>
+        LaunchSplash.fromCatalog(_row({..._data(until: ''), 'keep': 'ny2026', 'keep_from': '2027-01-16'}))!;
+
+    test('в сезон — всем, отметка не нужна', () {
+      expect(keep().isOn(DateTime(2027, 1, 10), marks: const {}), isTrue);
+    });
+
+    test('после сезона — только с отметкой', () {
+      final now = DateTime(2027, 2, 1);
+      expect(keep().isOn(now, marks: {'ny2026'}), isTrue);
+      expect(keep().isOn(now, marks: const {}), isFalse);
+    });
+
+    test('отметок ещё не знаем — заставку не отнимаем', () {
+      expect(keep().isOn(DateTime(2027, 2, 1)), isTrue);
+    });
+
+    test('без отметки в записи — по одним датам, как раньше', () {
+      final s = LaunchSplash.fromCatalog(_row(_data(until: '')))!;
+      expect(s.isOn(DateTime(2030, 1, 1), marks: const {}), isTrue);
+    });
+  });
+
   group('поза на момент', () {
     final track = LaunchSplash.fromCatalog(_row(_data()))!.layers.last.track;
 

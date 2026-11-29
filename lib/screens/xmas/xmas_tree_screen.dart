@@ -19,6 +19,7 @@ import '../../theme/app_palettes.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/profile_theme.dart';
 import '../../widgets/common/ambient_clock.dart';
+import '../../widgets/xmas/toy_boxes.dart';
 import '../../widgets/xmas/toy_sheets.dart';
 import '../../widgets/xmas/tree_stage.dart';
 import '../../widgets/xmas/tree_sway.dart';
@@ -37,6 +38,15 @@ const Offset _rug = Offset(_roomFocusX, 1290);
 const Rect _glass = Rect.fromLTRB(0, 270, 278, 915);
 const Offset _fire = Offset(950, 955);
 const String _roomArt = 'xt_room_night';
+
+/// Комната приглушена (макет: `brightness(.82) saturate(.92)`): главный свет
+/// в кадре — ёлка и её гирлянда.
+const ColorFilter _roomDim = ColorFilter.matrix(<double>[
+  0.7626, 0.0469, 0.0047, 0, 0, //
+  0.0139, 0.7988, 0.0047, 0, 0,
+  0.0139, 0.0469, 0.7590, 0, 0,
+  0, 0, 0, 1, 0,
+]);
 
 /// Экран ёлки пары (вариант В макета «Наряжаем ёлку», 26.11.2026): ёлка во
 /// весь экран в комнате, снизу плавающая панель. Игрушку берут в листе
@@ -71,8 +81,16 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
   /// весь экран ёлки — комнату, ёлку и игрушки — 120 раз в секунду
   /// (замер 29.11.2026).
   final ValueNotifier<double> _ambient = ValueNotifier(0);
-  late final AmbientTicker _ambientClock = createAmbientTicker(
-      (e) => _ambient.value = (e.inMicroseconds % 24000000) / 24000000);
+
+  /// Те же часы в секундах: коробки дышат своими периодами (2,8–3,6 с).
+  final ValueNotifier<double> _boxClock = ValueNotifier(0);
+  late final AmbientTicker _ambientClock = createAmbientTicker((e) {
+    _ambient.value = (e.inMicroseconds % 24000000) / 24000000;
+    _boxClock.value = e.inMicroseconds / 1e6;
+  });
+
+  /// Коробка, у которой поднята крышка: её лист открыт или открывается.
+  String? _openBox;
 
   String? _pick;
   XtGhost? _ghost;
@@ -114,6 +132,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
     _svc.markSeen();
     _ambientClock.dispose();
     _ambient.dispose();
+    _boxClock.dispose();
     _toastTimer?.cancel();
     super.dispose();
   }
@@ -254,8 +273,26 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
     unawaited(_hangAt(p, g.at));
   }
 
-  Future<void> _openPicker([String cat = 'all']) async {
-    final r = await showToyPicker(context, cat: cat, onCoins: widget.userData?.applyServerCoins);
+  /// Нажатие на коробку (макет, вариант «Коробка приседает»): коробка
+  /// приседает, через 150 мс поднимается крышка, через 520 мс — лист на её
+  /// разделе. В коробке пусто (всё на ёлке) — лист сразу на «Ещё»: игрушки
+  /// за монеты и из сундука.
+  Future<void> _onBox(String cat) async {
+    if (_openBox != null) return;
+    HapticFeedback.selectionClick();
+    _openBox = cat;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (!mounted) return;
+    setState(() {});
+    await Future<void>.delayed(const Duration(milliseconds: 370));
+    if (!mounted) return;
+    await _openPicker(cat, xtBoxFree(cat, _svc.freeToys).isEmpty);
+  }
+
+  Future<void> _openPicker([String cat = 'all', bool more = false]) async {
+    final r = await showToyPicker(context, cat: cat, more: more, onCoins: widget.userData?.applyServerCoins);
+    // лист закрылся — крышка коробки вернулась на место
+    if (mounted && _openBox != null) setState(() => _openBox = null);
     if (!mounted || r == null) return;
     switch (r) {
       case ToyPickHang(:final toy):
@@ -300,17 +337,46 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
           final ox = (w / 2 - _roomFocusX * k).clamp(w - _roomW * k, 0.0).toDouble(), oy = h - _roomH * k;
           Offset room(Offset p) => Offset(ox + p.dx * k, oy + p.dy * k);
           final rug = room(_rug);
-          final side = math.min(w * 1.13, h * 0.58);
+          // Ёлка от ковра до полки с домиком (макет «Коробки под ёлкой»,
+          // 29.11.2026; было min(w·1,13, h·0,58)). Низ горшка — на ковре.
+          final side = math.min(w * 1.56, h * 0.72);
           final stageTop = rug.dy - (101.5 + 8) / kXtSpan * side;
           final glass = Rect.fromPoints(room(_glass.topLeft), room(_glass.bottomRight));
           final fire = room(_fire);
           final pad = MediaQuery.paddingOf(context);
+          // коробки и тень — в точках макета, растут вместе с ёлкой
+          final kb = side / kXtBoxesTreeSide;
+          final free = _svc.freeToys;
           return Stack(
             children: [
-              Positioned(left: ox, top: oy, width: _roomW * k, height: _roomH * k, child: const _Room()),
+              // комната чуть притушена: главный свет в кадре — ёлка
+              Positioned(
+                left: ox,
+                top: oy,
+                width: _roomW * k,
+                height: _roomH * k,
+                child: const ColorFiltered(colorFilter: _roomDim, child: _Room()),
+              ),
               Positioned.fromRect(rect: glass, child: _WindowSnow(anim: _ambient)),
               // отсвет шириной в 600 точек комнаты: камин и пол перед ним
               Positioned(left: fire.dx - 300 * k, top: fire.dy - 300 * k, width: 600 * k, height: 600 * k, child: _FireGlow(anim: _ambient)),
+              // ёлка стоит на ковре: мягкая тень под ней
+              Positioned(
+                left: rug.dx - 155 * kb,
+                top: rug.dy - 1.9 * kb - 28 * kb,
+                width: 310 * kb,
+                height: 56 * kb,
+                child: const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        colors: [Color(0x9E0C0604), Color(0x470C0604), Color(0x000C0604)],
+                        stops: [0, 0.6, 1],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Positioned(
                 left: rug.dx - side / 2,
                 top: stageTop,
@@ -329,11 +395,43 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                     calm: _pick != null || _ghost != null,
                     builder: (context, yaw) {
                       _yaw = yaw;
-                      return TreeStage(side: side, tree: tree, toys: toys, ghost: _ghost, hidden: _dragId, yaw: yaw);
+                      return TreeStage(
+                        side: side,
+                        tree: tree,
+                        toys: toys,
+                        ghost: _ghost,
+                        hidden: _dragId,
+                        yaw: yaw,
+                        lit: true,
+                        light: _ambient,
+                      );
                     },
                   ),
                 ),
               ),
+              // коробки с игрушками под нижними ветками: нажатие — лист на их разделе
+              for (var i = 0; i < kXtToyBoxes.length; i++)
+                Builder(builder: (context) {
+                  final b = kXtToyBoxes[i];
+                  final f = XtToyBox.frame(b, i, kb);
+                  return Positioned(
+                    left: rug.dx + b.x * kb - f.corner.dx,
+                    top: rug.dy + b.y * kb - f.corner.dy,
+                    width: f.size.width,
+                    height: f.size.height,
+                    child: XtToyBox(
+                      spec: b,
+                      index: i,
+                      k: kb,
+                      free: xtBoxFree(b.cat, free),
+                      open: _openBox == b.cat,
+                      clock: MediaQuery.disableAnimationsOf(context) ? null : _boxClock,
+                      onTap: () => _onBox(b.cat),
+                    ),
+                  );
+                }),
+              // виньетка: панели не лежат на пёстром рисунке, взгляд идёт к ёлке
+              const Positioned.fill(child: IgnorePointer(child: _Vignette())),
               Positioned(
                 left: 0,
                 right: 0,
@@ -498,6 +596,63 @@ class _FireGlow extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Затемнение сцены под заголовком и панелью и по углам, как в макете:
+/// сверху 150 точек, снизу 120, по краям мягкий овал.
+class _Vignette extends StatelessWidget {
+  const _Vignette();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, 0.16),
+              radius: 0.95,
+              colors: [Color(0x0008060C), Color(0x0008060C), Color(0x8C08060C)],
+              stops: [0, 0.58, 1],
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: 150,
+            width: double.infinity,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xB80A0A16), Color(0x000A0A16)],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            height: 120,
+            width: double.infinity,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Color(0x9E0C080A), Color(0x000C080A)],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

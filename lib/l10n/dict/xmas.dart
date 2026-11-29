@@ -38,6 +38,8 @@ const Map<String, Map<String, String>> xmasStrings = {
   'xt.cat.tu': {'ru': 'Ту', 'en': 'Tu', 'pt': 'Tu', 'it': 'Tu', 'es': 'Tu', 'fr': 'Tu', 'de': 'Tu'},
   'xt.cat.figs': {'ru': 'Фигурки', 'en': 'Figures', 'pt': 'Figuras', 'it': 'Figurine', 'es': 'Figuras', 'fr': 'Figurines', 'de': 'Figuren'},
   'xt.cat.tree': {'ru': 'Для ёлки', 'en': 'For the tree', 'pt': 'Para a árvore', 'it': 'Per l’albero', 'es': 'Para el árbol', 'fr': 'Pour le sapin', 'de': 'Für den Baum'},
+  'xt.boxFree': {'ru': 'Коробка «{name}»: в запасе {n}', 'en': '“{name}” box: {n} to hang', 'pt': 'Caixa «{name}»: {n} guardadas', 'it': 'Scatola «{name}»: {n} da appendere', 'es': 'Caja «{name}»: {n} guardados', 'fr': 'Boîte « {name} » : {n} à accrocher', 'de': 'Kiste „{name}“: {n} übrig'},
+  'xt.boxEmpty': {'ru': 'Коробка «{name}»: все на ёлке', 'en': '“{name}” box: all on the tree', 'pt': 'Caixa «{name}»: todas na árvore', 'it': 'Scatola «{name}»: tutte sull’albero', 'es': 'Caja «{name}»: todos en el árbol', 'fr': 'Boîte « {name} » : toutes sur le sapin', 'de': 'Kiste „{name}“: alle am Baum'},
   'xt.allOnTree': {'ru': 'все на ёлке', 'en': 'all on the tree', 'pt': 'todos na árvore', 'it': 'tutte sull’albero', 'es': 'todos en el árbol', 'fr': 'toutes sur le sapin', 'de': 'alle am Baum'},
   'xt.fromChest': {'ru': 'из сундука', 'en': 'from the chest', 'pt': 'do baú', 'it': 'dal forziere', 'es': 'del cofre', 'fr': 'du coffre', 'de': 'aus der Truhe'},
   'xt.on': {'ru': 'на ёлке', 'en': 'on', 'pt': 'na árvore', 'it': 'accesa', 'es': 'puesta', 'fr': 'en place', 'de': 'an'},

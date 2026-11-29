@@ -15,6 +15,7 @@ import 'package:love_app/services/xmas_tree_service.dart';
 import 'package:love_app/theme/app_palettes.dart';
 import 'package:love_app/theme/profile_theme.dart';
 import 'package:love_app/widgets/xmas/tree_home_tile.dart';
+import 'package:love_app/widgets/xmas/tree_raster.dart';
 import 'package:love_app/widgets/xmas/tree_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -113,9 +114,18 @@ void main() {
       });
     }
 
+    // экран макета «Коробки под ёлкой» — 390×844; вечерние позы ёлки
+    // растрируются заранее, в тесте кадры их иначе не дождутся
+    const screen = Size(390, 844);
+    final side = (screen.width * 1.56) < (screen.height * 0.72) ? screen.width * 1.56 : screen.height * 0.72;
+    await tester.runAsync(() async {
+      for (final g in const [false, true]) {
+        await XtTreeRaster.warm('fir', garland: g, side: side, dpr: 2, lit: true);
+      }
+    });
     for (final b in Brightness.values) {
       XmasTreeService.instance.debugSet(group: 'g', season: 2026, me: 'me', state: state);
-      await tester.binding.setSurfaceSize(const Size(360, 780));
+      await tester.binding.setSurfaceSize(screen);
       final key = GlobalKey();
       final theme = buildAppTheme(kPalettes[0], b);
       await tester.pumpWidget(MaterialApp(
@@ -127,6 +137,18 @@ void main() {
       ));
       await tester.pump(const Duration(milliseconds: 600));
       await save(key, 'screen_${b.name}');
+      if (b == Brightness.dark) {
+        // коробка «Шары»: присела, крышка поднялась, лист открылся на шарах
+        await tester.tap(find.bySemanticsLabel(RegExp('Шары')));
+        await tester.pump(const Duration(milliseconds: 300));
+        await save(key, 'box_lifting');
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 600));
+        await save(key, 'box_sheet');
+        Navigator.of(tester.element(find.byType(XmasTreeScreen))).pop();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 600));
+      }
       // лист «Игрушки»
       await tester.tap(find.text('Игрушки').last);
       await tester.pump(const Duration(milliseconds: 600));

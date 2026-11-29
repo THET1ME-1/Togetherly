@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../../models/xmas_tree_geometry.dart';
@@ -131,12 +132,17 @@ const double kXtYawStep = 0.002;
 
 double xtQuantizeYaw(double yaw) => (yaw / kXtYawStep).roundToDouble() * kXtYawStep;
 
-XtTreePictures xtTreePictures(String kind, double yaw, {required bool garland}) {
+/// [lit] — ёлка в вечерней комнате экрана наряжения (макет «Коробки под
+/// ёлкой», 29.11.2026): хвоя тёмная и тёплая, слева её тенит окно, справа
+/// греет камин, лампочки остаются яркими. Сверх обычных слоёв — `glow`
+/// (тёплый ореол лампочек и звезды) и `fire` (отсвет камина по силуэту);
+/// их кладут поверх ёлки с переменной прозрачностью.
+XtTreePictures xtTreePictures(String kind, double yaw, {required bool garland, bool lit = false}) {
   final k = kind == 'snowy' ? 'snowy' : 'fir';
-  final key = '$k|${garland ? 1 : 0}|${(yaw / kXtYawStep).round()}';
+  final key = '$k|${garland ? 1 : 0}|${lit ? 1 : 0}|${(yaw / kXtYawStep).round()}';
   final hit = _cache.remove(key);
   if (hit != null) return _cache[key] = hit;
-  final made = _XtTreeDraw(k, yaw, garland).build();
+  final made = _XtTreeDraw(k, yaw, garland, lit).build();
   _cache[key] = made;
   // два стиля, гирлянда и все углы качания — около трёхсот наборов
   while (_cache.length > 320) {
@@ -147,12 +153,19 @@ XtTreePictures xtTreePictures(String kind, double yaw, {required bool garland}) 
 }
 
 class _XtTreeDraw {
-  _XtTreeDraw(this.kind, double yaw, this.garland)
+  _XtTreeDraw(this.kind, double yaw, this.garland, this.lit)
       : cam = XtCam(yaw),
         tiers = xtTiers(kind);
 
   final String kind;
-  final bool garland;
+  final bool garland, lit;
+
+  /// Лампочки и звезда для ореола: центр на холсте, цвет, радиус.
+  final List<(ui.Offset, double)> _glowAt = [];
+
+  /// Лампочки яруса, отложенные до конца его слоя: в вечернем свете хвоя
+  /// тонируется, а лампочки светят сами и тонироваться не должны.
+  final List<void Function()> _bulbsLater = [];
   final XtCam cam;
   final List<List<double>> tiers;
   int key = 0;
@@ -278,24 +291,150 @@ class _XtTreeDraw {
   XtTreePictures build() {
     final layers = <String, ui.Picture>{};
     _begin();
+    _tintBegin();
     _floorShadow();
     if (kind == 'snowy') {
       _drift();
     } else {
       _pot();
     }
+    _tintEnd();
     layers['base'] = _end();
 
     final screens = [for (final t in tiers) _TierScreen(XtTier(t), cam)];
     for (var ti = tiers.length - 1; ti >= 0; ti--) {
       _begin();
+      _tintBegin();
       _tier(ti, screens);
+      _tintEnd();
+      for (final bulbs in _bulbsLater) {
+        bulbs();
+      }
+      _bulbsLater.clear();
       layers['t$ti'] = _end();
     }
     _begin();
     _star();
     layers['star'] = _end();
+    if (lit) {
+      _begin();
+      _glow();
+      layers['glow'] = _end();
+      _begin();
+      _fireLight(screens);
+      layers['fire'] = _end();
+    }
     return XtTreePictures._(layers);
+  }
+
+  // ── вечерний свет (только [lit]) ──
+  //
+  // Числа сняты с запекания макета (`xmas_mock/boxes/bake_tree.py`): по
+  // доле холста xs, ys (0…1 на −8…108) хвоя c → c·(0,80; 0,82; 0,76)·0,88 +
+  // (0,06; 0,035; 0)·0,88, тень окна слева L = (0,55 − xs)/0,35 и пол
+  // F = (ys − 0,62)/0,3 гасят её на 0,38·L и 0,16·F, синева окна слева
+  // ложится долей 0,25·L, тепло камина справа R = (xs − 0,55)/0,3 добавляет
+  // (0,11; 0,05; 0,01)·R. Лампочки и звезда не тонируются.
+
+  static const _span = ui.Rect.fromLTRB(-8, -8, 108, 108);
+  static double _at(double frac) => -8 + frac * 116;
+
+  /// Постоянная часть вечернего тона: умножение и сдвиг каждого канала.
+  static const _evening = ui.ColorFilter.matrix(<double>[
+    0.704, 0, 0, 0, 0.0528 * 255, //
+    0, 0.7216, 0, 0, 0.0308 * 255,
+    0, 0, 0.6688, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
+
+  void _tintBegin() {
+    if (!lit) return;
+    // Внешний слой держит тонировку при себе: градиенты ниже ложатся только
+    // на эту ёлку, а не на то, что под ней на холсте.
+    c.saveLayer(_span, ui.Paint());
+    c.saveLayer(_span, ui.Paint()..colorFilter = _evening);
+  }
+
+  void _tintEnd() {
+    if (!lit) return;
+    c.restore(); // постоянная часть тона легла на всё нарисованное
+    ui.Paint grad(ui.Offset a, ui.Offset b, ui.Color ca, ui.Color cb, ui.BlendMode mode) => ui.Paint()
+      ..blendMode = mode
+      ..shader = ui.Gradient.linear(a, b, [ca, cb]);
+    const gray62 = ui.Color.fromARGB(255, 158, 158, 158), gray84 = ui.Color.fromARGB(255, 214, 214, 214);
+    const white = ui.Color(0xFFFFFFFF);
+    // тень окна слева и тьма у пола — умножением, прозрачность не трогается
+    c.drawRect(_span, grad(ui.Offset(_at(0.2), 0), ui.Offset(_at(0.55), 0), gray62, white, ui.BlendMode.modulate));
+    c.drawRect(_span, grad(ui.Offset(0, _at(0.62)), ui.Offset(0, _at(0.92)), white, gray84, ui.BlendMode.modulate));
+    // синева окна слева и тепло камина справа — только там, где есть ёлка
+    const blue = ui.Color.fromARGB(64, 26, 36, 66), blue0 = ui.Color.fromARGB(0, 26, 36, 66);
+    c.drawRect(_span, grad(ui.Offset(_at(0.2), 0), ui.Offset(_at(0.55), 0), blue, blue0, ui.BlendMode.srcATop));
+    const warm0 = ui.Color.fromARGB(0, 255, 232, 107), warm = ui.Color.fromARGB(31, 255, 232, 107);
+    c.drawRect(_span, grad(ui.Offset(_at(0.55), 0), ui.Offset(_at(0.85), 0), warm0, warm, ui.BlendMode.srcATop));
+    c.restore();
+  }
+
+  /// Ореол: тёплое размытое пятно за каждой видимой лампочкой и звездой.
+  /// Слабый — владелец про первый вариант: «слишком много свечения».
+  void _glow() {
+    final p = ui.Paint()
+      ..color = const ui.Color(0xFFFFD185)
+      ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 0.9);
+    for (final (at, r) in _glowAt) {
+      c.drawCircle(at, r, p);
+    }
+  }
+
+  /// Отсвет камина: оранжевое пятно справа внизу, только по силуэту ёлки.
+  void _fireLight(List<_TierScreen> screens) {
+    c.saveLayer(_span, ui.Paint());
+    final fill = ui.Paint()..color = const ui.Color(0xFF000000);
+    for (final sc in screens) {
+      c.drawPath(_poly(sc.sil), fill);
+    }
+    c.drawPath(_poly(_baseHull()), fill);
+    // пятно exp(−(dx/34,8)² − (dy/32,5)²), сила 0,55
+    final center = ui.Offset(_at(0.85), _at(0.72));
+    const a = [140, 109, 52, 15, 0];
+    final spot = ui.Paint()
+      ..blendMode = ui.BlendMode.srcIn
+      ..shader = ui.Gradient.radial(
+        center,
+        34.8 * 2,
+        [for (final v in a) ui.Color.fromARGB(v, 255, 140, 56)],
+        const [0, 0.25, 0.5, 0.75, 1],
+        ui.TileMode.clamp,
+        Float64List.fromList([1, 0, 0, 0, 0, 32.5 / 34.8, 0, 0, 0, 0, 1, 0, 0, center.dy * (1 - 32.5 / 34.8), 0, 1]),
+      );
+    c.drawRect(_span, spot);
+    c.restore();
+  }
+
+  /// Силуэт горшка или сугроба: выпуклая оболочка колец тела вращения.
+  List<_V> _baseHull() {
+    final rings = kind == 'snowy'
+        ? const [[5.0, 89.0], [18.0, 92.8], [26.5, 99.6], [27.5, 101.5]]
+        : const [[18.4, 83.6], [18.4, 88.6], [15.7, 92.4], [14.0, 97.8], [12.8, 101.5]];
+    final pts = <_V>[
+      for (final r in rings)
+        for (var i = 0; i < 24; i++) s([r[0] * math.cos(i / 24 * math.pi * 2), r[1], r[0] * math.sin(i / 24 * math.pi * 2)]),
+    ];
+    pts.sort((a, b) => a[0] != b[0] ? a[0].compareTo(b[0]) : a[1].compareTo(b[1]));
+    double cross(_V o, _V a, _V b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    final lower = <_V>[], upper = <_V>[];
+    for (final p in pts) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower.last, p) <= 0) {
+        lower.removeLast();
+      }
+      lower.add(p);
+    }
+    for (final p in pts.reversed) {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper.last, p) <= 0) {
+        upper.removeLast();
+      }
+      upper.add(p);
+    }
+    return [...lower.sublist(0, lower.length - 1), ...upper.sublist(0, upper.length - 1)];
   }
 
   void _floorShadow() {
@@ -429,8 +568,25 @@ class _XtTreeDraw {
       _open([for (final i in sc.front) s(f.p(i / _ns * math.pi * 2, 1))]),
       _strokePaint(_ink, 0.8, opacity: 0.85, roundCap: true),
     );
-    ink([lower.first, sc.apex], w: 1.7, amp: 0.25);
-    ink([sc.apex, lower.last], w: 1.7, amp: 0.25);
+    // Бока по настоящему краю юбки (29.11.2026, `trueSides` мастерской): на
+    // каждой доле склона — крайняя слева и справа точка яруса на экране.
+    // Прямая от верхушки к краю срезала склон, и хвоя торчала за обводку.
+    List<_V> side(bool left) {
+      final pts = <_V>[sc.apex];
+      for (var u = 0.06; u < 0.985; u += 0.06) {
+        _V? best;
+        for (var k = 0; k < 104; k++) {
+          final p = s(f.p(k / 104 * math.pi * 2, u));
+          if (best == null || (left ? p[0] < best[0] : p[0] > best[0])) best = p;
+        }
+        pts.add(best!);
+      }
+      pts.add(left ? lower.first : lower.last);
+      return pts;
+    }
+
+    ink(side(true), w: 1.7, amp: 0.18);
+    ink(side(false), w: 1.7, amp: 0.18);
     // тень верхнего яруса ложится на этот
     if (ti > 0) {
       final up = [for (final p in screens[ti - 1].sil) <double>[p[0] + 1.2, p[1] + 3.8, 0]];
@@ -501,19 +657,34 @@ class _XtTreeDraw {
     }
     flush();
     final nb = (f.r * 0.9).round();
+    final bulbs = <(ui.Offset, ui.Color)>[];
     for (var e = 0; e < nb; e++) {
       final (n, p) = pts[(e / nb * 96).round() % 96];
       if (_dot(n, view) < 0.35) continue;
-      final sp = s(_add(p, [0, 1.6, 0])), col = _bulbs[e % _bulbs.length];
-      final at = ui.Offset(sp[0], sp[1]);
-      c.drawCircle(at, 3.4, _fillPaint(col, 0.38));
-      c.drawRRect(
-        ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(sp[0] - 0.9, sp[1] - 2.6, 1.8, 1.4), const ui.Radius.circular(0.4)),
-        _fillPaint(_ink),
-      );
-      final bulb = ui.Rect.fromCenter(center: at, width: 2.9, height: 3.8);
-      c.drawOval(bulb, _fillPaint(col));
-      c.drawOval(bulb, _strokePaint(_ink, 0.9));
+      final sp = s(_add(p, [0, 1.6, 0]));
+      bulbs.add((ui.Offset(sp[0], sp[1]), _bulbs[e % _bulbs.length]));
+    }
+    void draw() {
+      for (final (at, col) in bulbs) {
+        c.drawCircle(at, 3.4, _fillPaint(col, 0.38));
+        c.drawRRect(
+          ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(at.dx - 0.9, at.dy - 2.6, 1.8, 1.4), const ui.Radius.circular(0.4)),
+          _fillPaint(_ink),
+        );
+        final bulb = ui.Rect.fromCenter(center: at, width: 2.9, height: 3.8);
+        c.drawOval(bulb, _fillPaint(col));
+        c.drawOval(bulb, _strokePaint(_ink, 0.9));
+      }
+    }
+
+    if (lit) {
+      // в вечернем свете лампочки ложатся после тонировки яруса, и у каждой ореол
+      _bulbsLater.add(draw);
+      for (final (at, _) in bulbs) {
+        _glowAt.add((at, 2.2));
+      }
+    } else {
+      draw();
     }
   }
 
@@ -538,6 +709,17 @@ class _XtTreeDraw {
       sides.add(_Face(q, q.fold<double>(0, (z, p) => z + p[2]) / 4, _dot(n, _light) > 0 ? 0 : 1, sides.length));
     }
     sides.sort(_byDepth);
+    if (lit) {
+      // ореол звезды — в её же слое, под ней: без звезды нет и ореола
+      final sc = s([0, cy, d]);
+      c.drawCircle(
+        ui.Offset(sc[0], sc[1]),
+        6.5,
+        ui.Paint()
+          ..color = const ui.Color(0x80FFD185)
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 2.2),
+      );
+    }
     // стерженёк к верхушке
     lathe([[1.1, cy + 4], [1.1, tiers[0][0] + 1.5]], const [_goldSide, _goldSide, _goldDark], ns: 10, noHatch: true);
     for (final f in sides) {

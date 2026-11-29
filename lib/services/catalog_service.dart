@@ -163,9 +163,10 @@ class CatalogService extends ChangeNotifier {
   List<SeasonBackdrop> get backdrops => _backdrops;
 
   /// Заставки при запуске (kind='splash'), что идут сегодня, по `sort`.
-  List<LaunchSplash> splashesOn([DateTime? now]) {
+  /// [marks] — отметки сезонов из профиля (`UserData.seasonMarks`).
+  List<LaunchSplash> splashesOn([DateTime? now, Set<String>? marks]) {
     final day = now ?? DateTime.now();
-    return [for (final s in _splashes) if (s.isOn(day)) s];
+    return [for (final s in _splashes) if (s.isOn(day, marks: marks)) s];
   }
 
   /// Фон, который идёт сегодня по часам человека; null — обычная главная.

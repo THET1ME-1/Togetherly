@@ -1,8 +1,9 @@
-// Кадры заставки «Ключ» для сверки глазами с макетом:
+// Кадры заставки для сверки глазами с макетом:
 //   flutter test test/goldens/launch_splash_preview.dart
 // Пишет build/launch-splash/<мс>.png: настоящий рисовальщик приложения поверх
-// снимка главной из макета. Нужны out_splash/hw_key в мастерской значков и
-// img/home_hw.webp в папке макета.
+// снимка главной из макета. По умолчанию «Ключ» (out_splash/hw_key в мастерской
+// значков, img/home_hw.webp в папке макета); другую заставку — переменными:
+//   SPLASH_KEY=ny_gust SPLASH_UNDER=home_ny flutter test test/goldens/launch_splash_preview.dart
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -15,8 +16,10 @@ import 'package:love_app/widgets/launch_splash/launch_splash_view.dart';
 
 void main() {
   final home = Platform.environment['HOME'];
-  final dir = Directory('$home/Projects/GitHub/togetherly-badges-hand/out_splash/hw_key');
-  final under = File('$home/Projects/GitHub/togetherly-splash-mockup/img/home_hw.webp');
+  final key = Platform.environment['SPLASH_KEY'] ?? 'hw_key';
+  final underName = Platform.environment['SPLASH_UNDER'] ?? 'home_hw';
+  final dir = Directory('$home/Projects/GitHub/togetherly-badges-hand/out_splash/$key');
+  final under = File('$home/Projects/GitHub/togetherly-splash-mockup/img/$underName.webp');
 
   testWidgets('кадры заставки', (tester) async {
     if (!dir.existsSync() || !under.existsSync()) return;

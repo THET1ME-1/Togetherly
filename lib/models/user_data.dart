@@ -25,6 +25,7 @@ import 'mascot_sleep.dart';
 import 'profile_icon.dart';
 import 'avatar_frame.dart';
 import 'pair_book.dart' show kPairBookAdultKey;
+import 'season_marks.dart';
 import 'xmas_tree.dart' show xtNow;
 import '../services/avatar_frames.dart';
 import '../services/home_layout_service.dart';
@@ -223,6 +224,15 @@ class UserData extends ChangeNotifier {
 
   DateTime? get registeredAt => _registeredAt ?? _sessionCreated();
 
+  /// Отметки сезонов из профиля (`users.season_keep`, см. season_marks.dart):
+  /// по ним после сезона остаются новогодние тема и заставка. null — профиль
+  /// с полем ещё не приезжал.
+  Set<String>? _seasonMarks;
+  Set<String>? get seasonMarks => _seasonMarks;
+
+  @visibleForTesting
+  static Set<String>? parseSeasonMarks(Object? raw) => seasonMarksFrom(raw);
+
   static DateTime? _sessionCreated() =>
       parseRegisteredAt(PocketBaseService().currentUser?.data['created']);
 
@@ -237,7 +247,7 @@ class UserData extends ChangeNotifier {
     if (_themeId >= 0 &&
         _themeId < kPalettes.length &&
         paletteOpen(kPalettes[_themeId],
-            registeredAt: registeredAt, now: clock())) {
+            registeredAt: registeredAt, now: clock(), marks: _seasonMarks)) {
       return _themeId;
     }
     if (isCustomPaletteIndex(_themeId) &&
@@ -431,7 +441,7 @@ class UserData extends ChangeNotifier {
   bool hasTheme(int id) {
     if (id >= 0 &&
         id < kPalettes.length &&
-        !paletteOpen(kPalettes[id], registeredAt: registeredAt, now: clock())) {
+        !paletteOpen(kPalettes[id], registeredAt: registeredAt, now: clock(), marks: _seasonMarks)) {
       return false;
     }
     final t = AppThemes.byIndex(id);
@@ -987,6 +997,7 @@ class UserData extends ChangeNotifier {
       _registeredAt = regMs != null
           ? DateTime.fromMillisecondsSinceEpoch(regMs, isUtc: true)
           : null;
+      _seasonMarks = seasonMarksFrom(prefs.getString(kSeasonKeepPref));
       _ownedThemes
         ..clear()
         ..addAll(
@@ -1092,6 +1103,10 @@ class UserData extends ChangeNotifier {
 
         final created = parseRegisteredAt(data['created']);
         if (created != null) _registeredAt = created;
+        // Поле есть, пока сервер его знает; нет поля — отметок не знаем и
+        // прежних не затираем.
+        final marks = parseSeasonMarks(data['seasonKeep']);
+        if (marks != null) _seasonMarks = marks;
 
         final bdRaw = data['birthDate'];
         // Календарным днём: у старых записей внутри лежит минута сохранения, и
@@ -1160,6 +1175,11 @@ class UserData extends ChangeNotifier {
       if (_registeredAt != null) {
         await prefs.setInt(
             'registeredAt', _registeredAt!.millisecondsSinceEpoch);
+      }
+      final marks = _seasonMarks;
+      if (marks != null) {
+        // Строкой через запятую: её же читает заставка при запуске.
+        await prefs.setString(kSeasonKeepPref, marks.join(','));
       }
       if (_badge != null) {
         await prefs.setString('badge', _badge!);

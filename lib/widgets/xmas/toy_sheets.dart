@@ -28,15 +28,18 @@ const _cats = ['all', 'balls', 'tu', 'figs', 'tree'];
 /// Лист «Игрушки»: «Мои» — что лежит в коробке (со счётом), «Ещё» — чего нет,
 /// с ценой или пометкой «из сундука». Звезда, гирлянда и стили — в разделе
 /// «Для ёлки». Купленное сразу попадает в «Мои».
-Future<ToyPick?> showToyPicker(BuildContext context, {String cat = 'all', void Function(int coins)? onCoins}) => showAppSheet<ToyPick>(
-  context,
-  expand: true,
-  builder: (_) => _ToyPicker(initialCat: cat, onCoins: onCoins),
-);
+/// [more] — открыть сразу на «Ещё» (коробка под ёлкой, где всё повешено).
+Future<ToyPick?> showToyPicker(BuildContext context, {String cat = 'all', bool more = false, void Function(int coins)? onCoins}) =>
+    showAppSheet<ToyPick>(
+      context,
+      expand: true,
+      builder: (_) => _ToyPicker(initialCat: cat, initialMore: more, onCoins: onCoins),
+    );
 
 class _ToyPicker extends StatefulWidget {
-  const _ToyPicker({required this.initialCat, this.onCoins});
+  const _ToyPicker({required this.initialCat, this.initialMore = false, this.onCoins});
   final String initialCat;
+  final bool initialMore;
   final void Function(int coins)? onCoins;
 
   @override
@@ -45,7 +48,7 @@ class _ToyPicker extends StatefulWidget {
 
 class _ToyPickerState extends State<_ToyPicker> {
   late String _cat = widget.initialCat;
-  bool _more = false;
+  late bool _more = widget.initialMore;
   XtToy? _detail;
   bool _busy = false;
   String? _note;

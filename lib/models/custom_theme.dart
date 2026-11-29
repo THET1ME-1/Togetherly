@@ -174,11 +174,12 @@ List<StripEntry> paletteStripEntries({
   required bool plusVisible,
   DateTime? registeredAt,
   DateTime? now,
+  Set<String>? marks,
 }) {
   final at = now ?? xtNow();
   final open = [
     for (final p in kPalettes)
-      if (paletteOpen(p, registeredAt: registeredAt, now: at)) p,
+      if (paletteOpen(p, registeredAt: registeredAt, now: at, marks: marks)) p,
   ];
   return [
     if (plusVisible) ...[

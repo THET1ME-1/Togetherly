@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/xmas_tree.dart';
@@ -75,7 +78,17 @@ class TreeStage extends StatelessWidget {
     this.hidden,
     this.still = false,
     this.yaw = kXtYaw,
+    this.lit = false,
+    this.light,
   });
+
+  /// Ёлка в вечерней комнате экрана наряжения: хвоя в свете окна и камина,
+  /// ореол лампочек и отсвет огня (`xtTreePictures(lit: true)`).
+  final bool lit;
+
+  /// Доля 24-секундного круга комнаты: по ней мерцают отсвет огня и ореол.
+  /// Без неё оба светят ровно.
+  final ValueListenable<double>? light;
 
   /// Миниатюра (главная, профиль, архив): игрушки неподвижными кадрами.
   final bool still;
@@ -108,7 +121,7 @@ class TreeStage extends StatelessWidget {
     for (final l in byTier.values) {
       l.sort((a, b) => a.$2.screen.dy.compareTo(b.$2.screen.dy));
     }
-    Widget layer(String part) => _Layer(kind, part, tree.garland, yaw);
+    Widget layer(String part) => _Layer(kind, part, tree.garland, yaw, lit, light);
 
     final tiers = xtTiers(kind).length;
     return ListenableBuilder(
@@ -125,6 +138,9 @@ class TreeStage extends StatelessWidget {
                 _toy(f, t.toy, h.screen, h.scale, key: ValueKey(t.id)),
             ],
             if (tree.star) layer('star'),
+            // отсвет огня ложится и на игрушки, ореол — поверх всего
+            if (lit) layer('fire'),
+            if (lit && tree.garland) layer('glow'),
             // Прозрачность — внутри Positioned: Opacity вокруг него ломала
             // постройку сцены («Incorrect use of ParentDataWidget»), и в
             // выпущенной сборке вместо ёлки вставал серый прямоугольник, как
@@ -157,39 +173,75 @@ class TreeStage extends StatelessWidget {
 
 /// Слой ёлки, нарисованный кодом при повороте [yaw] (`tree_draw.dart`).
 class _Layer extends StatelessWidget {
-  const _Layer(this.kind, this.part, this.garland, this.yaw);
+  const _Layer(this.kind, this.part, this.garland, this.yaw, this.lit, this.light);
   final String kind, part;
-  final bool garland;
+  final bool garland, lit;
   final double yaw;
+  final ValueListenable<double>? light;
 
   @override
   Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
     return Positioned.fill(
       child: IgnorePointer(
         child: CustomPaint(
-          painter: _LayerPainter(kind, part, garland, yaw, MediaQuery.devicePixelRatioOf(context)),
+          painter: _LayerPainter(kind, part, garland, yaw, MediaQuery.devicePixelRatioOf(context), lit,
+              part == 'fire' || part == 'glow' ? (still ? null : light) : null),
         ),
       ),
     );
   }
 }
 
+/// Мерцание вечернего света по доле [v] 24-секундного круга комнаты: отсвет
+/// огня дышит неровно (как `flicker` макета, 0,65…1), ореол лампочек — мягко
+/// (0,28…0,42). Периоды делят круг, поэтому стык круга не виден.
+@visibleForTesting
+double xtLightOpacity(String part, double? v) {
+  if (part == 'glow') return v == null ? 0.35 : 0.35 + 0.07 * math.sin(v * 24 / (24 / 7) * math.pi * 2);
+  if (part != 'fire') return 1;
+  if (v == null) return 0.82;
+  const keys = [(0.0, 0.75), (0.3, 1.0), (0.55, 0.65), (0.8, 0.92), (1.0, 0.75)];
+  final t = (v * 10) % 1; // десять вспышек за круг: по 2,4 с
+  for (var i = 0; i < keys.length - 1; i++) {
+    final (t0, a0) = keys[i];
+    final (t1, a1) = keys[i + 1];
+    if (t <= t1) {
+      final x = (t - t0) / (t1 - t0);
+      return a0 + (a1 - a0) * (x * x * (3 - 2 * x));
+    }
+  }
+  return keys.last.$2;
+}
+
 class _LayerPainter extends CustomPainter {
-  // Края слоя померились — перерисоваться картинкой вместо вектора.
-  _LayerPainter(this.kind, this.part, this.garland, this.yaw, this.dpr) : super(repaint: XtTreeRaster.ready);
+  // Края слоя померились — перерисоваться картинкой вместо вектора; свет
+  // мерцает — перерисоваться с новой прозрачностью.
+  _LayerPainter(this.kind, this.part, this.garland, this.yaw, this.dpr, this.lit, this.light)
+      : super(repaint: light == null ? XtTreeRaster.ready : Listenable.merge([XtTreeRaster.ready, light]));
   final String kind, part;
-  final bool garland;
+  final bool garland, lit;
   final double yaw, dpr;
+  final ValueListenable<double>? light;
 
   @override
   void paint(Canvas canvas, Size size) {
     // Готовыми кадрами (`XtTreeRaster`): вектор Impeller растрировал бы в
     // каждом кадре приложения. Края ещё меряются — один кадр вектором.
     if (XtTreeRaster.paint(canvas,
-        kind: kind, garland: garland, part: part, yaw: yaw, side: size.width, dpr: dpr)) {
+        kind: kind,
+        garland: garland,
+        part: part,
+        yaw: yaw,
+        side: size.width,
+        dpr: dpr,
+        lit: lit,
+        opacity: xtLightOpacity(part, light?.value))) {
       return;
     }
-    final pic = xtTreePictures(kind, yaw, garland: garland).layers[part];
+    // свет без готовой картинки не рисуется: вектором он лёг бы без «экрана»
+    if (part == 'fire' || part == 'glow') return;
+    final pic = xtTreePictures(kind, yaw, garland: garland, lit: lit).layers[part];
     if (pic == null) return;
     canvas.save();
     canvas.scale(size.width / kXtSpan);
@@ -200,7 +252,13 @@ class _LayerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LayerPainter old) =>
-      old.yaw != yaw || old.kind != kind || old.part != part || old.garland != garland || old.dpr != dpr;
+      old.yaw != yaw ||
+      old.kind != kind ||
+      old.part != part ||
+      old.garland != garland ||
+      old.dpr != dpr ||
+      old.lit != lit ||
+      old.light != light;
 }
 
 /// Какая игрушка под пальцем: точка касания попала в тело игрушки (подвес и
