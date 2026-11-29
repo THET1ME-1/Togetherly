@@ -58,6 +58,7 @@ import 'l10n/dict/feedback.dart';
 import 'l10n/dict/doing.dart';
 import 'l10n/dict/xmas.dart';
 import 'l10n/dict/dates.dart';
+import 'l10n/dict/settings_hub.dart';
 import 'l10n/dict/evening_reminder.dart';
 import 'l10n/dict/login_methods.dart';
 import 'l10n/dict/chat_pins.dart';
@@ -155,6 +156,7 @@ const Map<String, Map<String, String>> _kSectionStrings = {
   ...doingStrings,
   ...xmasStrings,
   ...datesStrings,
+  ...settingsHubStrings,
   ...eveningReminderStrings,
   ...chatPinsStrings,
   ...relationshipStatusScreenStrings,

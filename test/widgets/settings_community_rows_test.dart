@@ -7,6 +7,11 @@ import 'package:love_app/screens/settings_screen.dart';
 /// Спрашивают об этом в поддержке прямым текстом — «не могу найти ссылку на
 /// тгк» (15.08.2026), — а бот для жалоб до сих пор знали только те, кому его
 /// присылали в ответ. Обе ссылки лежали где угодно, кроме приложения.
+/// С 29.11.2026 раздел — свой экран, тест заходит в него строкой «О приложении».
+Future<void> _openAbout(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('settings-about')));
+  await tester.pumpAndSettle();
+}
 Widget _app() => MaterialApp(
       home: SettingsScreen(
         scheme: ColorScheme.fromSeed(seedColor: const Color(0xFFE91E63)),
@@ -29,8 +34,6 @@ Widget _app() => MaterialApp(
         onDeleteAccount: () {},
         onTelegramChannel: () {},
         onBugBot: () {},
-        lockScreenMood: false,
-        onLockScreenMoodChanged: (_) {},
         sideActionIsArrow: true,
         onToggleSideAction: () {},
       ),
@@ -51,6 +54,7 @@ void main() {
 
     await tester.pumpWidget(_app());
     await tester.pump();
+    await _openAbout(tester);
 
     // Язык в тестах не задан, поэтому принимаем обе локали.
     expect(
@@ -92,13 +96,12 @@ void main() {
         onDeleteAccount: () {},
         onTelegramChannel: () => channel++,
         onBugBot: () => bot++,
-        lockScreenMood: false,
-        onLockScreenMoodChanged: (_) {},
         sideActionIsArrow: true,
         onToggleSideAction: () {},
       ),
     ));
     await tester.pump();
+    await _openAbout(tester);
 
     await tester.tap(find.textContaining(RegExp('Наш канал|Telegram channel')));
     await tester.pump();

@@ -103,8 +103,6 @@ class _Home extends StatelessWidget {
                           onChangePassword: _nothing,
                           onLogout: _nothing,
                           onDeleteAccount: _nothing,
-                          lockScreenMood: false,
-                          onLockScreenMoodChanged: (_) {},
                           sideActionIsArrow: true,
                           onToggleSideAction: _nothing,
                         ),

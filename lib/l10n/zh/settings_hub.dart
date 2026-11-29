@@ -1,0 +1,12 @@
+// 设置分区的中文（settings_hub，2026-11-29）。
+
+const Map<String, String> settingsHubZh = {
+  'set.lookHint': '主题、图标、语言',
+  'set.lookHintNoIcon': '主题和语言',
+  'set.homeHint': '操作按钮、标签页和板块',
+  'set.calendarTitle': '手机日历',
+  'set.calendarOff': '把我们的日子加入日历',
+  'set.dataHint': '存档、导出、隐私政策',
+  'set.aboutHint': '支持、频道、条款',
+  'set.accountHint': '邮箱、登录、密码',
+};

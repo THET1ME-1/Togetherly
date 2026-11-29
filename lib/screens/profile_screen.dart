@@ -42,6 +42,7 @@ import '../services/pb_auth_service.dart';
 import '../services/support_link_service.dart';
 import '../widgets/settings/change_password_sheet.dart';
 import '../widgets/settings/evening_reminder_block.dart';
+import '../widgets/dates/phone_calendar_sheet.dart';
 import '../services/pocketbase_service.dart';
 import '../services/notif_prefs_sync.dart';
 import '../services/pb_data_service.dart';
@@ -2295,14 +2296,14 @@ class _ProfileScreenState extends State<ProfileScreen>
               onChangePassword: () => _openChangePassword(ctx),
               onLogout: () => _showLogoutDialog(ctx),
               onDeleteAccount: () => _showDeleteAccountDialog(ctx),
-              lockScreenMood: _lockScreenMood,
-              onLockScreenMoodChanged: (v) async {
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.setBool(_kLockScreenMood, v);
-                if (!mounted) return;
-                setState(() => _lockScreenMood = v);
-                safeSetSheetState(() {});
-              },
+              // Наши даты есть только у пары (урок TOG-84): без неё строке
+              // нечего класть в календарь.
+              onPhoneCalendar: widget.pairData.isPaired
+                  ? () => showPhoneCalendarSheet(
+                        ctx,
+                        theme: widget.userData.theme,
+                      )
+                  : null,
               sideActionIsArrow: _sideActionIsArrow,
               onToggleSideAction: () async {
                 await _toggleSideAction();
@@ -4266,6 +4267,19 @@ class _ProfileScreenState extends State<ProfileScreen>
                   onTap: () =>
                       _toggleDaysTogetherNotif(!_notifDaysTogether, setModal),
                 ),
+                // Настроение партнёра на экране блокировки — такое же
+                // постоянное уведомление, поэтому живёт рядом с «днями
+                // вместе», а не отдельной строкой в настройках.
+                SettingsRow(
+                  icon: Icons.lock_clock_rounded,
+                  title: s.lockScreenMoodToggle,
+                  subtitle: s.settingsLockMoodHint,
+                  trailing: Switch(
+                    value: _lockScreenMood,
+                    onChanged: (v) => _setLockScreenMood(v, setModal),
+                  ),
+                  onTap: () => _setLockScreenMood(!_lockScreenMood, setModal),
+                ),
               ]),
               // Вечернее напоминание о настроении и задании дня (TOG-113):
               // своё состояние и сохранение, профиль даёт только признак пары.
@@ -4299,6 +4313,13 @@ class _ProfileScreenState extends State<ProfileScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _setLockScreenMood(bool on, StateSetter refresh) async {
+    if (mounted) setState(() => _lockScreenMood = on);
+    refresh(() {});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kLockScreenMood, on);
   }
 
   /// Открывает системные настройки уведомлений приложения.

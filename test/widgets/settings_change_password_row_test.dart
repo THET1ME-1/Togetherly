@@ -30,8 +30,6 @@ Widget _app({VoidCallback? onChangePassword}) => MaterialApp(
         onChangePassword: onChangePassword ?? () {},
         onLogout: () {},
         onDeleteAccount: () {},
-        lockScreenMood: false,
-        onLockScreenMoodChanged: (_) {},
         sideActionIsArrow: true,
         onToggleSideAction: () {},
       ),
@@ -50,10 +48,17 @@ void main() {
   // экран не построится.
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  // С 29.11.2026 смена пароля — на экране раздела «Аккаунт».
+  Future<void> openAccount(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('settings-account')));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('строка смены пароля есть в настройках', (tester) async {
     _tallViewport(tester);
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
+    await openAccount(tester);
 
     expect(find.textContaining(RegExp('Сменить пароль|Change password')),
         findsOneWidget);
@@ -64,6 +69,7 @@ void main() {
     var taps = 0;
     await tester.pumpWidget(_app(onChangePassword: () => taps++));
     await tester.pumpAndSettle();
+    await openAccount(tester);
 
     final row = find.textContaining(RegExp('Сменить пароль|Change password'));
     await tester.ensureVisible(row);

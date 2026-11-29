@@ -35,6 +35,7 @@ import 'feedback.dart';
 import 'doing.dart';
 import 'xmas.dart';
 import 'dates.dart';
+import 'settings_hub.dart';
 import 'evening_reminder.dart';
 import 'chat_pins.dart';
 
@@ -46,6 +47,7 @@ const Map<String, String> kUkStrings = {
   ...doingUk,
   ...xmasUk,
   ...datesUk,
+  ...settingsHubUk,
   ...eveningReminderUk,
   ...chatPinsUk,
   ...smallAUk,

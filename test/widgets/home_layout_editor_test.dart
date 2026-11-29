@@ -41,7 +41,7 @@ void main() {
     HomeLayoutService.instance.debugSet(const HomeLayout());
     await render(
       tester,
-      ListView(children: const [HomeLayoutSettingsSection()]),
+      ListView(children: const [HomeLayoutSettingsBody()]),
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Открыть с Togetherly+'), findsOneWidget);
@@ -59,7 +59,7 @@ void main() {
       HomeLayoutService.instance.debugSet(const HomeLayout());
       await render(
         tester,
-        ListView(children: const [HomeLayoutSettingsSection()]),
+        ListView(children: const [HomeLayoutSettingsBody()]),
         scale: 1,
         width: 400,
       );
@@ -88,7 +88,7 @@ void main() {
       HomeLayoutService.instance.debugSet(const HomeLayout());
       await render(
         tester,
-        ListView(children: const [HomeLayoutSettingsSection()]),
+        ListView(children: const [HomeLayoutSettingsBody()]),
         scale: 1,
         width: 400,
       );
@@ -128,7 +128,7 @@ void main() {
       HomeLayoutService.instance.debugSet(const HomeLayout());
       await render(
         tester,
-        ListView(children: const [HomeLayoutSettingsSection()]),
+        ListView(children: const [HomeLayoutSettingsBody()]),
         scale: 1,
         width: 400,
       );
@@ -150,7 +150,7 @@ void main() {
       );
       await render(
         tester,
-        ListView(children: const [HomeLayoutSettingsSection()]),
+        ListView(children: const [HomeLayoutSettingsBody()]),
       );
       expect(tester.takeException(), isNull);
     });

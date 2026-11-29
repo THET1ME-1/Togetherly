@@ -33,8 +33,6 @@ Widget _app({String? appIconId}) => MaterialApp(
         onChangePassword: () {},
         onLogout: () {},
         onDeleteAccount: () {},
-        lockScreenMood: false,
-        onLockScreenMoodChanged: (_) {},
         sideActionIsArrow: true,
         onToggleSideAction: () {},
       ),
@@ -50,6 +48,9 @@ void main() {
 
     await tester.pumpWidget(_app(appIconId: AppIconService.defaultId));
     await tester.pump();
+    // С 29.11.2026 иконка — на экране раздела «Оформление».
+    await tester.tap(find.byKey(const ValueKey('settings-look')));
+    await tester.pumpAndSettle();
 
     // Язык в тестах не задан, поэтому принимаем обе локали.
     expect(
@@ -71,6 +72,8 @@ void main() {
 
     await tester.pumpWidget(_app());
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('settings-look')));
+    await tester.pumpAndSettle();
 
     expect(
       find.textContaining(RegExp('Иконка приложения|App icon')),

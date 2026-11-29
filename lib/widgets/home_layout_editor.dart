@@ -93,24 +93,19 @@ final Listenable _layoutAndPlus = Listenable.merge([
   PlusService.instance,
 ]);
 
-/// Секция «Главный экран» в настройках.
-class HomeLayoutSettingsSection extends StatelessWidget {
-  const HomeLayoutSettingsSection({super.key});
+/// Вкладки и блоки главной — экран «Главный экран» в настройках. Заголовком
+/// служит шапка экрана, поэтому своего сворачивающегося заголовка нет.
+class HomeLayoutSettingsBody extends StatelessWidget {
+  const HomeLayoutSettingsBody({super.key});
 
   @override
   Widget build(BuildContext context) {
     HomeLayoutService.instance.ensureLoaded();
     return ListenableBuilder(
       listenable: _layoutAndPlus,
-      builder: (context, _) {
-        if (!homeLayoutAvailable) return const SizedBox.shrink();
-        return SettingsCollapsible(
-          prefsKey: 'home_layout',
-          title: trKey('homeLayoutTitle'),
-          icon: Icons.dashboard_customize_rounded,
-          body: const _HomeLayoutEditor(),
-        );
-      },
+      builder: (context, _) => homeLayoutAvailable
+          ? const _HomeLayoutEditor()
+          : const SizedBox.shrink(),
     );
   }
 }
