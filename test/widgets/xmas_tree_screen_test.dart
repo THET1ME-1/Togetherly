@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/xmas_tree.dart';
+import 'package:love_app/models/xmas_tree_geometry.dart';
 import 'package:love_app/screens/xmas/xmas_tree_screen.dart';
 import 'package:love_app/services/catalog_service.dart';
 import 'package:love_app/services/locale_service.dart';
@@ -62,7 +63,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Красный шар: нажмите на ветку или перетащите'), findsOneWidget);
 
-    await tester.tapAt(at(r, 2, 2));
+    // мимо хвои, но на экране: с 29.11.2026 ёлка крупнее, и угол её поля
+    // уходит за левый край
+    expect(xtCanHang('fir', 14, 40), isFalse);
+    expect(r.left + (14 + 8) / kXtSpan * r.width, greaterThan(0));
+    await tester.tapAt(at(r, 14, 40));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Сюда не повесить: нужна ветка.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
@@ -104,4 +109,49 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
   }
+
+  // Коробки под ёлкой (макет «Коробки под ёлкой», 29.11.2026).
+  group('коробки под ёлкой', () {
+    Future<void> tapBox(WidgetTester tester, String name) async {
+      await tester.tap(find.bySemanticsLabel(RegExp('«$name»')));
+      // присела → крышка (150 мс) → лист (520 мс) и его выезд
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    testWidgets('бирка считает игрушки раздела в запасе', (tester) async {
+      await open(tester);
+      expect(find.bySemanticsLabel('Коробка «Шары»: в запасе 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Коробка «Фигурки»: все на ёлке'), findsOneWidget);
+      expect(find.bySemanticsLabel('Коробка «Ту»: все на ёлке'), findsOneWidget);
+    });
+
+    testWidgets('нажатие на коробку открывает лист на её разделе, «Мои»', (tester) async {
+      await open(tester);
+      await tapBox(tester, 'Шары');
+      final balls = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Шары'));
+      expect(balls.selected, isTrue);
+      expect(find.text('Красный шар'), findsOneWidget);
+      expect(find.text('×2'), findsOneWidget);
+    });
+
+    testWidgets('пустая коробка открывает «Ещё»: за монеты и из сундука', (tester) async {
+      await open(tester);
+      await tapBox(tester, 'Фигурки');
+      final seg = tester.widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>));
+      expect(seg.selected, {true});
+      final figs = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Фигурки'));
+      expect(figs.selected, isTrue);
+    });
+
+    testWidgets('нижние ветки над коробками нажимаются: коробка ловит только себя', (tester) async {
+      final r = await open(tester);
+      // нижний ярус над коробкой «Фигурки»
+      await tester.tapAt(at(r, 62, 80));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Сначала возьмите игрушку в «Игрушках» внизу.'), findsOneWidget);
+      expect(find.byType(SegmentedButton<bool>), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
 }

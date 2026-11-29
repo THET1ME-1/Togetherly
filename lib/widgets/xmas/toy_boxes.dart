@@ -242,11 +242,32 @@ class _BoxGeo {
   Offset get tagAt => _add(_add(p0, _ax, b.l * 0.5 + rw / 2 + 6), _up, b.h * 0.68);
   Offset get knot => _add(_add(p0, _ax, b.l * 0.5 + rw * 0.3), _up, b.h * 0.93);
 
-  /// Где нажатие считается по коробке: тело и крышка над ним.
-  Path hitArea() {
-    final up = _up * (b.h * 0.9 + 40);
-    return Path()
-      ..addPolygon([bP3, bP0, bP1, _add(bT1, up), _add(bT2, up), _add(bT3, up)], true);
+  /// Где нажатие считается по коробке: выпуклая оболочка тела, крышки,
+  /// поднятой на [lift] (как она лежит сейчас), и банта над ней. Нижние
+  /// ветки ёлки над коробкой остаются ёлке.
+  Path hitArea(double lift) {
+    final k = b.l / 72;
+    final pts = <Offset>[
+      bP0, bP1, bP2, bP3, bT0, bT1, bT2, bT3,
+      for (final p in [...bQ, ...bU]) p.translate(0, -lift),
+      lidCenter.translate(-26 * k, -19 * k - lift),
+      lidCenter.translate(26 * k, -19 * k - lift),
+    ]..sort((a, c) => a.dx != c.dx ? a.dx.compareTo(c.dx) : a.dy.compareTo(c.dy));
+    double cross(Offset o, Offset a, Offset c) => (a.dx - o.dx) * (c.dy - o.dy) - (a.dy - o.dy) * (c.dx - o.dx);
+    final lower = <Offset>[], upper = <Offset>[];
+    for (final p in pts) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower.last, p) <= 0) {
+        lower.removeLast();
+      }
+      lower.add(p);
+    }
+    for (final p in pts.reversed) {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper.last, p) <= 0) {
+        upper.removeLast();
+      }
+      upper.add(p);
+    }
+    return Path()..addPolygon([...lower.sublist(0, lower.length - 1), ...upper.sublist(0, upper.length - 1)], true);
   }
 }
 
@@ -407,9 +428,24 @@ class _FrontPainter extends CustomPainter {
   @override
   bool shouldRepaint(_FrontPainter old) => old.g != g;
 
-  // нажатие — только по самой коробке и месту над ней, где крышка
   @override
-  bool? hitTest(Offset position) => g.hitArea().contains(position);
+  bool? hitTest(Offset position) => false;
+}
+
+/// Ничего не рисует: решает, попало ли нажатие в коробку.
+class _HitPainter extends CustomPainter {
+  _HitPainter(this.g, this.lift);
+  final _BoxGeo g;
+  final double lift;
+
+  @override
+  void paint(Canvas c, Size size) {}
+
+  @override
+  bool shouldRepaint(_HitPainter old) => false;
+
+  @override
+  bool? hitTest(Offset position) => g.hitArea(lift).contains(position);
 }
 
 /// Верёвочка бирки: от ленты к дырочке.
@@ -639,11 +675,18 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
 
   /// Крышка: лежит на игрушках (приподнята и наклонена) или закрыта; открытая —
   /// выше и круче. Поворот вокруг правого нижнего угла крышки.
-  Matrix4 _lidMatrix(double open, double idle) {
+  /// На сколько игрушки приподняли крышку: над краем торчит (1 − [_sink])
+  /// их роста, крышка лежит на макушках.
+  double _lift() {
     final shown = math.min(widget.spec.peek.length, widget.free.length);
-    final has = shown > 0;
-    final tall = has ? widget.spec.peek.take(shown).map((p) => p.$2).reduce(math.max) : 0.0;
-    final up = (tall * (1 - _sink) * 0.6 + _g.lidH * 0.62).roundToDouble();
+    if (shown == 0) return 0;
+    final tall = widget.spec.peek.take(shown).map((p) => p.$2).reduce(math.max);
+    return (tall * (1 - _sink) * 0.6 + _g.lidH * 0.62).roundToDouble();
+  }
+
+  Matrix4 _lidMatrix(double open, double idle) {
+    final has = widget.free.isNotEmpty;
+    final up = _lift();
     final (rx, ry, rr) = has ? (0.0, -up, -9.0) : (0.0, 0.0, 1.2);
     final (ox, oy, or) = has ? (-3.0, -up - 28, -14.0) : (-2.0, -30.0, -12.0);
     final x = rx + (ox - rx) * open, y = ry + (oy - ry) * open, r = rr + (or - rr) * open;
@@ -768,6 +811,7 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
             ),
           ),
         ),
+        Positioned.fill(child: CustomPaint(painter: _HitPainter(g, _lift()))),
       ],
     );
 

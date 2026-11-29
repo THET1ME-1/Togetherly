@@ -75,6 +75,9 @@ class XtTreeRaster {
   /// Ключ рисунка: вид ёлки и вечерний свет (`fir`, `fir+lit`).
   static String _kind(String kind, [bool lit = false]) => '${kind == 'snowy' ? 'snowy' : 'fir'}${lit ? '+lit' : ''}';
 
+  /// Доля точек слоя: мягкий свет растрируется вдвое мельче.
+  static double _res(String part) => part == 'glow' || part == 'fire' ? 0.5 : 1;
+
   /// Слои рисунка по ключу [_kind].
   static XtTreePictures _pictures(String k, int pose, bool garland) =>
       xtTreePictures(k.split('+').first, poseYaw(pose), garland: garland, lit: k.endsWith('+lit'));
@@ -129,7 +132,7 @@ class XtTreeRaster {
       _images[key] = hit; // показанная — в конец, вытесняются давние
       final img = hit.image;
       final paint = ui.Paint()
-        ..filterQuality = exact ? ui.FilterQuality.low : ui.FilterQuality.medium
+        ..filterQuality = exact && _res(part) == 1 ? ui.FilterQuality.low : ui.FilterQuality.medium
         ..color = ui.Color.fromRGBO(0, 0, 0, alpha * opacity);
       // ореол лампочек и отсвет огня светят, а не закрывают: «экран», как в макете
       if (part == 'glow' || part == 'fire') paint.blendMode = ui.BlendMode.screen;
@@ -214,13 +217,16 @@ class XtTreeRaster {
       final part = e.key.split('|').last;
       final key = '${j.k}|${j.garland}|$part|${j.pose}|${j.px}';
       if (_images.containsKey(key)) continue;
-      final pix = _pixelBox(e.value, scale);
+      // Ореол и отсвет мягкие — в половину точек: на глаз то же, а девять поз
+      // вечерней ёлки помещаются в бюджет и не вытесняют друг друга.
+      final s = scale * _res(part);
+      final pix = _pixelBox(e.value, s);
       final w = math.max(1, pix.width.round());
       final h = math.max(1, pix.height.round());
       final r = ui.PictureRecorder();
       final c = ui.Canvas(r)
         ..translate(-pix.left, -pix.top)
-        ..scale(scale)
+        ..scale(s)
         ..translate(8, 8);
       final pic = layers[part];
       if (pic != null) c.drawPicture(pic);
