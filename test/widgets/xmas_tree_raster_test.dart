@@ -126,6 +126,43 @@ void main() {
     expect(XtTreeRaster.poseAt(kXtYaw - 1), 0);
   });
 
+  // 29.11.2026, владелец на сборке 276: «всё ещё 1 FPS… залагало так, что
+  // чёрный экран и зависло». Замер на телефоне (2510ERA8BG, плотность 3,25):
+  // в первые секунды после открытия ёлки 6 кадров в секунду и +140 МБ
+  // графики. Ёлка во весь экран растрировалась прямо в кадре — шесть слоёв по
+  // 1446 точек на каждую новую позу, а все девять поз весили 64 МБ, ровно
+  // бюджет кэша, и вместе с плиткой главной позы вытесняли друг друга.
+  group('ёлка во весь экран телефона', () {
+    const screenSide = 445.0, phoneDpr = 3.25;
+    setUp(XtTreeRaster.debugClear);
+
+    test('кадр не растрирует: позы готовятся в фоне', () async {
+      await XtTreeRaster.warm('fir', garland: true, side: side, dpr: dpr); // края померены
+      for (final p in parts) {
+        XtTreeRaster.paint(ui.Canvas(ui.PictureRecorder()),
+            kind: 'fir', garland: true, part: p, yaw: kXtYaw, side: screenSide, dpr: phoneDpr);
+      }
+      expect(XtTreeRaster.debugCached(side: screenSide, dpr: phoneDpr), 0,
+          reason: 'в кадре картинка не делается — только заказывается');
+      await XtTreeRaster.debugIdle();
+      expect(XtTreeRaster.debugCached(side: screenSide, dpr: phoneDpr), greaterThan(0));
+    });
+
+    test('все позы и плитка главной помещаются в бюджет', () async {
+      await XtTreeRaster.warm('fir', garland: true, side: screenSide, dpr: phoneDpr);
+      await XtTreeRaster.warm('fir', garland: true, side: 100, dpr: phoneDpr);
+      var screen = 0;
+      for (var p = 0; p < XtTreeRaster.poses; p++) {
+        screen += XtTreeRaster.bytesFor('fir', garland: true, side: screenSide, dpr: phoneDpr, pose: p);
+      }
+      // ignore: avoid_print
+      print('все позы ёлки во весь экран: ${(screen / 1048576).toStringAsFixed(1)} МБ');
+      expect(screen, lessThan(40 * 1048576));
+      expect(XtTreeRaster.debugCached(side: screenSide, dpr: phoneDpr), XtTreeRaster.poses * 6,
+          reason: 'ни одна поза не вытеснена плиткой');
+    });
+  });
+
   test('слой обрезан по своим краям: память меньше полного кадра', () async {
     await XtTreeRaster.warm('fir', garland: true, side: 300, dpr: 3);
     final full = (300 * 3) * (300 * 3) * 4 * parts.length;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -16,10 +17,17 @@ import 'tree_stage.dart' show kXtSpan;
 /// приложения — владелец: «главный экран и ёлка в 1 FPS». Замер на ноутбуке:
 /// кадр плитки главной 27 мс вектором против 0,6 мс картинкой.
 ///
-/// Теперь каждый слой растрируется один раз на позу и размер, обрезанным по
-/// своим краям. Поз качания [poses]: между соседними — плавный переход
-/// (верхняя поза поверх нижней с долей прозрачности), и движение остаётся
-/// плавным. Сверх [budgetBytes] старые кадры уходят.
+/// Каждый слой растрируется один раз на позу и размер, обрезанным по своим
+/// краям. Поз качания [poses]: между соседними — плавный переход (верхняя
+/// поза поверх нижней с долей прозрачности), и движение остаётся плавным.
+///
+/// **Картинки делаются в фоне, а не в кадре** (29.11.2026). Сборка 276 делала
+/// их `toImageSync` прямо при рисовании, и ёлка во весь экран телефона (1446
+/// точек, шесть слоёв на позу) в первые секунды после открытия давала 6
+/// кадров в секунду и +140 МБ графики. Теперь кадр заказывает недостающие
+/// позы в очередь [_pump] и рисует ближайшую позу, у которой готовы все
+/// слои. Сторона картинки не больше [maxSidePx]: все позы большой ёлки и
+/// плитка главной помещаются в [budgetBytes], и позы не вытесняют друг друга.
 class XtTreeRaster {
   XtTreeRaster._();
 
@@ -33,7 +41,12 @@ class XtTreeRaster {
   /// экран и архив вместе — около 45 МБ.
   static const int budgetBytes = 64 * 1024 * 1024;
 
-  /// Края слоёв стали известны — слоям пора перерисоваться картинками.
+  /// Сторона ёлки в точках картинки, не больше. Ёлка во весь экран на
+  /// плотном телефоне иначе выходит 1446 точек и 7,3 МБ на позу; на 1100
+  /// штриховка и тушь те же, а все девять поз — 37 МБ.
+  static const int maxSidePx = 1100;
+
+  /// Готова новая картинка или края слоёв: слоям пора перерисоваться.
   static final ValueNotifier<int> ready = ValueNotifier(0);
 
   static double poseYaw(int i) => kXtYaw + range * (2 * i / (poses - 1) - 1);
@@ -47,11 +60,25 @@ class XtTreeRaster {
   static final Map<String, ({ui.Image image, int bytes})> _images = {};
   static int _bytes = 0;
 
+  /// Очередь поз на растр: ключ позы → что рисовать. Поза — все слои сразу,
+  /// чтобы кадр не собирал ёлку из слоёв разных поз.
+  static final Map<String, _PoseJob> _queue = {};
+  static Future<void>? _pumping;
+
+  /// Когда кадр в последний раз просил этот размер: позы размера, который
+  /// больше не на экране (ёлка доехала, экран закрыт), из очереди уходят.
+  static final Map<String, int> _asked = {};
+  static final Stopwatch _clock = Stopwatch()..start();
+
   static String _kind(String kind) => kind == 'snowy' ? 'snowy' : 'fir';
+
+  /// Сторона ёлки в точках картинки при стороне [side] на экране.
+  static int _px(double side, double dpr) => math.min((side * dpr).round(), maxSidePx);
 
   /// Нарисовать слой [part] ёлки при повороте [yaw] на холсте в точках
   /// (сторона ёлки [side]). false — края слоя ещё меряются: этот кадр
-  /// рисуй вектором, следующий будет картинкой.
+  /// рисуй вектором, следующий будет картинкой. Пока ни одна поза этого
+  /// размера не готова, слой не рисуется: картинки уже делаются в фоне.
   static bool paint(ui.Canvas canvas,
       {required String kind,
       required bool garland,
@@ -66,28 +93,150 @@ class XtTreeRaster {
       return false;
     }
     if (box.isEmpty) return true; // слоя нет (звезду сняли)
+    final px = _px(side, dpr);
     final at = poseAt(yaw);
-    final a = at.floor();
-    final b = math.min(a + 1, poses - 1);
-    final t = at - a;
-    // Кадр лежит по сетке точек экрана: рисуется один к одному, без
-    // пересэмплирования.
-    final pix = _pixelBox(box, side, dpr);
-    final dst = ui.Rect.fromLTRB(pix.left / dpr, pix.top / dpr, pix.right / dpr, pix.bottom / dpr);
+    _want(k, garland, px, at);
+    final a = _nearestReady(k, garland, px, at);
+    if (a == null) return true;
+    // Соседняя поза поверх с долей прозрачности — только когда готова и она:
+    // под ней нижняя целиком, поэтому ёлка на переходе не просвечивает.
+    final lo = at.floor();
+    final b = math.min(lo + 1, poses - 1);
+    final t = at - lo;
+    final blend = a == lo && b != a && t > 0.02 && _poseReady(k, garland, px, b);
+
+    // Картинка лежит по сетке своих точек; на плотном экране большая ёлка
+    // растянута до стороны [side] (сторона картинки ограничена [maxSidePx]).
+    final scale = px / kXtSpan;
+    final pix = _pixelBox(box, scale);
+    // Точный размер — один к одному по точкам экрана, без пересэмплирования.
+    final exact = px == (side * dpr).round();
+    final unit = exact ? 1 / dpr : side / px;
+    final dst = ui.Rect.fromLTRB(pix.left * unit, pix.top * unit, pix.right * unit, pix.bottom * unit);
     void draw(int pose, double opacity) {
-      final img = _image(k, garland, part, pose, side, dpr, box);
+      final img = _images['$k|$garland|$part|$pose|$px']?.image;
+      if (img == null) return;
       final paint = ui.Paint()
-        ..filterQuality = ui.FilterQuality.low
+        ..filterQuality = exact ? ui.FilterQuality.low : ui.FilterQuality.medium
         ..color = ui.Color.fromRGBO(0, 0, 0, opacity);
       canvas.drawImageRect(
           img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), dst, paint);
     }
 
     draw(a, 1);
-    // Соседняя поза поверх с долей прозрачности: под ней нижняя целиком,
-    // поэтому ёлка на переходе не просвечивает.
-    if (b != a && t > 0.02) draw(b, t);
+    if (blend) draw(b, t);
     return true;
+  }
+
+  /// Готовы ли все слои позы [pose] этого размера.
+  static bool _poseReady(String k, bool garland, int px, int pose) {
+    var any = false;
+    for (final e in _bounds.entries) {
+      if (!e.key.startsWith('$k|$garland|') || e.value.isEmpty) continue;
+      any = true;
+      final part = e.key.split('|').last;
+      final key = '$k|$garland|$part|$pose|$px';
+      final hit = _images.remove(key);
+      if (hit == null) return false;
+      _images[key] = hit; // свежая — в конец, вытесняются давние
+    }
+    return any;
+  }
+
+  /// Ближайшая к [at] готовая поза: сперва нижняя из двух соседних.
+  static int? _nearestReady(String k, bool garland, int px, double at) {
+    final lo = at.floor();
+    for (var d = 0; d < poses; d++) {
+      for (final p in [lo - d, lo + 1 + d]) {
+        if (p >= 0 && p < poses && _poseReady(k, garland, px, p)) return p;
+      }
+    }
+    return null;
+  }
+
+  /// Заказать позы этого размера: нужные сейчас — первыми, остальные следом.
+  static void _want(String k, bool garland, int px, double at) {
+    final tag = '$k|$garland|$px';
+    _asked[tag] = _clock.elapsedMilliseconds;
+    final lo = at.floor();
+    final order = <int>[
+      for (var d = 0; d < poses; d++) ...[lo - d, lo + 1 + d],
+    ].where((p) => p >= 0 && p < poses).toSet();
+    var added = false;
+    for (final p in order) {
+      final key = '$tag|$p';
+      if (_queue.containsKey(key) || _poseReady(k, garland, px, p)) continue;
+      _queue[key] = _PoseJob(k, garland, px, p, _seq++);
+      added = true;
+    }
+    if (added) _pumping ??= _pump();
+  }
+
+  static int _seq = 0;
+
+  /// Растр поз по одной, вне кадра: `toImage` отдаёт картинку, когда она
+  /// готова, и кадры между позами идут своим чередом.
+  static Future<void> _pump() async {
+    // Сперва отдать управление: иначе пустая очередь закончила бы цикл раньше,
+    // чем вызвавший запишет его в [_pumping], и очередь больше не запустилась бы.
+    await Future<void>.value();
+    try {
+      while (_queue.isNotEmpty) {
+        final now = _clock.elapsedMilliseconds;
+        // Размер, который давно не просили, больше не нужен.
+        _queue.removeWhere((_, j) => now - (_asked['${j.k}|${j.garland}|${j.px}'] ?? 0) > 1500);
+        if (_queue.isEmpty) break;
+        final entry = _queue.entries.reduce((a, b) => a.value.order <= b.value.order ? a : b);
+        _queue.remove(entry.key);
+        await _rasterPose(entry.value);
+        ready.value++;
+      }
+    } finally {
+      _pumping = null;
+    }
+    if (_queue.isNotEmpty) _pumping ??= _pump();
+  }
+
+  static Future<void> _rasterPose(_PoseJob j) async {
+    final layers = xtTreePictures(j.k, poseYaw(j.pose), garland: j.garland).layers;
+    final scale = j.px / kXtSpan;
+    for (final e in _bounds.entries.toList()) {
+      if (!e.key.startsWith('${j.k}|${j.garland}|') || e.value.isEmpty) continue;
+      final part = e.key.split('|').last;
+      final key = '${j.k}|${j.garland}|$part|${j.pose}|${j.px}';
+      if (_images.containsKey(key)) continue;
+      final pix = _pixelBox(e.value, scale);
+      final w = math.max(1, pix.width.round());
+      final h = math.max(1, pix.height.round());
+      final r = ui.PictureRecorder();
+      final c = ui.Canvas(r)
+        ..translate(-pix.left, -pix.top)
+        ..scale(scale)
+        ..translate(8, 8);
+      final pic = layers[part];
+      if (pic != null) c.drawPicture(pic);
+      final rec = r.endRecording();
+      final img = await rec.toImage(w, h);
+      rec.dispose();
+      _store(key, img, w * h * 4);
+    }
+  }
+
+  static void _store(String key, ui.Image img, int bytes) {
+    final old = _images.remove(key);
+    if (old != null) {
+      _bytes -= old.bytes;
+      old.image.dispose();
+    }
+    _images[key] = (image: img, bytes: bytes);
+    _bytes += bytes;
+    // Нарисованное уже держит свою ссылку на картинку: убирать старые можно.
+    while (_bytes > budgetBytes && _images.length > 1) {
+      final oldKey = _images.keys.first;
+      final gone = _images.remove(oldKey)!;
+      _bytes -= gone.bytes;
+      gone.image.dispose();
+    }
   }
 
   /// Сколько весят кадры всех слоёв позы [pose] (для проверки обрезки).
@@ -95,68 +244,53 @@ class XtTreeRaster {
   static int bytesFor(String kind,
       {required bool garland, required double side, required double dpr, required int pose}) {
     final k = _kind(kind);
+    final px = _px(side, dpr);
     var sum = 0;
-    for (final e in _bounds.entries) {
-      if (!e.key.startsWith('$k|$garland|') || e.value.isEmpty) continue;
-      final part = e.key.split('|').last;
-      final img = _image(k, garland, part, pose, side, dpr, e.value);
-      sum += img.width * img.height * 4;
+    for (final e in _images.entries) {
+      if (e.key.startsWith('$k|$garland|') && e.key.endsWith('|$pose|$px')) sum += e.value.bytes;
     }
     return sum;
+  }
+
+  /// Сколько готовых картинок этого размера лежит в кэше.
+  @visibleForTesting
+  static int debugCached({required double side, required double dpr}) {
+    final px = _px(side, dpr);
+    return _images.keys.where((k) => k.endsWith('|$px')).length;
+  }
+
+  /// Дождаться, пока очередь поз опустеет.
+  @visibleForTesting
+  static Future<void> debugIdle() async {
+    while (_pumping != null) {
+      await _pumping;
+    }
+  }
+
+  /// Пустой кэш картинок (края слоёв остаются).
+  @visibleForTesting
+  static void debugClear() {
+    _queue.clear();
+    for (final e in _images.values) {
+      e.image.dispose();
+    }
+    _images.clear();
+    _bytes = 0;
   }
 
   /// Измерить края и растрировать все позы заранее (тест, прогрев экрана).
   static Future<void> warm(String kind, {required bool garland, required double side, required double dpr}) async {
     final k = _kind(kind);
     await _measure(k, garland);
-    for (final e in _bounds.entries.toList()) {
-      if (!e.key.startsWith('$k|$garland|') || e.value.isEmpty) continue;
-      for (var p = 0; p < poses; p++) {
-        _image(k, garland, e.key.split('|').last, p, side, dpr, e.value);
-      }
-    }
+    _want(k, garland, _px(side, dpr), (poses - 1) / 2);
+    await debugIdle();
   }
 
-  static ui.Image _image(String k, bool garland, String part, int pose, double side, double dpr, ui.Rect box) {
-    final px = (side * dpr).round();
-    final key = '$k|$garland|$part|$pose|$px';
-    final hit = _images.remove(key);
-    if (hit != null) {
-      _images[key] = hit;
-      return hit.image;
-    }
-    final s = px / kXtSpan;
-    final pix = _pixelBox(box, side, dpr);
-    final w = math.max(1, pix.width.round());
-    final h = math.max(1, pix.height.round());
-    final r = ui.PictureRecorder();
-    final c = ui.Canvas(r)
-      ..translate(-pix.left, -pix.top)
-      ..scale(s)
-      ..translate(8, 8);
-    final pic = xtTreePictures(k, poseYaw(pose), garland: garland).layers[part];
-    if (pic != null) c.drawPicture(pic);
-    final rec = r.endRecording();
-    final img = rec.toImageSync(w, h);
-    rec.dispose();
-    final bytes = w * h * 4;
-    _images[key] = (image: img, bytes: bytes);
-    _bytes += bytes;
-    // Нарисованное уже держит свою ссылку на картинку: убирать старые можно.
-    while (_bytes > budgetBytes && _images.length > 1) {
-      final oldKey = _images.keys.first;
-      final old = _images.remove(oldKey)!;
-      _bytes -= old.bytes;
-      old.image.dispose();
-    }
-    return img;
-  }
-
-  /// Края слоя [box] (единицы холста) в точках экрана, по целым точкам.
-  static ui.Rect _pixelBox(ui.Rect box, double side, double dpr) {
-    final s = (side * dpr).round() / kXtSpan;
-    return ui.Rect.fromLTRB((box.left * s).floorToDouble(), (box.top * s).floorToDouble(),
-        (box.right * s).ceilToDouble(), (box.bottom * s).ceilToDouble());
+  /// Края слоя [box] (единицы холста) в точках картинки при [scale] точек на
+  /// единицу, по целым точкам.
+  static ui.Rect _pixelBox(ui.Rect box, double scale) {
+    return ui.Rect.fromLTRB((box.left * scale).floorToDouble(), (box.top * scale).floorToDouble(),
+        (box.right * scale).ceilToDouble(), (box.bottom * scale).ceilToDouble());
   }
 
   /// Края каждого слоя в единицах холста ёлки (0…116 с отступом 8):
@@ -227,4 +361,12 @@ class XtTreeRaster {
     if (maxX < 0) return ui.Rect.zero;
     return ui.Rect.fromLTRB(minX.toDouble(), minY.toDouble(), maxX + 1.0, maxY + 1.0);
   }
+}
+
+/// Поза одного размера ёлки в очереди растра; [order] — порядок заказа.
+class _PoseJob {
+  _PoseJob(this.k, this.garland, this.px, this.pose, this.order);
+  final String k;
+  final bool garland;
+  final int px, pose, order;
 }
