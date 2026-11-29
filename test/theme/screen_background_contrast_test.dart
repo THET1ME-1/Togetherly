@@ -35,6 +35,17 @@ void main() {
         expect(distance(t.surfaceMuted, s.surfaceContainerHighest), greaterThanOrEqualTo(12),
             reason: 'фон экрана сливается с surfaceContainerHighest');
       });
+
+      // Владелец 29.11.2026: «на других экранах то же самое исправь». В
+      // новогодней `primaryContainer` (выбранный чип, выбранная плитка)
+      // отличался от `High` (невыбранного) на 5,8 — выбор в «Желаниях» и
+      // «Наших датах» было не разглядеть. У розовой — 16,4.
+      test('${p.index} ${p.name} ${br.name}: выбранное отличается от невыбранного', () {
+        final t = buildAppTheme(p, br);
+        final s = ProfileTheme.schemeFor(t);
+        expect(distance(s.primaryContainer, s.surfaceContainerHigh), greaterThanOrEqualTo(10),
+            reason: 'primaryContainer сливается с surfaceContainerHigh');
+      });
     }
   }
 }

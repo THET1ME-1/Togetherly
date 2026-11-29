@@ -992,6 +992,10 @@ class _MemoryDetailSheetState extends State<_MemoryDetailSheet>
   Widget _momentReactions(Memory memory, ColorScheme cs) {
     final theme = context.appTheme;
     final uid = _myUidHere;
+    // Ряд лежит прямо на фоне экрана (`cs.surface`), поэтому подложки — своей
+    // ступенью, а не фоном главной: в новогодней они совпадали с фоном, в
+    // большинстве тем отличались на 4–9 единиц (владелец 29.11.2026).
+    final fill = cs.surfaceContainerHigh;
     final chips = <Widget>[];
     _reactions.forEach((who, key) {
       chips.add(ReactionChip(
@@ -1002,17 +1006,18 @@ class _MemoryDetailSheetState extends State<_MemoryDetailSheet>
         theme: theme,
         isMine: who == uid,
         onTap: who == uid ? () => _toggleReaction(key) : null,
+        fill: fill,
       ));
     });
     return Row(
       children: [
         for (final c in chips) ...[c, const SizedBox(width: 2)],
         if ((_reactions[uid] ?? '').isEmpty)
-          AddReactionButton(theme: theme, onPick: _toggleReaction),
+          AddReactionButton(theme: theme, onPick: _toggleReaction, fill: fill),
         const Spacer(),
         // Комментарии числом: у них счёт осмыслен — их бывает много.
         Material(
-          color: theme.bgGradient[0],
+          color: fill,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: InkWell(

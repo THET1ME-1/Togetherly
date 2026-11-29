@@ -365,6 +365,27 @@ Color _juice(Color c, SchemeFlavor f) {
 /// Фон, карточки, текст и разделители не трогаем: «сочность» про цвет темы, а
 /// не про то, чтобы залить страницу. Меняются ровно те поля, которыми красятся
 /// цветные места — заливки, значки, круг, активная навигация.
+/// Выбранная подложка отличается от невыбранной. `primaryContainer` (выбранный
+/// чип, плитка) рисуется рядом с `surfaceContainerHigh` (невыбранные): у
+/// «Нового года» и четырёх палитр их разделяло 5–7 единиц, и выбор было не
+/// разглядеть (владелец 29.11.2026: «на других экранах то же самое
+/// исправь»). Ближе 10 — шагаем по тону от фона (в светлой темнее, в тёмной
+/// светлее) и чуть поднимаем насыщенность, оттенок не трогаем.
+/// Сторож — test/theme/screen_background_contrast_test.dart.
+Color _apartFrom(Color c, Color from, Brightness brightness) {
+  double d(Color a) => math.sqrt(math.pow((a.r - from.r) * 255, 2) +
+      math.pow((a.g - from.g) * 255, 2) +
+      math.pow((a.b - from.b) * 255, 2));
+  if (d(c) >= 10) return c;
+  final h = Hct.fromInt(c.toARGB32());
+  final step = brightness == Brightness.dark ? 1.5 : -1.5;
+  for (var i = 1; i <= 12; i++) {
+    final next = Color(Hct.from(h.hue, h.chroma + i, h.tone + step * i).toInt());
+    if (d(next) >= 10) return next;
+  }
+  return c;
+}
+
 AppTheme _juiced(AppTheme t, SchemeFlavor f, Palette p) {
   Color j(Color c) => _juice(c, f);
   final accent = j(t.primary);
@@ -375,20 +396,22 @@ AppTheme _juiced(AppTheme t, SchemeFlavor f, Palette p) {
   //
   // Тема со своей схемой отдаёт её целиком: у «Хэллоуина» поверхности
   // ночные, а из тыквенного сида они вышли бы тёплыми коричневыми.
-  final scheme = (t.scheme ??
-          ColorScheme.fromSeed(
-            seedColor: accent,
-            brightness: t.brightness,
-            dynamicSchemeVariant: p.variant,
-          ))
-      .copyWith(
+  final base = t.scheme ??
+      ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: t.brightness,
+        dynamicSchemeVariant: p.variant,
+      );
+  // Подложка выбранного — та же для primaryContainer и primaryLight.
+  final light = _apartFrom(j(t.primaryLight), base.surfaceContainerHigh, t.brightness);
+  final scheme = base.copyWith(
     primary: accent,
     onPrimary: AppThemes.onColor(accent, mode: t.brightness),
     // Контейнер — светлая тональная подложка, а НЕ тот же акцент. Пока они
     // совпадали, значок цветом `primary` на подложке `primaryContainer`
     // становился цветом по цвету: в выборе типа связи иконок не было видно
     // вовсе.
-    primaryContainer: j(t.primaryLight),
+    primaryContainer: light,
     onPrimaryContainer: accent,
   );
   return AppTheme(
@@ -396,7 +419,7 @@ AppTheme _juiced(AppTheme t, SchemeFlavor f, Palette p) {
     name: t.name,
     primary: accent,
     accentFill: t.accentFill == null ? null : j(t.accentFill!),
-    primaryLight: j(t.primaryLight),
+    primaryLight: light,
     bgGradient: t.bgGradient,
     bgImageUrl: t.bgImageUrl,
     bgPattern: t.bgPattern,

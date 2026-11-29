@@ -23,7 +23,14 @@ class ReactionChip extends StatelessWidget {
     required this.isMine,
     this.onTap,
     this.height = 40,
+    this.fill,
   });
+
+  /// Подложка чужой реакции. По умолчанию — фон главной: чип лежит на белой
+  /// карточке ленты. Где чип стоит прямо на фоне экрана (карточка
+  /// воспоминания на `surface`), экран передаёт свою ступень, иначе подложка
+  /// сливается с фоном.
+  final Color? fill;
 
   final String uid;
   final String name;
@@ -41,7 +48,7 @@ class ReactionChip extends StatelessWidget {
     final r = reactionByKey(reactionKey);
     // Своя отметка подсвечена тональным контейнером: её снимают тем же
     // нажатием, и человеку надо видеть, что отметка именно его.
-    final bg = isMine ? theme.primaryLight : theme.bgGradient[0];
+    final bg = isMine ? theme.primaryLight : fill ?? theme.bgGradient[0];
     final avatar = height - 12;
     return Material(
       color: bg,
@@ -81,16 +88,20 @@ class AddReactionButton extends StatelessWidget {
     required this.theme,
     required this.onPick,
     this.height = 40,
+    this.fill,
   });
 
   final AppTheme theme;
   final ValueChanged<String> onPick;
   final double height;
 
+  /// Подложка кнопки, как у [ReactionChip.fill].
+  final Color? fill;
+
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: theme.bgGradient[0],
+      color: fill ?? theme.bgGradient[0],
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
