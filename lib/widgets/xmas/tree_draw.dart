@@ -137,6 +137,36 @@ double xtQuantizeYaw(double yaw) => (yaw / kXtYawStep).roundToDouble() * kXtYawS
 /// греет камин, лампочки остаются яркими. Сверх обычных слоёв — `glow`
 /// (тёплый ореол лампочек и звезды) и `fire` (отсвет камина по силуэту);
 /// их кладут поверх ёлки с переменной прозрачностью.
+/// Вечерний тон цвета [c] в точке холста (x, y) — формула запекания макета
+/// (`xmas_mock/boxes/bake_tree.py`) по доле холста xs, ys (0…1 на −8…108):
+/// c·(0,80; 0,82; 0,76)·0,88 + (0,06; 0,035; 0)·0,88; тень окна слева
+/// L = (0,55 − xs)/0,35 и пол F = (ys − 0,62)/0,3 гасят на 0,38·L + 0,16·F;
+/// синева окна ложится долей 0,25·L, тепло камина справа
+/// R = (xs − 0,55)/0,3 добавляет (0,11; 0,05; 0,01)·R.
+///
+/// Считается прямо в цвете каждой грани. Первый вариант (29.11.2026) тонировал
+/// слоями поверх яруса: на телефоне растр поз в 1400 точек с ними шёл так
+/// долго, что первые 8 секунд после открытия ёлки было 2–3 кадра в секунду.
+ui.Color xtEveningTone(ui.Color c, double x, double y) {
+  final xs = (x + 8) / 116, ys = (y + 8) / 116;
+  final l = ((0.55 - xs) / 0.35).clamp(0.0, 1.0);
+  final r = ((xs - 0.55) / 0.3).clamp(0.0, 1.0);
+  final f = ((ys - 0.62) / 0.3).clamp(0.0, 1.0);
+  final shade = 1 - 0.38 * l - 0.16 * f;
+  double ch(double v, double k, double add, double blue, double warm) {
+    var o = (v * k + add) * 0.88 * shade;
+    o = o * (1 - 0.25 * l) + blue * 0.25 * l;
+    return (o + warm * r * 0.55).clamp(0.0, 1.0);
+  }
+
+  return ui.Color.from(
+    alpha: c.a,
+    red: ch(c.r, 0.80, 0.06, 0.10, 0.20),
+    green: ch(c.g, 0.82, 0.035, 0.14, 0.09),
+    blue: ch(c.b, 0.76, 0, 0.26, 0.02),
+  );
+}
+
 XtTreePictures xtTreePictures(String kind, double yaw, {required bool garland, bool lit = false}) {
   final k = kind == 'snowy' ? 'snowy' : 'fir';
   final key = '$k|${garland ? 1 : 0}|${lit ? 1 : 0}|${(yaw / kXtYawStep).round()}';
@@ -160,12 +190,8 @@ class _XtTreeDraw {
   final String kind;
   final bool garland, lit;
 
-  /// Лампочки и звезда для ореола: центр на холсте, цвет, радиус.
+  /// Лампочки для ореола: центр на холсте и радиус.
   final List<(ui.Offset, double)> _glowAt = [];
-
-  /// Лампочки яруса, отложенные до конца его слоя: в вечернем свете хвоя
-  /// тонируется, а лампочки светят сами и тонироваться не должны.
-  final List<void Function()> _bulbsLater = [];
   final XtCam cam;
   final List<List<double>> tiers;
   int key = 0;
@@ -209,9 +235,20 @@ class _XtTreeDraw {
 
   void fill(List<_V> q, ui.Color col) {
     final p = _poly(q);
-    c.drawPath(p, _fillPaint(col));
-    c.drawPath(p, _strokePaint(col, 0.55, roundJoin: true));
+    // вечерний тон — по середине грани: грани мелкие, переход выходит плавным
+    var cx = 0.0, cy = 0.0;
+    for (final v in q) {
+      cx += v[0];
+      cy += v[1];
+    }
+    final t = tone(col, cx / q.length, cy / q.length);
+    c.drawPath(p, _fillPaint(t));
+    c.drawPath(p, _strokePaint(t, 0.55, roundJoin: true));
   }
+
+  /// Цвет [col] в точке холста (x, y): в вечернем свете — тонированный,
+  /// иначе как есть.
+  ui.Color tone(ui.Color col, double x, double y) => lit ? xtEveningTone(col, x, y) : col;
 
   /// Штриховка теневых граней: косые линии через весь холст, только внутри них.
   void hatch(List<List<_V>> polys, double op) {
@@ -228,12 +265,13 @@ class _XtTreeDraw {
     }
     c.save();
     c.clipPath(clip);
-    c.drawPath(lines, _strokePaint(_ink2, 1.05, opacity: op, roundCap: true));
+    final b = clip.getBounds();
+    c.drawPath(lines, _strokePaint(tone(_ink2, b.center.dx, b.center.dy), 1.05, opacity: op, roundCap: true));
     c.restore();
   }
 
   void ink(List<_V> q, {double w = 1.6, bool closed = false, double amp = 0.22}) {
-    c.drawPath(hand(q, ++key, amp, closed: closed), _strokePaint(_ink, w, roundCap: true, roundJoin: true));
+    c.drawPath(hand(q, ++key, amp, closed: closed), _strokePaint(tone(_ink, q[0][0], q[0][1]), w, roundCap: true, roundJoin: true));
   }
 
   /// Тело вращения по профилю `[[r, y], …]`: видимые полосы трёх тонов.
@@ -291,26 +329,18 @@ class _XtTreeDraw {
   XtTreePictures build() {
     final layers = <String, ui.Picture>{};
     _begin();
-    _tintBegin();
     _floorShadow();
     if (kind == 'snowy') {
       _drift();
     } else {
       _pot();
     }
-    _tintEnd();
     layers['base'] = _end();
 
     final screens = [for (final t in tiers) _TierScreen(XtTier(t), cam)];
     for (var ti = tiers.length - 1; ti >= 0; ti--) {
       _begin();
-      _tintBegin();
       _tier(ti, screens);
-      _tintEnd();
-      for (final bulbs in _bulbsLater) {
-        bulbs();
-      }
-      _bulbsLater.clear();
       layers['t$ti'] = _end();
     }
     _begin();
@@ -327,52 +357,8 @@ class _XtTreeDraw {
     return XtTreePictures._(layers);
   }
 
-  // ── вечерний свет (только [lit]) ──
-  //
-  // Числа сняты с запекания макета (`xmas_mock/boxes/bake_tree.py`): по
-  // доле холста xs, ys (0…1 на −8…108) хвоя c → c·(0,80; 0,82; 0,76)·0,88 +
-  // (0,06; 0,035; 0)·0,88, тень окна слева L = (0,55 − xs)/0,35 и пол
-  // F = (ys − 0,62)/0,3 гасят её на 0,38·L и 0,16·F, синева окна слева
-  // ложится долей 0,25·L, тепло камина справа R = (xs − 0,55)/0,3 добавляет
-  // (0,11; 0,05; 0,01)·R. Лампочки и звезда не тонируются.
-
   static const _span = ui.Rect.fromLTRB(-8, -8, 108, 108);
   static double _at(double frac) => -8 + frac * 116;
-
-  /// Постоянная часть вечернего тона: умножение и сдвиг каждого канала.
-  static const _evening = ui.ColorFilter.matrix(<double>[
-    0.704, 0, 0, 0, 0.0528 * 255, //
-    0, 0.7216, 0, 0, 0.0308 * 255,
-    0, 0, 0.6688, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
-
-  void _tintBegin() {
-    if (!lit) return;
-    // Внешний слой держит тонировку при себе: градиенты ниже ложатся только
-    // на эту ёлку, а не на то, что под ней на холсте.
-    c.saveLayer(_span, ui.Paint());
-    c.saveLayer(_span, ui.Paint()..colorFilter = _evening);
-  }
-
-  void _tintEnd() {
-    if (!lit) return;
-    c.restore(); // постоянная часть тона легла на всё нарисованное
-    ui.Paint grad(ui.Offset a, ui.Offset b, ui.Color ca, ui.Color cb, ui.BlendMode mode) => ui.Paint()
-      ..blendMode = mode
-      ..shader = ui.Gradient.linear(a, b, [ca, cb]);
-    const gray62 = ui.Color.fromARGB(255, 158, 158, 158), gray84 = ui.Color.fromARGB(255, 214, 214, 214);
-    const white = ui.Color(0xFFFFFFFF);
-    // тень окна слева и тьма у пола — умножением, прозрачность не трогается
-    c.drawRect(_span, grad(ui.Offset(_at(0.2), 0), ui.Offset(_at(0.55), 0), gray62, white, ui.BlendMode.modulate));
-    c.drawRect(_span, grad(ui.Offset(0, _at(0.62)), ui.Offset(0, _at(0.92)), white, gray84, ui.BlendMode.modulate));
-    // синева окна слева и тепло камина справа — только там, где есть ёлка
-    const blue = ui.Color.fromARGB(64, 26, 36, 66), blue0 = ui.Color.fromARGB(0, 26, 36, 66);
-    c.drawRect(_span, grad(ui.Offset(_at(0.2), 0), ui.Offset(_at(0.55), 0), blue, blue0, ui.BlendMode.srcATop));
-    const warm0 = ui.Color.fromARGB(0, 255, 232, 107), warm = ui.Color.fromARGB(31, 255, 232, 107);
-    c.drawRect(_span, grad(ui.Offset(_at(0.55), 0), ui.Offset(_at(0.85), 0), warm0, warm, ui.BlendMode.srcATop));
-    c.restore();
-  }
 
   /// Ореол: тёплое размытое пятно за каждой видимой лампочкой и звездой.
   /// Слабый — владелец про первый вариант: «слишком много свечения».
@@ -441,7 +427,7 @@ class _XtTreeDraw {
     final sh = [
       for (var i = 0; i < 28; i++) s([22 * math.cos(i / 28 * math.pi * 2) + 3, 101.5, 14 * math.sin(i / 28 * math.pi * 2) + 2]),
     ];
-    c.drawPath(_poly(sh), _fillPaint(const ui.Color(0xFF2A1A14), 0.22));
+    c.drawPath(_poly(sh), _fillPaint(tone(const ui.Color(0xFF2A1A14), 53, 101.5), 0.22));
   }
 
   // сугроб: пологий купол, ствол уходит в снег
@@ -462,7 +448,7 @@ class _XtTreeDraw {
         final th = thF + d0 + (d1 - d0) * e / 6, y = y0 - 0.9 * math.sin(e / 6 * math.pi), r = 23.2 + (y0 - 96) * 0.6;
         pts.add(s([r * math.cos(th), y, r * math.sin(th)]));
       }
-      c.drawPath(hand(pts, ++key, 0.12, closed: false), _strokePaint(const ui.Color(0xFFB9CBE6), 1.4, roundCap: true));
+      c.drawPath(hand(pts, ++key, 0.12, closed: false), _strokePaint(tone(const ui.Color(0xFFB9CBE6), pts[3][0], pts[3][1]), 1.4, roundCap: true));
     }
   }
 
@@ -483,8 +469,8 @@ class _XtTreeDraw {
         h.add(s([rr * math.cos(thF + u / rr), hy + v, rr * math.sin(thF + u / rr)]));
       }
       final p = hand(h, ++key, 0.12);
-      c.drawPath(p, _fillPaint(const ui.Color(0xFFFFF3E2)));
-      c.drawPath(p, _strokePaint(_ink, 1.1, roundJoin: true));
+      c.drawPath(p, _fillPaint(tone(const ui.Color(0xFFFFF3E2), h[0][0], h[0][1])));
+      c.drawPath(p, _strokePaint(tone(_ink, h[0][0], h[0][1]), 1.1, roundJoin: true));
     }
     // блик слева на стенке
     {
@@ -494,7 +480,7 @@ class _XtTreeDraw {
         s([(rTop - 1.6) * math.cos(th), 94.6, (rTop - 1.6) * math.sin(th)]),
         s([(rBot + 1.4) * math.cos(th), 98.8, (rBot + 1.4) * math.sin(th)]),
       ];
-      c.drawPath(hand(pts, ++key, 0.1, closed: false), _strokePaint(const ui.Color(0xFFFFFFFF), 2, opacity: 0.7, roundCap: true));
+      c.drawPath(hand(pts, ++key, 0.1, closed: false), _strokePaint(tone(const ui.Color(0xFFFFFFFF), pts[1][0], pts[1][1]), 2, opacity: 0.7, roundCap: true));
     }
     // бортик: наружная стенка, верхнее кольцо, земля, ствол
     lathe([[rLip, yLip0], [rLip, yLip1]], _lip, ns: 44);
@@ -507,8 +493,8 @@ class _XtTreeDraw {
         [rIn * math.cos(a), yLip0, rIn * math.sin(a)],
       ].map(s).toList(), _lip[0]);
     }
-    c.drawPath(_poly(ringPts(rIn, yLip0 + 0.6, 0, math.pi * 2, 44)), _fillPaint(_soil));
-    c.drawPath(_poly(ringPts(rIn, yLip0 + 0.6, math.pi * 0.95, math.pi * 2.05, 24)), _fillPaint(_soilDark, 0.6));
+    c.drawPath(_poly(ringPts(rIn, yLip0 + 0.6, 0, math.pi * 2, 44)), _fillPaint(tone(_soil, 50, yLip0)));
+    c.drawPath(_poly(ringPts(rIn, yLip0 + 0.6, math.pi * 0.95, math.pi * 2.05, 24)), _fillPaint(tone(_soilDark, 50, yLip0), 0.6));
     trunk();
     // тушь горшка: кольца бортика, низ бортика спереди, бока и дно
     ink(ringPts(rLip, yLip0, 0, math.pi * 2, 48), closed: true, amp: 0.15);
@@ -557,7 +543,7 @@ class _XtTreeDraw {
       final u0 = _us[face.j] + 0.02 + 0.05 * _noise(k * 7 + face.j * 3 + ti), u1 = math.min(0.99, u0 + 0.1);
       final p0 = s(f.p(face.m, u0)), p1 = s(f.p(face.m + 0.025, u1));
       final col = face.tone == 0 ? _fine : (face.tone == 1 ? _fineDark : _fineShadow);
-      c.drawLine(ui.Offset(p0[0], p0[1]), ui.Offset(p1[0], p1[1]), _strokePaint(col, 1.2, opacity: 0.9, roundCap: true));
+      c.drawLine(ui.Offset(p0[0], p0[1]), ui.Offset(p1[0], p1[1]), _strokePaint(tone(col, p0[0], p0[1]), 1.2, opacity: 0.9, roundCap: true));
     }
     if (kind == 'snowy') _tierSnow(f);
     if (garland && ti > 0) _garland(ti, f);
@@ -566,7 +552,7 @@ class _XtTreeDraw {
     ink(lower, w: 1.7, amp: 0.18);
     c.drawPath(
       _open([for (final i in sc.front) s(f.p(i / _ns * math.pi * 2, 1))]),
-      _strokePaint(_ink, 0.8, opacity: 0.85, roundCap: true),
+      _strokePaint(tone(_ink, sc.apex[0], sc.apex[1] + 20), 0.8, opacity: 0.85, roundCap: true),
     );
     // Бока по настоящему краю юбки (29.11.2026, `trueSides` мастерской): на
     // каждой доле склона — крайняя слева и справа точка яруса на экране.
@@ -592,7 +578,7 @@ class _XtTreeDraw {
       final up = [for (final p in screens[ti - 1].sil) <double>[p[0] + 1.2, p[1] + 3.8, 0]];
       c.save();
       c.clipPath(_poly(sc.sil));
-      c.drawPath(_poly(up), _fillPaint(_shade, 0.38));
+      c.drawPath(_poly(up), _fillPaint(tone(_shade, sc.apex[0], sc.apex[1] + 20), 0.38));
       c.restore();
     }
   }
@@ -619,7 +605,7 @@ class _XtTreeDraw {
     // верхняя кромка снега тонкой голубой линией, кусками по лапам
     var run = <_V>[];
     void flush() {
-      if (run.length > 1) c.drawPath(_open(run), _strokePaint(const ui.Color(0xFF9FB6D8), 1.1, roundCap: true));
+      if (run.length > 1) c.drawPath(_open(run), _strokePaint(tone(const ui.Color(0xFF9FB6D8), run[0][0], run[0][1]), 1.1, roundCap: true));
       run = [];
     }
 
@@ -644,7 +630,7 @@ class _XtTreeDraw {
     }
     var run = <_V>[];
     void flush() {
-      if (run.length > 1) c.drawPath(_open(run), _strokePaint(_ink, 1.25, roundCap: true));
+      if (run.length > 1) c.drawPath(_open(run), _strokePaint(tone(_ink, run[0][0], run[0][1]), 1.25, roundCap: true));
       run = [];
     }
 
@@ -666,35 +652,21 @@ class _XtTreeDraw {
     }
     // цветной кружок вокруг лампочки — отсвет на хвое: в вечернем свете он
     // тонируется вместе с ней (в макете так же), светится сама лампочка
-    void halos() {
-      for (final (at, col) in bulbs) {
-        c.drawCircle(at, 3.4, _fillPaint(col, 0.38));
-      }
+    for (final (at, col) in bulbs) {
+      c.drawCircle(at, 3.4, _fillPaint(tone(col, at.dx, at.dy), 0.38));
     }
-
-    void draw() {
-      for (final (at, col) in bulbs) {
-        c.drawRRect(
-          ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(at.dx - 0.9, at.dy - 2.6, 1.8, 1.4), const ui.Radius.circular(0.4)),
-          _fillPaint(_ink),
-        );
-        final bulb = ui.Rect.fromCenter(center: at, width: 2.9, height: 3.8);
-        c.drawOval(bulb, _fillPaint(col));
-        c.drawOval(bulb, _strokePaint(_ink, 0.9));
-      }
-    }
-
-    halos();
-    if (lit) {
-      // в вечернем свете лампочки ложатся после тонировки яруса, и у каждой ореол
-      _bulbsLater.add(draw);
-      // ореол — сама лампочка, размытая чуть шире стекла (в макете — маска
-      // лампочек, размытая на 0,6 единицы)
-      for (final (at, _) in bulbs) {
-        _glowAt.add((at, 1.7));
-      }
-    } else {
-      draw();
+    // Сами лампочки светят: в вечернем свете не тонируются, у каждой ореол —
+    // лампочка, размытая чуть шире стекла (в макете — маска лампочек,
+    // размытая на 0,6 единицы).
+    for (final (at, col) in bulbs) {
+      c.drawRRect(
+        ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(at.dx - 0.9, at.dy - 2.6, 1.8, 1.4), const ui.Radius.circular(0.4)),
+        _fillPaint(_ink),
+      );
+      final bulb = ui.Rect.fromCenter(center: at, width: 2.9, height: 3.8);
+      c.drawOval(bulb, _fillPaint(col));
+      c.drawOval(bulb, _strokePaint(_ink, 0.9));
+      if (lit) _glowAt.add((at, 1.7));
     }
   }
 
