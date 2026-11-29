@@ -161,6 +161,31 @@ void main() {
       expect(XtTreeRaster.debugCached(side: screenSide, dpr: phoneDpr), XtTreeRaster.poses * 6,
           reason: 'ни одна поза не вытеснена плиткой');
     });
+
+    // Вечерняя ёлка экрана наряжения (29.11.2026): ёлка крупнее (сторона
+    // min(w·1,56; h·0,72), 607 точек на экране 390×844) и два слоя сверху —
+    // ореол лампочек и отсвет огня. Вместе с плиткой главной всё обязано
+    // помещаться: иначе позы вытесняли бы друг друга и растрировались заново.
+    test('вечерняя ёлка: все позы с ореолом и отсветом и плитка помещаются в бюджет', () async {
+      const litSide = 607.0;
+      await XtTreeRaster.warm('fir', garland: true, side: litSide, dpr: phoneDpr, lit: true);
+      await XtTreeRaster.warm('fir', garland: true, side: 100, dpr: phoneDpr);
+      var lit = 0;
+      for (var p = 0; p < XtTreeRaster.poses; p++) {
+        lit += XtTreeRaster.bytesFor('fir', garland: true, side: litSide, dpr: phoneDpr, pose: p, lit: true);
+      }
+      // ignore: avoid_print
+      print('все позы вечерней ёлки: ${(lit / 1048576).toStringAsFixed(1)} МБ');
+      expect(lit, lessThan(48 * 1048576));
+      // база, четыре яруса, звезда, ореол и отсвет — восемь слоёв на позу
+      expect(XtTreeRaster.debugCached(side: litSide, dpr: phoneDpr), XtTreeRaster.poses * 8,
+          reason: 'ни одна поза не вытеснена');
+    });
+  });
+
+  test('вечерняя ёлка: свои слои ореола и отсвета, у обычной их нет', () {
+    expect(xtTreePictures('fir', kXtYaw, garland: true, lit: true).layers.keys, containsAll(['glow', 'fire']));
+    expect(xtTreePictures('fir', kXtYaw, garland: true).layers.keys, isNot(contains('glow')));
   });
 
   test('слой обрезан по своим краям: память меньше полного кадра', () async {

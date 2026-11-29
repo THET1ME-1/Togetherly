@@ -113,7 +113,9 @@ void main() {
   // Коробки под ёлкой (макет «Коробки под ёлкой», 29.11.2026).
   group('коробки под ёлкой', () {
     Future<void> tapBox(WidgetTester tester, String name) async {
-      await tester.tap(find.bySemanticsLabel(RegExp('«$name»')));
+      // по передней стенке: поле коробки выше её на место для крышки
+      final r = tester.getRect(find.bySemanticsLabel(RegExp('«$name»')));
+      await tester.tapAt(Offset(r.center.dx, r.bottom - r.height * 0.12));
       // присела → крышка (150 мс) → лист (520 мс) и его выезд
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
