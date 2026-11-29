@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 import '../../models/xmas_tree_geometry.dart';
 import 'tree_draw.dart';
@@ -219,8 +220,24 @@ class XtTreeRaster {
       final img = await rec.toImage(w, h);
       rec.dispose();
       _store(key, img, w * h * 4);
+      // Между слоями — кадр экрана: растр картинок и кадров идёт одним
+      // потоком, и слои подряд без паузы держали его секундами (замер на
+      // телефоне: первые 4 с после открытия ёлки 12–34 кадра в секунду).
+      await yieldFrame();
     }
   }
+
+  /// Дождаться следующего кадра экрана; в тестах без кадров — сразу.
+  @visibleForTesting
+  static Future<void> Function() yieldFrame = () {
+    final WidgetsBinding binding;
+    try {
+      binding = WidgetsBinding.instance;
+    } catch (_) {
+      return Future<void>.value(); // приложения нет — кадров ждать нечего
+    }
+    return binding.framesEnabled ? binding.endOfFrame : Future<void>.value();
+  };
 
   static void _store(String key, ui.Image img, int bytes) {
     final old = _images.remove(key);

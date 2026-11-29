@@ -53,8 +53,78 @@ ImageProvider _artProvider(String url, int decode) => ResizeImage(
 /// до готовности новой стоит прежний кадр (`gaplessPlayback`). Прежде
 /// старая гасла секунду поверх новой, и облачко двоилось.
 /// [whileLoading] стоит на месте картинки, пока не пришёл её первый кадр.
-Image catalogArtImage(String url, {required double side, required int decode, Widget? whileLoading}) => Image(
-      image: _artProvider(url, decode),
+Widget catalogArtImage(String url, {required double side, required int decode, Widget? whileLoading}) =>
+    HealingArtImage(provider: _artProvider(url, decode), side: side, whileLoading: whileLoading);
+
+/// Картинка анимации, которая после сбоя загружается заново.
+///
+/// 29.11.2026 Ту пропал с главной: распаковщик анимации споткнулся на кадре
+/// (`Could not getPixels for frame 1` в журнале), картинка ушла в ошибку, а
+/// кэш картинок держал сломанную загрузку — Ту оставался пустым до
+/// перезапуска приложения, даже если сбой был разовым. Теперь сломанная
+/// загрузка выбрасывается из кэша и через [retryAfter] делается заново, до
+/// [maxRetries] раз подряд.
+class HealingArtImage extends StatefulWidget {
+  const HealingArtImage({
+    super.key,
+    required this.provider,
+    required this.side,
+    this.whileLoading,
+    this.retryAfter = const Duration(seconds: 1),
+    this.maxRetries = 3,
+  });
+
+  final ImageProvider provider;
+  final double side;
+  final Widget? whileLoading;
+  final Duration retryAfter;
+  final int maxRetries;
+
+  @override
+  State<HealingArtImage> createState() => _HealingArtImageState();
+}
+
+class _HealingArtImageState extends State<HealingArtImage> {
+  int _attempt = 0;
+  Timer? _retry;
+
+  @override
+  void didUpdateWidget(HealingArtImage old) {
+    super.didUpdateWidget(old);
+    if (old.provider != widget.provider) {
+      _retry?.cancel();
+      _retry = null;
+      _attempt = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleRetry() {
+    if (_retry != null || _attempt >= widget.maxRetries) return;
+    final provider = widget.provider;
+    _retry = Timer(widget.retryAfter, () async {
+      await provider.evict();
+      if (!mounted || provider != widget.provider) return;
+      setState(() {
+        _retry = null;
+        _attempt++;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final whileLoading = widget.whileLoading;
+    final side = widget.side;
+    return Image(
+      // Новый ключ — новое состояние картинки: прежняя ошибка не держится.
+      key: ValueKey(_attempt),
+      image: widget.provider,
       width: side,
       height: side,
       gaplessPlayback: true,
@@ -62,8 +132,13 @@ Image catalogArtImage(String url, {required double side, required int decode, Wi
       frameBuilder: whileLoading == null
           ? null
           : (_, child, frame, loadedAtOnce) => frame == null && !loadedAtOnce ? whileLoading : child,
-      errorBuilder: (_, _, _) => whileLoading ?? SizedBox.square(dimension: side),
+      errorBuilder: (_, _, _) {
+        _scheduleRetry();
+        return whileLoading ?? SizedBox.square(dimension: side);
+      },
     );
+  }
+}
 
 /// Заранее скачивает и разжимает первые кадры сцен, чтобы смена была
 /// мгновенной: касание, другое настроение, другой пол, следующий экран.
