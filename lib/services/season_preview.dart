@@ -20,6 +20,21 @@ String catalogFilter(List<String> sets) {
   ].join(' || ');
 }
 
+/// Строка каталога глазами тестера: спрятанная до сезона запись из набора,
+/// который сервер открыл этому человеку ([sets]), считается включённой.
+///
+/// Разбор рамки и значка выбрасывает выключенные записи, и телефон тестера,
+/// честно догрузив набор, тут же его терял: в таблице шансов зимнего сундука
+/// стояли «ny_cane_snow» и «badge_winter_mitten» без картинок (29.11.2026).
+/// Без предпросмотра [sets] пуст, и спрятанное остаётся спрятанным.
+Map<String, dynamic> previewUnhide(Map<String, dynamic> row, List<String> sets) {
+  if (row['enabled'] != false || sets.isEmpty) return row;
+  final data = row['data'];
+  final set = data is Map ? data['set'] : null;
+  if (set is! String || !sets.contains(set)) return row;
+  return {...row, 'enabled': true};
+}
+
 /// Предпросмотр сезона (26.11.2026, владелец: «активируй новый год, только
 /// мне для теста»). Сервер держит список аккаунтов, которые живут в другом дне
 /// (`pb_data/.season_preview.json`, см. `pocketbase/pb_hooks/season_preview.js`):

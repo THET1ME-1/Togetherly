@@ -480,7 +480,8 @@ class CatalogService extends ChangeNotifier {
 
     for (final raw in rows) {
       if (raw is! Map) continue;
-      final row = raw.cast<String, dynamic>();
+      // Тестеру сезона спрятанный набор виден, остальным — нет.
+      final row = previewUnhide(raw.cast<String, dynamic>(), SeasonPreview.sets);
       if (!_appAtLeast(appVersion, row['min_app'] as String?)) continue;
 
       if (row['kind'] == 'rank') {
