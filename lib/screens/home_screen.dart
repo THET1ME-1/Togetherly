@@ -17,6 +17,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:home_widget/home_widget.dart';
+
+import '../services/widget_updates.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../utils/photo_crop.dart';
@@ -3654,7 +3656,7 @@ class _HomeScreenState extends State<HomeScreen> {
           WidgetAnimService.keyManifest,
           ready.manifest,
         );
-        await HomeWidget.updateWidget(name: 'LoveWidgetProvider');
+        await WidgetUpdates.update(name: 'LoveWidgetProvider');
       }
       if (mounted) say(result.toPairWidget ? s.snapSent : s.snapSavedToFeed);
     } catch (e) {

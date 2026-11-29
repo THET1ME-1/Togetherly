@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:home_widget/home_widget.dart';
+
+import '../widget_updates.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../models/cloud_mascot.dart';
@@ -237,7 +239,7 @@ class MascotWidgetService {
         await HomeWidget.saveWidgetData<String>(e.value, shared);
       }
 
-      await HomeWidget.updateWidget(iOSName: 'MascotWidget');
+      await WidgetUpdates.update(iOSName: 'MascotWidget');
     } catch (e) {
       debugPrint('MascotWidgetService: iPhone не получил кадры — $e');
     }
@@ -414,7 +416,7 @@ class MascotWidgetService {
 
   Future<void> _wakeProviders() async {
     for (final p in kMascotWidgetProviders) {
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: p,
         androidName: p,
         qualifiedAndroidName: 'com.togetherly.love.$p',

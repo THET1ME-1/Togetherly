@@ -11,6 +11,7 @@ import 'config/sentry_config.dart';
 import 'services/crash_noise.dart';
 import 'services/network/server_route.dart';
 import 'services/stale_pointer_sweeper.dart';
+import 'services/widget_updates.dart';
 import 'utils/safe_pick.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -631,6 +632,9 @@ void main() async {
     DateTime.now(),
     calm: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations,
   );
+  // Приложение на экране: обновления виджетов рабочего стола склеиваются и
+  // отсеиваются по стоящим (фоновые входы main не проходят и шлют сразу).
+  WidgetUpdates.foreground = true;
   runApp(const LoveApp());
 }
 

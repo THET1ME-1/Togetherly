@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:home_widget/home_widget.dart';
 
+import 'widget_updates.dart';
+
 /// Чем кончилась просьба поставить виджет на рабочий стол.
 enum WidgetPinOutcome {
   /// Виджет на столе.
@@ -54,7 +56,11 @@ Future<WidgetPinOutcome> watchWidgetPin({
     while (true) {
       await Future<void>.delayed(step);
       now += step;
-      if (await count() > before) return WidgetPinOutcome.placed;
+      if (await count() > before) {
+        // Новый виджет на столе: шлюз обновлений перечитает список стоящих.
+        WidgetUpdates.installedChanged();
+        return WidgetPinOutcome.placed;
+      }
       if (!lostFocus && now >= quiet) return WidgetPinOutcome.silent;
       final back = returnedAt;
       if (back != null && now - back >= afterReturn) return WidgetPinOutcome.cancelled;

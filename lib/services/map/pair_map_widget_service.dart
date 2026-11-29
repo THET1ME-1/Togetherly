@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:home_widget/home_widget.dart';
+
+import '../widget_updates.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:path_provider/path_provider.dart';
@@ -648,11 +650,11 @@ class PairMapWidgetService {
     }
     await HomeWidget.saveWidgetData<String>('map_latest_group', g);
     if (Platform.isIOS) {
-      await HomeWidget.updateWidget(iOSName: iosKind);
+      await WidgetUpdates.update(iOSName: iosKind);
       return ok;
     }
     for (final p in androidProviders.values) {
-      await HomeWidget.updateWidget(name: p, androidName: p, qualifiedAndroidName: 'com.togetherly.love.$p');
+      await WidgetUpdates.update(name: p, androidName: p, qualifiedAndroidName: 'com.togetherly.love.$p');
     }
     return ok;
   }

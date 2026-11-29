@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
+
+import 'widget_updates.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'home_widget_service.dart';
@@ -195,7 +197,7 @@ class WidgetAnimService {
     }
     await HomeWidget.saveWidgetData<String>(keyPath, path);
     await HomeWidget.saveWidgetData<String>(keyManifest, ready.manifest);
-    await HomeWidget.updateWidget(name: 'LoveWidgetProvider');
+    await WidgetUpdates.update(name: 'LoveWidgetProvider');
     return true;
   }
 
@@ -243,7 +245,7 @@ class WidgetAnimService {
       final active = await HomeWidget.getWidgetData<String>(keyPath);
       await HomeWidget.saveWidgetData<String>(keyPath, null);
       await HomeWidget.saveWidgetData<String>(keyManifest, null);
-      await HomeWidget.updateWidget(name: 'LoveWidgetProvider');
+      await WidgetUpdates.update(name: 'LoveWidgetProvider');
       if (active != null && active.isNotEmpty) {
         // На iPhone копия лежит ещё и в контейнере App Group.
         await HomeWidgetService.instance.clearAppGroupMedia('widget_anim_');

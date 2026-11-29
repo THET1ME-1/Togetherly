@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
+
+import '../widget_updates.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -182,7 +184,7 @@ class CanvasWidgetService {
       await HomeWidget.saveWidgetData<String>('ios_canvas_path', shared);
       await HomeWidget.saveWidgetData<String>('ios_canvas_name', active.name);
       await HomeWidget.saveWidgetData<String>('ios_canvas_id', active.id);
-      await HomeWidget.updateWidget(iOSName: 'CanvasWidget');
+      await WidgetUpdates.update(iOSName: 'CanvasWidget');
     } catch (e) {
       debugPrint('CanvasWidgetService: iPhone не получил холст — $e');
     }
@@ -270,7 +272,7 @@ class CanvasWidgetService {
 
   Future<void> _wake() async {
     for (final p in kCanvasWidgetProviders) {
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: p,
         androidName: p,
         qualifiedAndroidName: 'com.togetherly.love.$p',

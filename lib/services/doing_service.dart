@@ -3,6 +3,8 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
+
+import 'widget_updates.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pocketbase/pocketbase.dart';
 
@@ -204,7 +206,7 @@ class DoingService {
 
   Future<void> _wakeWidgets() async {
     for (final name in _providers) {
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: name,
         androidName: name,
         qualifiedAndroidName: 'com.togetherly.love.$name',

@@ -8,6 +8,8 @@ import 'package:flutter/material.dart' show ColorScheme;
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:home_widget/home_widget.dart';
+
+import 'widget_updates.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pocketbase/pocketbase.dart' show RecordModel;
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -523,7 +525,7 @@ class HomeWidgetService {
     // Тексты — на стол сразу, отдельным обновлением. На iPhone сюда приводит
     // тихий пуш, а он даёт считанные секунды: движок гасят по таймауту, и без
     // этого шага оборванная закачка утащила бы за собой и свежий статус.
-    await HomeWidget.updateWidget(
+    await WidgetUpdates.update(
       name: 'LoveWidgetProvider',
       androidName: 'LoveWidgetProvider',
     );
@@ -555,7 +557,7 @@ class HomeWidgetService {
       // следующего прохода.
       unawaited(images.then((_) async {
         try {
-          await HomeWidget.updateWidget(
+          await WidgetUpdates.update(
             name: 'LoveWidgetProvider',
             androidName: 'LoveWidgetProvider',
           );
@@ -575,7 +577,7 @@ class HomeWidgetService {
       }));
     }
 
-    await HomeWidget.updateWidget(
+    await WidgetUpdates.update(
       name: 'LoveWidgetProvider',
       androidName: 'LoveWidgetProvider',
     );
@@ -663,7 +665,7 @@ class HomeWidgetService {
     // откроют приложение (проверено на эмуляторе 04.11.2026).
     if (Platform.isAndroid) {
       for (final n in const ['MoodTilesWidget2x2Provider', 'MoodTilesWidget4x2Provider']) {
-        await HomeWidget.updateWidget(name: n, androidName: n, qualifiedAndroidName: 'com.togetherly.love.$n');
+        await WidgetUpdates.update(name: n, androidName: n, qualifiedAndroidName: 'com.togetherly.love.$n');
       }
     }
   }
@@ -694,15 +696,15 @@ class HomeWidgetService {
   }
 
   Future<void> _updateAllPhotoWidgetProviders() async {
-    await HomeWidget.updateWidget(
+    await WidgetUpdates.update(
       name: 'PhotoDayWidgetProvider',
       androidName: 'PhotoDayWidgetProvider',
     );
-    await HomeWidget.updateWidget(
+    await WidgetUpdates.update(
       name: 'SelfPhotoWidgetProvider',
       androidName: 'SelfPhotoWidgetProvider',
     );
-    await HomeWidget.updateWidget(
+    await WidgetUpdates.update(
       name: 'PartnerPhotoWidgetProvider',
       androidName: 'PartnerPhotoWidgetProvider',
     );
@@ -1619,7 +1621,7 @@ class HomeWidgetService {
       if (partnerGender.isNotEmpty) _cachedPartnerGender = partnerGender;
       // Kotlin WidgetGroupHelper looks up "days_counter_latest_group" (dataType = widgetType)
       await HomeWidget.saveWidgetData<String>('days_counter_latest_group', g);
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'DaysCounterWidgetProvider',
         androidName: 'DaysCounterWidgetProvider',
       );
@@ -1717,7 +1719,7 @@ class HomeWidgetService {
         partnerPath,
       );
       await HomeWidget.saveWidgetData<String>('days_counter_latest_group', g);
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'DaysCounterWidgetProvider',
         androidName: 'DaysCounterWidgetProvider',
       );
@@ -1760,7 +1762,7 @@ class HomeWidgetService {
         'streak_last_date',
         lastOpenedDate,
       );
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'StreakWidgetProvider',
         androidName: 'StreakWidgetProvider',
       );
@@ -1864,11 +1866,11 @@ class HomeWidgetService {
       // Save latest group for fallback binding (use 'solo' sentinel for solo mode)
       await HomeWidget.saveWidgetData<String>('timer_latest_group', g);
       await HomeWidget.saveWidgetData<String>('petal_timer_latest_group', g);
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'TimerWidgetProvider',
         androidName: 'TimerWidgetProvider',
       );
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'PetalTimerWidgetProvider',
         androidName: 'PetalTimerWidgetProvider',
       );
@@ -1989,7 +1991,7 @@ class HomeWidgetService {
       // тот виджет, что стоит на рабочем столе в «основном» размере.
       for (final n in const ['TogetherWidget2x2Provider',
           'TogetherWidget4x2Provider', 'TogetherWidget4x4Provider']) {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: n,
           androidName: n,
           qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2013,7 +2015,7 @@ class HomeWidgetService {
   Future<void> _reloadLockWidget(String kind) async {
     if (!Platform.isIOS) return;
     try {
-      await HomeWidget.updateWidget(name: kind);
+      await WidgetUpdates.update(name: kind);
     } catch (e) {
       debugPrint('HomeWidgetService: $kind не обновился: $e');
     }
@@ -2062,7 +2064,7 @@ class HomeWidgetService {
         'YearGridWidget2x2Provider',
         'YearGridWidget4x2Provider',
       ]) {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: n,
           androidName: n,
           qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2107,7 +2109,7 @@ class HomeWidgetService {
 
       for (final n in const ['MoodTilesWidget2x2Provider',
           'MoodTilesWidget4x2Provider']) {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: n,
           androidName: n,
           qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2149,7 +2151,7 @@ class HomeWidgetService {
       await HomeWidget.saveWidgetData<String>('tgmood_${g}_my_id', option.id);
       for (final n in const ['MoodTilesWidget2x2Provider',
           'MoodTilesWidget4x2Provider']) {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: n,
           androidName: n,
           qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2211,7 +2213,7 @@ class HomeWidgetService {
 
       for (final n in const ['CountdownWidget2x2Provider',
           'CountdownWidget4x2Provider']) {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: n,
           androidName: n,
           qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2274,7 +2276,7 @@ class HomeWidgetService {
       await HomeWidget.saveWidgetData<String>('miss_latest_group', g);
       for (final n in const ['MissWidget2x2Provider',
           'MissWidget4x2Provider', 'MissWidget4x1Provider']) {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: n,
           androidName: n,
           qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2437,7 +2439,7 @@ class HomeWidgetService {
       'NoteWidget4x2Provider',
       'NoteWidget4x4Provider',
     ]) {
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: n,
         androidName: n,
         qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2497,7 +2499,7 @@ class HomeWidgetService {
       await HomeWidget.saveWidgetData<String>('miss_${g}_last_time', '$hh:$mm');
       for (final n in const ['MissWidget2x2Provider',
           'MissWidget4x2Provider', 'MissWidget4x1Provider']) {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: n,
           androidName: n,
           qualifiedAndroidName: 'com.togetherly.love.$n',
@@ -2553,7 +2555,7 @@ class HomeWidgetService {
         partnerInitial: _cachedPartnerInitial,
         names: _cachedCoupleNames,
       ));
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'DaysCounterWidgetProvider',
         androidName: 'DaysCounterWidgetProvider',
       );
@@ -2576,11 +2578,11 @@ class HomeWidgetService {
       await HomeWidget.saveWidgetData<String>('timer_solo_start_ms', '0');
       await HomeWidget.saveWidgetData<String>('timer_latest_group', 'solo');
       await HomeWidget.saveWidgetData<String>('petal_timer_latest_group', 'solo');
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'TimerWidgetProvider',
         androidName: 'TimerWidgetProvider',
       );
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'PetalTimerWidgetProvider',
         androidName: 'PetalTimerWidgetProvider',
       );
@@ -3183,7 +3185,7 @@ class HomeWidgetService {
         ratingPrefix.isNotEmpty ? ratingPrefix : ruEn('Оценка', 'Rating'),
       );
 
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'MoodWidgetProvider',
         androidName: 'MoodWidgetProvider',
       );
@@ -3218,7 +3220,7 @@ class HomeWidgetService {
         );
       }
 
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'MoodWidgetProvider',
         androidName: 'MoodWidgetProvider',
       );
@@ -3287,7 +3289,7 @@ class HomeWidgetService {
       // Save latest group for fallback binding
       await HomeWidget.saveWidgetData<String>('stats_latest_group', groupId);
 
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'RelationshipStatsWidgetProvider',
         androidName: 'RelationshipStatsWidgetProvider',
       );
@@ -3777,24 +3779,24 @@ class HomeWidgetService {
   /// Обновляет ВСЕ виджеты рабочего стола (включая парный).
   Future<void> updateAllProviders() async {
     try {
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'LoveWidgetProvider',
         androidName: 'LoveWidgetProvider',
       );
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'DaysCounterWidgetProvider',
         androidName: 'DaysCounterWidgetProvider',
       );
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'TimerWidgetProvider',
         androidName: 'TimerWidgetProvider',
       );
       await _updateAllPhotoWidgetProviders();
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'MoodWidgetProvider',
         androidName: 'MoodWidgetProvider',
       );
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'RelationshipStatsWidgetProvider',
         androidName: 'RelationshipStatsWidgetProvider',
       );
@@ -4099,7 +4101,7 @@ class HomeWidgetService {
         partnerUserName,
       );
 
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'LockScreenMoodWidgetProvider',
         androidName: 'LockScreenMoodWidgetProvider',
       );
@@ -4183,7 +4185,7 @@ class HomeWidgetService {
         }
       }
 
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'PhotoGridWidgetProvider',
         androidName: 'PhotoGridWidgetProvider',
       );
@@ -4418,7 +4420,7 @@ class HomeWidgetService {
         'PhotoDayWidgetProvider',
         'PhotoGridWidgetProvider',
       ]) {
-        await HomeWidget.updateWidget(name: name, androidName: name);
+        await WidgetUpdates.update(name: name, androidName: name);
       }
       debugPrint(
         'HomeWidgetService.syncIosPhotoWidgets: свои ${mine?.length ?? '—'}, '

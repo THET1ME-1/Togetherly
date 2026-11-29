@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
+import 'widget_updates.dart';
+
 import '../dict_strings.dart' show trDict;
 import '../l10n/dict/home_widgets.dart';
 import 'locale_service.dart';
@@ -51,12 +53,12 @@ class WidgetLabels {
   static Future<void> _redrawAll() async {
     for (final name in kAndroidWidgetProviders) {
       try {
-        await HomeWidget.updateWidget(androidName: name);
+        await WidgetUpdates.update(androidName: name);
       } catch (_) {}
     }
     for (final kind in kIosWidgetKinds) {
       try {
-        await HomeWidget.updateWidget(iOSName: kind);
+        await WidgetUpdates.update(iOSName: kind);
       } catch (_) {}
     }
   }

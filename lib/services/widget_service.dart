@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
+
+import 'widget_updates.dart';
 import '../dict_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/widget_data.dart';
@@ -326,7 +328,7 @@ class WidgetService extends ChangeNotifier {
         'SelfPhotoWidgetProvider',
         'PartnerPhotoWidgetProvider',
       ]) {
-        await HomeWidget.updateWidget(name: name, androidName: name);
+        await WidgetUpdates.update(name: name, androidName: name);
       }
     } catch (e) {
       debugPrint('WidgetService.clearPairWidgetData failed: $e');
@@ -857,7 +859,7 @@ class WidgetService extends ChangeNotifier {
       }
 
       // ── Обновить виджет на рабочем столе (текстовые данные сразу) ──
-      await HomeWidget.updateWidget(
+      await WidgetUpdates.update(
         name: 'LoveWidgetProvider',
         androidName: 'LoveWidgetProvider',
       );
@@ -899,7 +901,7 @@ class WidgetService extends ChangeNotifier {
       ]).then((_) async {
         if (_isDisposed || bindGeneration != _bindGeneration) return;
         try {
-          await HomeWidget.updateWidget(
+          await WidgetUpdates.update(
             name: 'LoveWidgetProvider',
             androidName: 'LoveWidgetProvider',
           );
@@ -971,7 +973,7 @@ class WidgetService extends ChangeNotifier {
     ]).then((_) async {
       if (_isDisposed || bindGeneration != _bindGeneration) return;
       try {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: 'LoveWidgetProvider',
           androidName: 'LoveWidgetProvider',
         );
@@ -1017,7 +1019,7 @@ class WidgetService extends ChangeNotifier {
     ]).then((_) async {
       if (_isDisposed || bindGeneration != _bindGeneration) return;
       try {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: 'LoveWidgetProvider',
           androidName: 'LoveWidgetProvider',
         );
@@ -1042,7 +1044,7 @@ class WidgetService extends ChangeNotifier {
     Future.wait(futures).then((_) async {
       if (_isDisposed || bindGeneration != _bindGeneration) return;
       try {
-        await HomeWidget.updateWidget(
+        await WidgetUpdates.update(
           name: 'MoodWidgetProvider',
           androidName: 'MoodWidgetProvider',
         );
