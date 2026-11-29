@@ -121,6 +121,40 @@ void main() {
     expect(await service.readyForLaunch(DateTime(2026, 11, 1, 9)), isNull);
   });
 
+  // Владелец 29.11.2026: новогодняя заставка у всех встаёт сама, один раз
+  // (`auto: true` в записи). Поменяли — обратно не встаёт.
+  group('заставка встаёт сама один раз', () {
+    LaunchSplash auto() => _splash(until: '', extra: {'auto': true, 'from': '2026-12-01'});
+    final dec1 = DateTime(2026, 12, 1, 9);
+
+    test('пришёл каталог в сезон — выбрана и скачана', () async {
+      final service = LaunchSplashService.instance;
+      await service.autoSelect([auto()], dec1);
+      expect(service.selected, 'hw_key');
+      expect(await service.readyForLaunch(dec1), isNotNull);
+    });
+
+    test('сняли — следующий каталог выбор не трогает', () async {
+      final service = LaunchSplashService.instance;
+      await service.autoSelect([auto()], dec1);
+      await service.select(null);
+      await service.autoSelect([auto()], dec1);
+      expect(service.selected, '');
+    });
+
+    test('до начала заставки не выбирается', () async {
+      final service = LaunchSplashService.instance;
+      await service.autoSelect([auto()], DateTime(2026, 11, 29));
+      expect(service.selected, '');
+    });
+
+    test('без пометки auto не выбирается', () async {
+      final service = LaunchSplashService.instance;
+      await service.autoSelect([_splash(until: '')], dec1);
+      expect(service.selected, '');
+    });
+  });
+
   // Новогодняя после сезона играет только тем, кто заходил в декабре: отметки
   // из профиля лежат в prefs (`season_keep`), сети при запуске нет.
   group('отметка сезона при запуске', () {

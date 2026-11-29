@@ -98,6 +98,11 @@ class PaletteSeason {
   /// Новый год — `ny` (владелец 29.11.2026: «у тех, кто заходил в декабре»).
   final String? keepMark;
 
+  /// Тема сама встаёт всем один раз за сезон, в светлом режиме (владелец
+  /// 29.11.2026: «новогодняя светлая тема у всех 1 декабря автоматически…
+  /// поменяют — обратно само не встанет»). См. `UserData._applySeasonAuto`.
+  final bool autoLight;
+
   const PaletteSeason({
     required this.fromMonth,
     required this.fromDay,
@@ -105,7 +110,21 @@ class PaletteSeason {
     required this.untilDay,
     required this.firstYear,
     this.keepMark,
+    this.autoLight = false,
   });
+
+  bool get _wraps => untilMonth < fromMonth || (untilMonth == fromMonth && untilDay <= fromDay);
+  DateTime _start(int y) => DateTime.utc(y, fromMonth, fromDay);
+  DateTime _end(int y) => DateTime.utc(_wraps ? y + 1 : y, untilMonth, untilDay);
+
+  /// Год начала сезона, который идёт в [now]; null — сезон сейчас не идёт.
+  int? runningYear(DateTime now) {
+    final t = now.toUtc();
+    for (final y in [t.year, t.year - 1]) {
+      if (!t.isBefore(_start(y)) && t.isBefore(_end(y))) return y >= firstYear ? y : null;
+    }
+    return null;
+  }
 
   /// Открыта ли палитра человеку, пришедшему [registeredAt], в момент [now].
   /// [marks] — отметки сезонов из профиля; null — ещё не знаем.
@@ -118,22 +137,19 @@ class PaletteSeason {
     final t = now.toUtc();
     // Сезон, начавшийся в году [y]: конец в том же году или, если сезон
     // переходит через Новый год, в следующем.
-    final wraps = untilMonth < fromMonth || (untilMonth == fromMonth && untilDay <= fromDay);
-    DateTime start(int y) => DateTime.utc(y, fromMonth, fromDay);
-    DateTime end(int y) => DateTime.utc(wraps ? y + 1 : y, untilMonth, untilDay);
     for (final y in [t.year, t.year - 1]) {
-      if (!t.isBefore(start(y)) && t.isBefore(end(y))) return y >= firstYear;
+      if (!t.isBefore(_start(y)) && t.isBefore(_end(y))) return y >= firstYear;
     }
     // Последний закрывшийся сезон — самый поздний конец, который уже наступил.
     var y = t.year;
-    while (end(y).isAfter(t)) {
+    while (_end(y).isAfter(t)) {
       y--;
     }
     if (y < firstYear) return false;
     final mark = keepMark;
     if (mark != null && marks != null) return marks.contains('$mark$y');
     if (registeredAt == null) return true;
-    return registeredAt.toUtc().isBefore(end(y));
+    return registeredAt.toUtc().isBefore(_end(y));
   }
 }
 
@@ -286,7 +302,7 @@ const List<Palette> kPalettes = [
   Palette(27, 'Новый год', Color(0xFFD8413B),
       season: PaletteSeason(
           fromMonth: 12, fromDay: 1, untilMonth: 1, untilDay: 16, firstYear: 2026,
-          keepMark: 'ny'),
+          keepMark: 'ny', autoLight: true),
       badge: PaletteBadge(
           'assets/images/themes/newyear_badge.webp', Color(0xFF16203A)),
       target: PaletteTarget('новогодний красный', 25, 50, 0.7)),

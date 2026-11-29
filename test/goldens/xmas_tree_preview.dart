@@ -118,6 +118,9 @@ void main() {
     // растрируются заранее, в тесте кадры их иначе не дождутся
     const screen = Size(390, 844);
     final side = (screen.width * 1.56) < (screen.height * 0.72) ? screen.width * 1.56 : screen.height * 0.72;
+    final keepYield = XtTreeRaster.yieldFrame;
+    XtTreeRaster.yieldFrame = () => Future<void>.value();
+    addTearDown(() => XtTreeRaster.yieldFrame = keepYield);
     await tester.runAsync(() async {
       for (final g in const [false, true]) {
         await XtTreeRaster.warm('fir', garland: g, side: side, dpr: 2, lit: true);

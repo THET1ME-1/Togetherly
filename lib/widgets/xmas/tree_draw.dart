@@ -379,7 +379,7 @@ class _XtTreeDraw {
   void _glow() {
     final p = ui.Paint()
       ..color = const ui.Color(0xFFFFD185)
-      ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 0.9);
+      ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 0.6);
     for (final (at, r) in _glowAt) {
       c.drawCircle(at, r, p);
     }
@@ -680,8 +680,10 @@ class _XtTreeDraw {
     if (lit) {
       // в вечернем свете лампочки ложатся после тонировки яруса, и у каждой ореол
       _bulbsLater.add(draw);
+      // ореол — сама лампочка, размытая чуть шире стекла (в макете — маска
+      // лампочек, размытая на 0,6 единицы)
       for (final (at, _) in bulbs) {
-        _glowAt.add((at, 2.2));
+        _glowAt.add((at, 1.7));
       }
     } else {
       draw();
@@ -714,10 +716,10 @@ class _XtTreeDraw {
       final sc = s([0, cy, d]);
       c.drawCircle(
         ui.Offset(sc[0], sc[1]),
-        6.5,
+        5.2,
         ui.Paint()
-          ..color = const ui.Color(0x80FFD185)
-          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 2.2),
+          ..color = const ui.Color(0x47FFD185)
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 1.4),
       );
     }
     // стерженёк к верхушке

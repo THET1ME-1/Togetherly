@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/user_data.dart';
+import 'package:love_app/theme/app_palettes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Сезонная тема у человека: дата регистрации живёт на телефоне, а тема,
@@ -55,6 +56,51 @@ void main() {
       await data.loadFromPrefs();
       expect(data.themeId, 0);
       expect(data.hasTheme(27), isFalse);
+    });
+  });
+
+  // Владелец 29.11.2026: 1 декабря у всех сама встаёт новогодняя светлая тема,
+  // один раз. Поменяли — обратно не встаёт.
+  group('новогодняя тема встаёт сама один раз', () {
+    final dec1 = DateTime.utc(2026, 12, 1, 9);
+
+    test('первый запуск в сезон — «Новый год», светлый режим', () async {
+      UserData.clock = () => dec1;
+      SharedPreferences.setMockInitialValues({'themeId': 3, 'themeMode': AppThemeMode.dark.index});
+      final data = UserData();
+      await data.loadFromPrefs();
+      expect(data.themeId, 27);
+      expect(data.themeMode, AppThemeMode.light);
+    });
+
+    test('поменяли после — следующий запуск выбор не трогает', () async {
+      UserData.clock = () => dec1;
+      SharedPreferences.setMockInitialValues({'themeId': 3, 'themeMode': AppThemeMode.dark.index});
+      await UserData().loadFromPrefs();
+      final changed = UserData();
+      await changed.loadFromPrefs();
+      await changed.setThemeId(5);
+      await changed.setThemeMode(AppThemeMode.dark);
+      UserData.clock = () => DateTime.utc(2026, 12, 20);
+      final again = UserData();
+      await again.loadFromPrefs();
+      expect(again.themeId, 5);
+      expect(again.themeMode, AppThemeMode.dark);
+    });
+
+    test('до сезона ничего не меняется', () async {
+      UserData.clock = () => DateTime.utc(2026, 11, 29);
+      SharedPreferences.setMockInitialValues({'themeId': 3});
+      final data = UserData();
+      await data.loadFromPrefs();
+      expect(data.themeId, 3);
+    });
+
+    test('сезон знает свой год: декабрь и январь — 2026, март — нет', () {
+      final s = kPalettes[27].season!;
+      expect(s.runningYear(DateTime.utc(2026, 12, 5)), 2026);
+      expect(s.runningYear(DateTime.utc(2027, 1, 10)), 2026);
+      expect(s.runningYear(DateTime.utc(2027, 3, 1)), isNull);
     });
   });
 

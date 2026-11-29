@@ -156,6 +156,23 @@ class LaunchSplashService extends ChangeNotifier {
     await ensureDownloaded(current);
   }
 
+  /// Заставка с пометкой `auto` в записи встаёт сама, один раз (владелец
+  /// 29.11.2026: новогодняя у всех с 1 декабря, «поменяют — обратно само не
+  /// встанет»). Флажок `splash_auto_<ключ>` в prefs ставится до выбора: после
+  /// него выбор человека, включая «Без заставки», не трогаем. Играет она со
+  /// следующего запуска — сначала ей надо скачаться.
+  Future<void> autoSelect(List<LaunchSplash> splashes, DateTime now) async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final s in splashes) {
+      if (s.raw['auto'] != true || !s.isOn(now)) continue;
+      final flag = 'splash_auto_${s.key}';
+      if (prefs.getBool(flag) ?? false) continue;
+      await prefs.setBool(flag, true);
+      await select(s);
+      return;
+    }
+  }
+
   /// Картинки заставки, разжатые для проигрывателя. Все разом, а не по
   /// очереди: по очереди на эмуляторе они не успевали за полторы секунды.
   static Future<Map<String, ui.Image>> decode(LaunchSplash splash) async {

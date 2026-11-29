@@ -233,6 +233,27 @@ class UserData extends ChangeNotifier {
   @visibleForTesting
   static Set<String>? parseSeasonMarks(Object? raw) => seasonMarksFrom(raw);
 
+  /// Сезонная тема, которая сама встаёт один раз за сезон
+  /// (`PaletteSeason.autoLight`, «Новый год»): палитра и светлый режим. Флажок
+  /// `season_auto_<палитра>_<год>` в prefs — после него выбор человека не
+  /// трогаем, сколько бы раз он ни запускал приложение.
+  Future<void> _applySeasonAuto(SharedPreferences prefs) async {
+    final now = clock();
+    for (final p in kPalettes) {
+      final season = p.season;
+      if (season == null || !season.autoLight) continue;
+      final year = season.runningYear(now);
+      if (year == null) continue;
+      final flag = 'season_auto_${p.index}_$year';
+      if (prefs.getBool(flag) ?? false) continue;
+      _themeId = p.index;
+      _themeMode = AppThemeMode.light;
+      await prefs.setInt('themeId', _themeId);
+      await prefs.setInt('themeMode', _themeMode.index);
+      await prefs.setBool(flag, true);
+    }
+  }
+
   static DateTime? _sessionCreated() =>
       parseRegisteredAt(PocketBaseService().currentUser?.data['created']);
 
@@ -975,6 +996,7 @@ class UserData extends ChangeNotifier {
         _themeMode = AppThemeMode.dark;
         await prefs.setInt('themeMode', AppThemeMode.dark.index);
       }
+      await _applySeasonAuto(prefs);
       _themeFlavor = SchemeFlavor.values[
           (prefs.getInt('themeFlavor') ?? SchemeFlavor.soft.index)
               .clamp(0, SchemeFlavor.values.length - 1)];

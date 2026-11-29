@@ -12,6 +12,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // Вне новогоднего сезона: с 1 декабря по 15 января тема «Новый год» встаёт
+  // сама (seasonal_theme_user_data_test.dart), и розовой по умолчанию не было бы.
+  setUp(() => UserData.clock = () => DateTime.utc(2026, 11, 20));
+  tearDown(() => UserData.clock = DateTime.now);
+
   test('по умолчанию — светлый режим', () async {
     SharedPreferences.setMockInitialValues({});
     final data = UserData();

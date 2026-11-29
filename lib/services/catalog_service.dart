@@ -654,8 +654,11 @@ class CatalogService extends ChangeNotifier {
     splashes.sort((a, b) => a.sort.compareTo(b.sort));
     _splashes = List.unmodifiable(splashes);
     // Выбранная заставка: снятая с сервера перестаёт играть, новая выкладка
-    // докачивается в фоне.
-    unawaited(LaunchSplashService.instance.syncWithCatalog(_splashes));
+    // докачивается в фоне. Следом — сезонная, что встаёт сама один раз.
+    final shown = _splashes;
+    unawaited(LaunchSplashService.instance
+        .syncWithCatalog(shown)
+        .then((_) => LaunchSplashService.instance.autoSelect(shown, DateTime.now())));
     MoodOption.registerRemoteMoods(remoteMoods);
     notifyListeners();
   }
