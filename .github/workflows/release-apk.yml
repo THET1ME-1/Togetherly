@@ -555,7 +555,11 @@ jobs:
   publish-ios:
     needs: check-ios
     if: needs.check-ios.outputs.enabled == 'true'
-    runs-on: macos-latest
+    # Xcode 27 (iOS 27 SDK): письмо App Store 30.11.2026, ITMS-90725 — с
+    # апреля 2027 принимаются только сборки на iOS 27 SDK. На macos-latest
+    # самый свежий Xcode — 26.6 (SDK 26.5), Xcode 27 есть только в образе
+    # `xcode-27` (у GitHub пока «предпросмотр»).
+    runs-on: xcode-27
     outputs:
       build_number: ${{ steps.ipa.outputs.build_number }}
       version: ${{ steps.ipa.outputs.version }}

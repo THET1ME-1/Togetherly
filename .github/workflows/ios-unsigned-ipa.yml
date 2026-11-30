@@ -43,7 +43,8 @@ on:
 
 jobs:
   ipa:
-    runs-on: macos-latest
+    # тот же Xcode 27, что у сборки для App Store (release-apk.yml, publish-ios)
+    runs-on: xcode-27
     permissions:
       contents: write
     steps:

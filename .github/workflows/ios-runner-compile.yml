@@ -25,7 +25,8 @@ on:
 
 jobs:
   compile:
-    runs-on: macos-latest
+    # сверяет сборку тем же Xcode 27, что релиз (release-apk.yml, publish-ios)
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
