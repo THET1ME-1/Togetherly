@@ -100,6 +100,15 @@
 :root.ny .msg { background: var(--card); border-color: var(--line); }
 :root.ny .msg--mine { background: var(--accent-soft); color: var(--ink); }
 :root.ny .room-body.cinema .side { background: rgba(64, 0, 0, .86); }
+/* Во весь экран лёжа подложки у чата нет: реплики лежат строчками на кадре,
+   как без темы (01.12.2026, бордовый квадрат закрывал видео). Стоя панель
+   остаётся. */
+@media (min-aspect-ratio: 1/1) {
+  :root.ny .room-body.cinema.cin-chat .side {
+    background: none; border: 0;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
 
 /* ── снег ────────────────────────────────────────────────────────────────── */
 /* Слой за сценой и слой в чате за сообщениями. Хлопья двигает ny.js

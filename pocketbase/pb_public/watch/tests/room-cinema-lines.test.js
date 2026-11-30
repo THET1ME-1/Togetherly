@@ -79,13 +79,13 @@ const LAYOUT = () => {
     console.log((cond ? '  ✓ ' : '  ✗ ') + name + (extra ? '  ' + extra : ''));
     if (!cond) ok = false;
   };
-  const open = async (width, height) => {
+  const open = async (width, height, ny = '0') => {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, locale: 'ru-RU' });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.route('**/api/watch/token', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false}' }));
-    await page.goto(`http://127.0.0.1:${port}/watch/room/#lines1`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://127.0.0.1:${port}/watch/room/?ny=${ny}#lines1`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(600);
     return { ctx, page, errors };
   };
@@ -128,6 +128,24 @@ const LAYOUT = () => {
     const L = await page.evaluate(LAYOUT);
     check('у переписки своя панель', !/rgba\(0, 0, 0, 0\)|transparent/.test(L.sideBg), L.sideBg);
     check('видны все шесть реплик', L.shown.length === 6, String(L.shown.length));
+    await ctx.close();
+  }
+
+  // Новогодняя тема (01.12.2026): бордовая подложка закрывала кадр — «красный
+  // квадрат во время просмотра мешает». Во весь экран лёжа подложки нет, стоя
+  // панель остаётся.
+  for (const [W, H] of [[914, 411], [393, 760]]) {
+    const lying = W > H;
+    console.log(`\nНовый год, ${W}×${H}: ${lying ? 'подложки нет' : 'панель на месте'}`);
+    const { ctx, page, errors } = await open(W, H, '1');
+    await page.evaluate(OPEN_CHAT, 6);
+    await page.waitForTimeout(200);
+    const L = await page.evaluate(LAYOUT);
+    check('тема включена', await page.evaluate(() => document.documentElement.classList.contains('ny')));
+    check(lying ? 'у переписки нет подложки' : 'у переписки своя панель',
+      /rgba\(0, 0, 0, 0\)|transparent/.test(L.sideBg) === lying, L.sideBg);
+    check('реплики видны', L.shown.length >= 3, String(L.shown.length));
+    check('ошибок на странице нет', errors.length === 0, errors.join('; '));
     await ctx.close();
   }
 
