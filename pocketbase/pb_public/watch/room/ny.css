@@ -1,0 +1,101 @@
+/* Новогоднее оформление комнаты (30.11.2026): цвета темы 27 «Новый год» из
+ * приложения (lib/theme/app_theme.dart), снег за плашками и в чате, гирлянда
+ * под шапкой. Всё под классом `ny` на <html>, его ставит ny.js с 1 декабря по
+ * 15 января (как сама тема в приложении). Без класса комната прежняя.
+ * Кадр не трогаем: снег и гирлянда не ложатся на видео, касаний не ловят. */
+
+/* светлая: красный и белый */
+:root.ny {
+  --bg: #FCF0EF;
+  --bg-warm: #FFF8F7;
+  --card: #FFFFFF;
+  --ink: #2B1517;
+  --ink-soft: #7C5759;
+  --line: #F0D2CF;
+  --accent: #D8413B;
+  --accent-deep: #C2342E;
+  --accent-soft: #F9D9D6;
+  --on-accent: #FFFFFF;
+  --ny-flake: #FFFFFF;
+  --ny-rim: rgba(216, 65, 59, .3);
+}
+/* тёмная: ночь зимнего сундука */
+:root.ny[data-theme="dark"] {
+  --bg: #16203A;
+  --bg-warm: #1A2541;
+  --card: #1F2B4A;
+  --ink: #F2F6FF;
+  --ink-soft: #AEBBD9;
+  --line: #33426B;
+  --accent: #F07A72;
+  --accent-deep: #F07A72;
+  --accent-soft: #4A2533;
+  --on-accent: #1A0E10;
+  --dark: #0F1628;
+  --on-ink: #16203A;
+  --ny-flake: #FFFFFF;
+  --ny-rim: transparent;
+}
+/* Кнопки красные с белым, как в приложении. */
+:root.ny[data-theme="dark"] .btn--filled { background: #D8413B; color: #FFFFFF; }
+:root.ny[data-theme="dark"] .btn--filled:hover { background: #C2342E; }
+:root.ny .player { background: linear-gradient(150deg, #1F2B4A, #27355A 55%, #4A2533); }
+:root.ny .countdown { background: rgba(15, 22, 40, .74); }
+
+/* ── гирлянда под шапкой ─────────────────────────────────────────────────── */
+/* Висит под нижним краем шапки и не занимает высоты; место под неё даёт
+   верхний отступ сцены. Два кадра через лампочку сменяются мягко. */
+:root.ny .top--room { position: relative; z-index: 5; }
+.ny-garland {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 7px);
+  height: 32px;
+  pointer-events: none;
+}
+.ny-garland i {
+  position: absolute;
+  inset: 0;
+  background: url('ny/garland-a.webp') 0 0 / 108px 32px repeat-x;
+}
+.ny-garland i + i {
+  background-image: url('ny/garland-b.webp');
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ny-garland i + i { animation: ny-twinkle 2.6s ease-in-out infinite alternate; }
+}
+@keyframes ny-twinkle { from { opacity: 0; } to { opacity: 1; } }
+:root.ny .stage-wrap { padding-top: max(30px, clamp(12px, 2vw, 22px)); }
+/* На большом экране та же гирлянда крупнее: в 32 точки лампочки терялись. */
+@media (min-width: 901px) and (min-aspect-ratio: 3 / 4) {
+  .ny-garland { height: 43px; top: calc(100% - 9px); }
+  .ny-garland i { background-size: 144px 43px; }
+  :root.ny .stage-wrap { padding-top: 42px; }
+}
+
+/* ── снег ────────────────────────────────────────────────────────────────── */
+/* Слой за сценой (виден в зазорах и по краям) и слой в чате за сообщениями.
+   Хлопья двигает ny.js анимациями transform — их ведёт видеокарта, плеер
+   рядом не тормозит. */
+.ny-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ny-snow i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  background: var(--ny-flake);
+  box-sizing: border-box;
+  border: 1px solid var(--ny-rim);
+  will-change: transform;
+}
+:root.ny .stage-wrap { position: relative; z-index: 1; }
+:root.ny .side { position: relative; }
+:root.ny .side__head, :root.ny .chat { position: relative; z-index: 1; }
+:root.ny .room-body.cinema .ny-snow { display: none; }
