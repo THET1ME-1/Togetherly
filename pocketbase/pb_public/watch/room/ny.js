@@ -17,7 +17,7 @@
   // Строка состояния телефона в цвет фона комнаты.
   function paintBar() {
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = root.dataset.theme === 'light' ? '#FCF0EF' : '#16203A';
+    if (meta) meta.content = root.dataset.theme === 'light' ? '#FFF8F7' : '#7A1C1C';
   }
   paintBar();
   new MutationObserver(paintBar).observe(root, { attributes: true, attributeFilter: ['data-theme'] });

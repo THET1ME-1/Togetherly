@@ -4,43 +4,48 @@
  * 15 января (как сама тема в приложении). Без класса комната прежняя.
  * Кадр не трогаем: снег и гирлянда не ложатся на видео, касаний не ловят. */
 
-/* светлая: красный и белый */
+/* Владелец 30.11.2026: комната красная с белым, синий — только на кнопках
+   и своих сообщениях; кадр одним цветом, без перелива. */
+
+/* светлая: белая комната, красный кадр, синие кнопки */
 :root.ny {
-  --bg: #FCF0EF;
-  --bg-warm: #FFF8F7;
+  --bg: #FFF8F7;
+  --bg-warm: #FFFFFF;
   --card: #FFFFFF;
   --ink: #2B1517;
   --ink-soft: #7C5759;
   --line: #F0D2CF;
-  --accent: #D8413B;
-  --accent-deep: #C2342E;
-  --accent-soft: #F9D9D6;
+  --accent: #2F55C8;
+  --accent-deep: #2F55C8;
+  --accent-soft: #DDE5FF;
   --on-accent: #FFFFFF;
+  --ny-player: #B3261E;
   --ny-flake: #FFFFFF;
-  --ny-rim: rgba(216, 65, 59, .3);
+  --ny-rim: rgba(47, 85, 200, .3);
 }
-/* тёмная: ночь зимнего сундука */
+/* тёмная: красная комната, белый текст, синие кнопки */
 :root.ny[data-theme="dark"] {
-  --bg: #16203A;
-  --bg-warm: #1A2541;
-  --card: #1F2B4A;
-  --ink: #F2F6FF;
-  --ink-soft: #AEBBD9;
-  --line: #33426B;
-  --accent: #F07A72;
-  --accent-deep: #F07A72;
-  --accent-soft: #4A2533;
-  --on-accent: #1A0E10;
-  --dark: #0F1628;
-  --on-ink: #16203A;
+  --bg: #7A1C1C;
+  --bg-warm: #87211F;
+  --card: #952824;
+  --ink: #FFFFFF;
+  --ink-soft: #F6CFCB;
+  --line: #B0443E;
+  --accent: #BFD0FF;
+  --accent-deep: #BFD0FF;
+  --accent-soft: #2F55C8;
+  --on-accent: #14213D;
+  --dark: #4E1212;
+  --on-ink: #7A1C1C;
+  --ny-player: #4E1212;
   --ny-flake: #FFFFFF;
   --ny-rim: transparent;
 }
-/* Кнопки красные с белым, как в приложении. */
-:root.ny[data-theme="dark"] .btn--filled { background: #D8413B; color: #FFFFFF; }
-:root.ny[data-theme="dark"] .btn--filled:hover { background: #C2342E; }
-:root.ny .player { background: linear-gradient(150deg, #1F2B4A, #27355A 55%, #4A2533); }
-:root.ny .countdown { background: rgba(15, 22, 40, .74); }
+:root.ny .btn--filled { background: #2F55C8; color: #FFFFFF; }
+:root.ny .btn--filled:hover { background: #2747A8; }
+:root.ny[data-theme="dark"] .msg--mine { color: #FFFFFF; }
+:root.ny .player { background: var(--ny-player); }
+:root.ny .countdown { background: rgba(40, 8, 8, .74); }
 
 /* ── гирлянда под шапкой ─────────────────────────────────────────────────── */
 /* Висит под нижним краем шапки и не занимает высоты; место под неё даёт
