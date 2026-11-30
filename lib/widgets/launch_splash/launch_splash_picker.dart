@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../dict_strings.dart';
 import '../../models/launch_splash.dart';
+import '../../models/xmas_tree.dart' show xtNow;
 import '../../services/launch_splash_service.dart';
 import '../../services/locale_service.dart';
 import '../../theme/profile_theme.dart';
@@ -72,7 +73,8 @@ class _LaunchSplashPickerState extends State<LaunchSplashPicker> {
 
   /// Проиграть выбранную в её кадре: с диска, как при запуске.
   Future<void> _play() async {
-    final local = await _service.readyForLaunch(DateTime.now());
+    // По часам предпросмотра сезона, как запуск (тестер видит сезон заранее).
+    final local = await _service.readyForLaunch(xtNow());
     if (local == null) return;
     Map<String, ui.Image>? images;
     try {

@@ -658,7 +658,7 @@ class CatalogService extends ChangeNotifier {
     final shown = _splashes;
     unawaited(LaunchSplashService.instance
         .syncWithCatalog(shown)
-        .then((_) => LaunchSplashService.instance.autoSelect(shown, DateTime.now())));
+        .then((_) => LaunchSplashService.instance.autoSelect(shown, xtNow())));
     MoodOption.registerRemoteMoods(remoteMoods);
     notifyListeners();
   }

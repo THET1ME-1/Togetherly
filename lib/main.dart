@@ -38,6 +38,7 @@ import 'services/fcm_service.dart';
 import 'services/push_background_service.dart';
 import 'services/catalog_service.dart';
 import 'services/launch_splash_service.dart';
+import 'models/xmas_tree.dart' show xtNow;
 import 'services/live_location_service.dart';
 import 'models/symbol_catalog.dart';
 import 'services/locale_service.dart';
@@ -627,9 +628,10 @@ void main() async {
   PairJarService.instance.onDrop = showJarToast;
   // Заставка при запуске: только выбранная, по датам и уже лежащая на диске.
   // Сети здесь нет. Картинки разжимаются здесь, пока видна системная
-  // заставка; при «уменьшить движение» заставки нет вовсе.
+  // заставка; при «уменьшить движение» заставки нет вовсе. Дата — по часам
+  // предпросмотра сезона (`SeasonPreview.loadSaved` выше), как у ёлки.
   LaunchSplashOverlay.pending = await LaunchSplashService.instance.prepareLaunch(
-    DateTime.now(),
+    xtNow(),
     calm: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations,
   );
   // Приложение на экране: обновления виджетов рабочего стола склеиваются и
