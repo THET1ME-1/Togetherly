@@ -7,7 +7,29 @@ PocketBase. Записи остаются за PocketBase. Ответ собир
 """
 
 import json
+import re
 import time
+
+
+# Хвост ответа списка PocketBase: записи идут первыми, число страниц последним.
+_PB_LIST_TAIL = re.compile(
+    rb'\],("page":\d+,"perPage":\d+,"totalItems":-?\d+,"totalPages":-?\d+)\}\s*\Z')
+
+
+def meta_first(body: bytes) -> bytes:
+    """Ответ списка PocketBase с page, perPage, totalItems, totalPages ДО items.
+
+    Сборка 1.45.0 (278) ищет `totalPages` только в первых 256 байтах ответа, и
+    без этого каталог у неё не обновлялся ни разу (01.12.2026). Ответ не
+    разбирается целиком: хвост с числами переносится вперёд, записи копируются
+    как есть. Всё, что не похоже на список PocketBase, остаётся без изменений.
+    """
+    if not body.startswith(b'{"items":['):
+        return body
+    tail = _PB_LIST_TAIL.search(body, max(0, len(body) - 200))
+    if tail is None:
+        return body
+    return b'{' + tail.group(1) + b',"items":' + body[9:tail.start() + 1] + b'}'
 
 
 class FieldsCache:

@@ -64,7 +64,7 @@ import push_cover
 from push_texts import пуш
 from fastapi.responses import (ORJSONResponse, JSONResponse, Response,
                                FileResponse)
-from sqlite_read import FieldsCache, ReadyCache, build_list, serialize
+from sqlite_read import FieldsCache, ReadyCache, build_list, meta_first, serialize
 
 log = logging.getLogger("hotpath")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -4915,7 +4915,12 @@ async def _pb_passthrough(request: Request) -> Response:
     keep = ("authorization", "x-forwarded-for", "accept-language", "user-agent")
     headers = {k: v for k, v in request.headers.items() if k.lower() in keep}
     r = await pb_client.get(request.url.path, params=request.query_params, headers=headers)
-    return Response(content=r.content, status_code=r.status_code,
+    content = r.content
+    # Сборка 1.45.0 ищет число страниц каталога в начале ответа, а PocketBase
+    # пишет его последним (01.12.2026, test_list_meta_first.py).
+    if r.status_code == 200 and request.url.path == "/api/collections/catalog_items/records":
+        content = meta_first(content)
+    return Response(content=content, status_code=r.status_code,
                     media_type=r.headers.get("content-type", "application/json"))
 
 
