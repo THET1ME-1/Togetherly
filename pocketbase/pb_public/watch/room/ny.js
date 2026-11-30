@@ -1,8 +1,8 @@
 /* Новогоднее оформление комнаты (30.11.2026). Класс `ny` на <html> ставится
  * сразу, до первой отрисовки (скрипт в <head>), с 1 декабря по 15 января по
  * часам телефона — как тема «Новый год» в приложении. `?ny=1` включает его в
- * любой день (проверка), `?ny=0` выключает. Снег и гирлянда добавляются,
- * когда страница разобрана. Цвета и раскладку держит ny.css. */
+ * любой день (проверка), `?ny=0` выключает. Снег добавляется, когда
+ * страница разобрана. Цвета и раскладку держит ny.css. */
 (function () {
   function season(now) {
     var m = now.getMonth(), d = now.getDate();
@@ -17,7 +17,7 @@
   // Строка состояния телефона в цвет фона комнаты.
   function paintBar() {
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = root.dataset.theme === 'light' ? '#FFF8F7' : '#7A1C1C';
+    if (meta) meta.content = '#3B0405';
   }
   paintBar();
   new MutationObserver(paintBar).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
@@ -86,14 +86,6 @@
   }
 
   function dress() {
-    var top = document.querySelector('.top--room');
-    if (top) {
-      var g = document.createElement('div');
-      g.className = 'ny-garland';
-      g.setAttribute('aria-hidden', 'true');
-      g.innerHTML = '<i></i><i></i>';
-      top.appendChild(g);
-    }
     if (still) return; // без анимаций снег не идёт, как в приложении
     var body = document.body, side = document.querySelector('.room-body .side');
     var phone = Math.min(innerWidth, innerHeight) < 600;

@@ -1,89 +1,110 @@
-/* Новогоднее оформление комнаты (30.11.2026): цвета темы 27 «Новый год» из
- * приложения (lib/theme/app_theme.dart), снег за плашками и в чате, гирлянда
- * под шапкой. Всё под классом `ny` на <html>, его ставит ny.js с 1 декабря по
- * 15 января (как сама тема в приложении). Без класса комната прежняя.
- * Кадр не трогаем: снег и гирлянда не ложатся на видео, касаний не ловят. */
+/* Новогоднее оформление комнаты (30.11.2026). Всё под классом `ny` на <html>,
+ * его ставит ny.js с 1 декабря по 15 января (как тема «Новый год» в
+ * приложении). Без класса комната прежняя.
+ *
+ * Вид — по картинке владельца: за комнатой ёлка с красными шарами и
+ * огоньками (`ny/tree.jpg`, вырезана из самой картинки, ниже её рамки),
+ * кадр бордовый #400000 в двойной тонкой рамке цвета шампанского
+ * (#A05A55 снаружи, #DD9E8C внутри), без перелива. Тема одна на светлую и
+ * тёмную: комната всегда вечерняя, кнопка темы на это время спрятана.
+ * На видео ничего не ложится: рамка идёт полями вокруг кадра. */
 
-/* Владелец 30.11.2026: комната красная с белым, синий — только на кнопках
-   и своих сообщениях; кадр одним цветом, без перелива. */
-
-/* светлая: белая комната, красный кадр, синие кнопки */
-:root.ny {
-  --bg: #FFF8F7;
-  --bg-warm: #FFFFFF;
-  --card: #FFFFFF;
-  --ink: #2B1517;
-  --ink-soft: #7C5759;
-  --line: #F0D2CF;
-  --accent: #2F55C8;
-  --accent-deep: #2F55C8;
-  --accent-soft: #DDE5FF;
-  --on-accent: #FFFFFF;
-  --ny-player: #B3261E;
-  --ny-flake: #FFFFFF;
-  --ny-rim: rgba(47, 85, 200, .3);
-}
-/* тёмная: красная комната, белый текст, синие кнопки */
+:root.ny,
 :root.ny[data-theme="dark"] {
-  --bg: #7A1C1C;
-  --bg-warm: #87211F;
-  --card: #952824;
-  --ink: #FFFFFF;
-  --ink-soft: #F6CFCB;
-  --line: #B0443E;
-  --accent: #BFD0FF;
-  --accent-deep: #BFD0FF;
-  --accent-soft: #2F55C8;
-  --on-accent: #14213D;
-  --dark: #4E1212;
-  --on-ink: #7A1C1C;
-  --ny-player: #4E1212;
-  --ny-flake: #FFFFFF;
-  --ny-rim: transparent;
+  background: #2A0405;
+  --bg: #2A0405;
+  --bg-warm: #3B0405;
+  --card: #4D0A0B;
+  --ink: #FFF4EC;
+  --ink-soft: #E8C9BC;
+  --line: #8E4A44;
+  --accent: #DD9E8C;
+  --accent-deep: #DD9E8C;
+  --accent-soft: #7A1418;
+  --on-accent: #2A0405;
+  --dark: #1C0203;
+  --on-ink: #2A0405;
+  --ny-frame: #400000;
+  --ny-line-out: #A05A55;
+  --ny-line-in: #DD9E8C;
+  color-scheme: dark;
 }
-:root.ny .btn--filled { background: #2F55C8; color: #FFFFFF; }
-:root.ny .btn--filled:hover { background: #2747A8; }
-:root.ny[data-theme="dark"] .msg--mine { color: #FFFFFF; }
-:root.ny .player { background: var(--ny-player); }
-:root.ny .countdown { background: rgba(40, 8, 8, .74); }
 
-/* ── гирлянда под шапкой ─────────────────────────────────────────────────── */
-/* Висит под нижним краем шапки и не занимает высоты; место под неё даёт
-   верхний отступ сцены. Два кадра через лампочку сменяются мягко. */
-:root.ny .top--room { position: relative; z-index: 5; }
-.ny-garland {
+/* ёлка за комнатой; на широком экране — та же ёлка с зеркальной копией,
+   иначе её пришлось бы растягивать вдвое */
+:root.ny .room-body {
+  background: var(--bg) url('ny/tree.jpg') center / cover no-repeat;
+}
+@media (min-aspect-ratio: 1 / 1) {
+  :root.ny .room-body { background-image: url('ny/tree-wide.jpg'); }
+}
+
+/* шапка — сплошной бордовый с золотой нитью снизу, без стекла */
+:root.ny .top--room {
+  position: relative;
+  z-index: 5;
+  background: var(--bg-warm);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--ny-line-in);
+}
+:root.ny #theme { display: none; }
+
+/* кнопки цвета шампанского, поля и круглые кнопки — бордовые */
+:root.ny .btn--filled { background: var(--ny-line-in); color: var(--on-accent); }
+:root.ny .btn--filled:hover { background: #E8B3A3; }
+:root.ny .btn--ghost,
+:root.ny .theme-btn,
+:root.ny .unfold { background: var(--bg-warm); }
+:root.ny .source__input,
+:root.ny .input { background: var(--bg-warm); border-color: var(--line); }
+
+/* ── кадр ────────────────────────────────────────────────────────────────── */
+
+:root.ny .player {
+  background: var(--ny-frame);
+  border: 12px solid var(--ny-frame);
+  border-radius: 0;
+  overflow: visible;
+}
+/* Рамка лежит в бордовых полях вокруг кадра: видео занимает только середину,
+   поэтому линии на него не заходят. */
+:root.ny .player::after {
+  content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(100% - 7px);
-  height: 32px;
+  inset: -8px;
+  border: 1px solid var(--ny-line-out);
+  outline: 1px solid var(--ny-line-in);
+  outline-offset: -6px;
   pointer-events: none;
 }
-.ny-garland i {
-  position: absolute;
-  inset: 0;
-  background: url('ny/garland-a.webp') 0 0 / 108px 32px repeat-x;
-}
-.ny-garland i + i {
-  background-image: url('ny/garland-b.webp');
-  opacity: 0;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ny-garland i + i { animation: ny-twinkle 2.6s ease-in-out infinite alternate; }
-}
-@keyframes ny-twinkle { from { opacity: 0; } to { opacity: 1; } }
-:root.ny .stage-wrap { padding-top: max(30px, clamp(12px, 2vw, 22px)); }
-/* На большом экране та же гирлянда крупнее: в 32 точки лампочки терялись. */
 @media (min-width: 901px) and (min-aspect-ratio: 3 / 4) {
-  .ny-garland { height: 43px; top: calc(100% - 9px); }
-  .ny-garland i { background-size: 144px 43px; }
-  :root.ny .stage-wrap { padding-top: 42px; }
+  :root.ny .player { border-width: 18px; }
+  :root.ny .player::after { inset: -12px; outline-offset: -8px; }
 }
+:root.ny .player__empty { color: var(--ink); }
+:root.ny .countdown { background: rgba(42, 4, 5, .78); }
+/* «кино»: кадр во весь экран, рамка не нужна */
+:root.ny .room-body.cinema .player { border-width: 0; }
+:root.ny .room-body.cinema .player::after { display: none; }
+
+/* ── чат ─────────────────────────────────────────────────────────────────── */
+
+:root.ny .side {
+  position: relative;
+  background: var(--ny-frame);
+  border: 1px solid var(--ny-line-out);
+  border-radius: 0;
+}
+:root.ny .side__head,
+:root.ny .chat { position: relative; z-index: 1; }
+:root.ny .msg { background: var(--card); border-color: var(--line); }
+:root.ny .msg--mine { background: var(--accent-soft); color: var(--ink); }
+:root.ny .room-body.cinema .side { background: rgba(64, 0, 0, .86); }
 
 /* ── снег ────────────────────────────────────────────────────────────────── */
-/* Слой за сценой (виден в зазорах и по краям) и слой в чате за сообщениями.
-   Хлопья двигает ny.js анимациями transform — их ведёт видеокарта, плеер
-   рядом не тормозит. */
+/* Слой за сценой и слой в чате за сообщениями. Хлопья двигает ny.js
+   анимациями transform — их ведёт видеокарта, плеер рядом не тормозит. */
 .ny-snow {
   position: absolute;
   inset: 0;
@@ -95,12 +116,8 @@
   top: 0;
   left: 0;
   border-radius: 50%;
-  background: var(--ny-flake);
-  box-sizing: border-box;
-  border: 1px solid var(--ny-rim);
+  background: #FFFFFF;
   will-change: transform;
 }
 :root.ny .stage-wrap { position: relative; z-index: 1; }
-:root.ny .side { position: relative; }
-:root.ny .side__head, :root.ny .chat { position: relative; z-index: 1; }
 :root.ny .room-body.cinema .ny-snow { display: none; }
