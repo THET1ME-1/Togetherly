@@ -74,6 +74,18 @@ routerAdd("POST", "/api/tree/hang", (e) => {
   const season = parseInt(b.season, 10);
   const toy = String(b.toy || "");
   const x = Number(b.x), y = Number(b.y);
+  // Сборки до запрета вешают игрушку и за коробку под ёлкой, а оттуда её не
+  // достать: нажатие открывает коробку (01.12.2026). Такую точку сервер
+  // поднимает по той же вертикали до хвои над коробкой — таблица tree_lift.js
+  // из геометрии приложения (test/tools/tree_lift_table.dart).
+  const liftY = (kind, px, py) => {
+    try {
+      const col = (require(`${__hooks}/tree_lift.js`)[kind] || {})[String(Math.round(px * 2))];
+      const y2 = Math.round(py * 2);
+      if (col) for (let i = 0; i < col.length; i++) if (col[i][0] === y2) return col[i][1] / 2;
+    } catch (err) { $app.logger().warn("tree lift failed", "error", String(err)); }
+    return py;
+  };
   if (!group || !(season >= 2020 && season <= 2100) || !/^[a-z][a-z0-9]{0,23}$/.test(toy)) return e.json(400, { ok: false, error: "bad_request" });
   if (!isFinite(x) || !isFinite(y) || x < -8 || x > 108 || y < -8 || y > 108) return e.json(400, { ok: false, error: "bad_point" });
   const mine = e.auth.getStringSlice("group_ids") || [];
@@ -104,7 +116,7 @@ routerAdd("POST", "/api/tree/hang", (e) => {
       }
       const r = new Record(txApp.findCollectionByNameOrId("tree_toys"));
       r.set("group_id", group); r.set("season", season); r.set("toy", toy);
-      r.set("x", Math.round(x * 10) / 10); r.set("y", Math.round(y * 10) / 10); r.set("author", e.auth.id);
+      r.set("x", Math.round(x * 10) / 10); r.set("y", Math.round(liftY(t.getString("kind") || "fir", x, y) * 10) / 10); r.set("author", e.auth.id);
       txApp.save(r);
       out = { s: 200, b: { ok: true, toy: { id: r.id, toy: toy, x: r.getFloat("x"), y: r.getFloat("y"), author: e.auth.id, created: r.getString("created") } } };
     });
@@ -136,14 +148,25 @@ routerAdd("POST", "/api/tree/move", (e) => {
   if (!r) return e.json(404, { ok: false, error: "not_found" });
   const mine = e.auth.getStringSlice("group_ids") || [];
   if (mine.indexOf(r.getString("group_id")) === -1) return e.json(403, { ok: false, error: "not_member" });
-  r.set("x", Math.round(x * 10) / 10); r.set("y", Math.round(y * 10) / 10);
+  // точку за коробкой поднимаем, как в /api/tree/hang
+  const liftY = (kind, px, py) => {
+    try {
+      const col = (require(`${__hooks}/tree_lift.js`)[kind] || {})[String(Math.round(px * 2))];
+      const y2 = Math.round(py * 2);
+      if (col) for (let i = 0; i < col.length; i++) if (col[i][0] === y2) return col[i][1] / 2;
+    } catch (err) { $app.logger().warn("tree lift failed", "error", String(err)); }
+    return py;
+  };
+  let kind = "fir";
+  try { kind = $app.findFirstRecordByFilter("pair_trees", "group_id = {:g} && season = {:s}", { g: r.getString("group_id"), s: r.getInt("season") }).getString("kind") || "fir"; } catch (_) {}
+  r.set("x", Math.round(x * 10) / 10); r.set("y", Math.round(liftY(kind, x, y) * 10) / 10);
   $app.save(r);
   try {
     const api = $os.getenv("CENTRIFUGO_API"), key = $os.getenv("CENTRIFUGO_API_KEY"), g = r.getString("group_id");
     if (api && key) $http.send({ method: "POST", url: api + "/publish", timeout: 3, headers: { "Content-Type": "application/json", "X-API-Key": key },
       body: JSON.stringify({ channel: "pair:" + g, data: { event: "update", collection: "tree_toys", record: { id: r.id, collectionName: "tree_toys", group_id: g, season: r.getInt("season"), toy: r.getString("toy"), x: r.getFloat("x"), y: r.getFloat("y"), author: r.getString("author"), created: r.getString("created") } } }) });
   } catch (_) {}
-  return e.json(200, { ok: true });
+  return e.json(200, { ok: true, x: r.getFloat("x"), y: r.getFloat("y") });
 }, $apis.requireAuth());
 
 routerAdd("POST", "/api/tree/remove", (e) => {

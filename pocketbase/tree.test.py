@@ -152,6 +152,9 @@ def main():
         st, r = api("/api/tree/hang", {"group": pair, "season": S, "toy": "red", "x": 45, "y": 62}, him["token"])
         check("у партнёра свои красные шары", st == 200, f"{st} {r}")
         hung.append(r.get("toy", {}).get("id"))
+        st, r = api("/api/tree/hang", {"group": pair, "season": S, "toy": "red", "x": 35, "y": 82}, him["token"])
+        check("повешенная за коробку поднята над ней", st == 200 and (r.get("toy") or {}).get("y") == 80.5, f"{st} {r}")
+        hung.append(r.get("toy", {}).get("id"))
 
         log("=== 3. двигаем и снимаем ===")
         st, r = api("/api/tree/move", {"id": hung[0], "x": 33.3, "y": 44.4}, him["token"])
@@ -159,6 +162,10 @@ def main():
         st, s = api(f"/api/tree/state?group={pair}&season={S}", None, her["token"])
         moved = [t for t in s.get("toys", []) if t["id"] == hung[0]]
         check("новая точка сохранилась", moved and moved[0]["x"] == 33.3 and moved[0]["y"] == 44.4, str(moved))
+        # за коробкой под ёлкой (35, 82) игрушку не достать — сервер поднимает её
+        # до хвои над коробкой (35, 80.5) по таблице tree_lift.js
+        st, r = api("/api/tree/move", {"id": hung[0], "x": 35, "y": 82}, him["token"])
+        check("сдвиг за коробку поднят над ней", st == 200 and r.get("x") == 35 and r.get("y") == 80.5, f"{st} {r}")
         st, r = api("/api/tree/remove", {"id": hung[0]}, him["token"])
         check("партнёр снимает её игрушку", st == 200, f"{st} {r}")
         st, r = api("/api/tree/remove", {"id": hung[0]}, her["token"])
