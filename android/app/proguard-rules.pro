@@ -1,31 +1,19 @@
-## Flutter & Firebase ProGuard Rules
+## Правила R8 сверх тех, что приносят сами библиотеки
 
-# Firebase Auth
+# Общих запретов «не трогать Firebase, сервисы Google и Flutter целиком»
+# здесь больше нет (01.12.2026): Play Console отметил 1.45.0 (278)
+# «Оптимизация DEX-кода ниже порога», переименовано 24% кода при пороге 25%
+# (срок — февраль 2027). Они остались с 1.16, когда были Firestore и вход
+# через Firebase; сейчас от Firebase только пуши (firebase-messaging), а
+# Firebase, сервисы Google и Flutter сами приносят свои правила R8
+# (consumer rules и flutter_proguard_rules). Проверочной сборкой это ещё не
+# прогнано — задача TOG-118: вход через Google, пуши FCM, виджеты, покупки,
+# реклама на релизной сборке.
+
 -keepattributes Signature
 -keepattributes *Annotation*
 -keepattributes EnclosingMethod
 -keepattributes InnerClasses
-
-# Firestore
--keep class com.google.firebase.** { *; }
--keep class com.google.android.gms.** { *; }
-
-# Google Sign-In
--keep class com.google.android.gms.auth.** { *; }
--keep class com.google.android.gms.common.** { *; }
-
-# Keep Firestore model classes (prevents stripping serialization)
--keepclassmembers class * {
-    @com.google.firebase.firestore.PropertyName <fields>;
-}
-
-# Flutter
--keep class io.flutter.app.** { *; }
--keep class io.flutter.plugin.** { *; }
--keep class io.flutter.util.** { *; }
--keep class io.flutter.view.** { *; }
--keep class io.flutter.** { *; }
--keep class io.flutter.plugins.** { *; }
 
 # Google Play Core (deferred components / split install)
 -dontwarn com.google.android.play.core.splitcompat.**
