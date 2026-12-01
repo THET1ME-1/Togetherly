@@ -4807,6 +4807,20 @@ async def couple_agg(group_id: str):
                 group_id) or "",
             "canvases": await val(
                 "SELECT COUNT(DISTINCT canvas_id) FROM canvas_meta WHERE group_id=$1", group_id),
+            # «Скучаю» в Postgres с 14.08.2026, маскоты — с 18.10.2026: копии
+            # в SQLite с тех пор стоят, и хук показывал 0 у новых пар
+            # (01.12.2026, «почему показывает 0 скучаю в статистике»).
+            "miss_total": await val(
+                "SELECT COALESCE(SUM(count),0)::bigint FROM miss_you WHERE group_id=$1", group_id),
+            "by_member_miss": await rows(
+                "SELECT user_uid AS uid, COALESCE(SUM(count),0)::bigint AS c FROM miss_you "
+                "WHERE group_id=$1 GROUP BY 1", group_id),
+            # строкой, как отдавала SQLite (поле было text)
+            "miss_weekday": await rows(
+                "SELECT user_uid AS uid, COALESCE(by_weekday::text,'') AS w FROM miss_you "
+                "WHERE group_id=$1", group_id),
+            "mascots": await val(
+                "SELECT COUNT(*) FROM mascots WHERE group_id=$1", group_id),
             "messages": await val(
                 "SELECT COUNT(*) FROM chat_messages WHERE group_id=$1 AND NOT deleted", group_id),
             "moods": await val(

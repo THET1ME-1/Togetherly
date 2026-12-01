@@ -1,5 +1,24 @@
 import 'dart:convert';
 
+/// Число дней таймера — одно на карточку, главную и предпросмотр редактора.
+///
+/// Счёт вперёд — КАЛЕНДАРНЫЕ дни (без времени суток), чтобы совпадать с
+/// круговым экраном-лепестком и не «терять» день, пока текущее время не
+/// дотянуло до времени старта. Деление часов на 24 с округлением страхует от
+/// перехода на летнее время. Редактор считал полными сутками и ночью писал на
+/// день меньше профиля (01.12.2026: 151 против 152).
+///
+/// Обратный отсчёт идёт СУТКАМИ: рядом с крупным числом тикают часы из
+/// `timeElapsed`, и пока дни считались календарно, число менялось в полночь, а
+/// часы — своим чередом (жалоба 28.08.2026: «счётчик дней сменяется в 00:00,
+/// а не когда заканчивается отсчёт часов»).
+int timerShownDays(DateTime start, {required bool countdown, required DateTime now}) {
+  if (countdown) return start.difference(now).inDays;
+  final startDay = DateTime(start.year, start.month, start.day);
+  final nowDay = DateTime(now.year, now.month, now.day);
+  return (nowDay.difference(startDay).inHours / 24).round();
+}
+
 /// Модель одного таймера (счётчик дней/времени с определённой даты).
 class TimerItem {
   final String id;
@@ -25,26 +44,7 @@ class TimerItem {
 
   // ── Вычисляемые значения ──
 
-  int get daysElapsed {
-    // Считаем КАЛЕНДАРНЫЕ дни между датами (без учёта времени суток),
-    // чтобы совпадать с круговым экраном-лепестком и не «терять» день,
-    // когда текущее время ещё не дотянуло до времени старта.
-    // Деление часов на 24 с округлением страхует от перехода на летнее время.
-    final now = DateTime.now();
-    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
-    final nowDay = DateTime(now.year, now.month, now.day);
-    if (isCountdown) {
-      // Обратный отсчёт идёт СУТКАМИ, а не клетками календаря. Рядом с крупным
-      // числом тикают часы из `timeElapsed`, и пока дни считались календарно,
-      // они расходились: число менялось в полночь, а часы — своим чередом.
-      // Жалоба 28.08.2026: «счётчик дней сменяется в 00:00, а не когда
-      // заканчивается отсчёт часов».
-      return startDate.difference(now).inDays;
-    } else {
-      // Count up: days since start date
-      return (nowDay.difference(startDay).inHours / 24).round();
-    }
-  }
+  int get daysElapsed => timerShownDays(startDate, countdown: isCountdown, now: DateTime.now());
 
   int get monthsElapsed {
     final now = DateTime.now();

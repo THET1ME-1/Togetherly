@@ -101,7 +101,9 @@ routerAdd("GET", "/api/couple/stats", (e) => {
     comments: one("SELECT COUNT(*) AS n FROM memory_comments WHERE group_id = " + g),
     messages: hpNum("messages"),
     moods: hpNum("moods"),
-    missYou: one("SELECT COALESCE(SUM(count),0) AS n FROM miss_you WHERE group_id = " + g),
+    // miss_you и mascots в hotpath (Postgres) с 14.08 и 18.10.2026: копии в
+    // SQLite стоят, у новых пар там нули.
+    missYou: hpNum("miss_total"),
     // canvas_strokes живут в hotpath (Postgres) с 14.08.2026 — SQLite их не видит.
     strokes: (() => {
       try {
@@ -117,7 +119,7 @@ routerAdd("GET", "/api/couple/stats", (e) => {
     watch: one("SELECT COUNT(*) AS n FROM watch_history WHERE group_id = " + g),
     media: one("SELECT COUNT(*) AS n FROM media WHERE group_id = " + g),
     videos: one("SELECT COUNT(*) AS n FROM media WHERE group_id = " + g + " AND " + VIDEO),
-    mascots: one("SELECT COUNT(*) AS n FROM mascots WHERE group_id = " + g),
+    mascots: hpNum("mascots"),
   };
   out.totals.photos = out.totals.media - out.totals.videos;
 
@@ -128,10 +130,7 @@ routerAdd("GET", "/api/couple/stats", (e) => {
     memories: hpArr("by_member_memories"),
     messages: hpArr("by_member_messages"),
     moods: hpArr("by_member_moods"),
-    missYou: rows(
-      "SELECT user_uid AS uid, COALESCE(SUM(count),0) AS c FROM miss_you WHERE group_id = " + g +
-      " GROUP BY uid", { uid: "", c: 0 },
-    ).map((r) => ({ uid: r.uid, c: r.c })),
+    missYou: hpArr("by_member_miss"),
     gifts: rows(
       "SELECT sender_uid AS uid, COUNT(*) AS c FROM gifts WHERE group_id = " + g +
       " GROUP BY uid", { uid: "", c: 0 },
@@ -175,10 +174,7 @@ routerAdd("GET", "/api/couple/stats", (e) => {
       "SELECT kind AS k, COUNT(*) AS c FROM watch_history WHERE group_id = " + g +
       " GROUP BY k ORDER BY c DESC", { k: "", c: 0 },
     ).map((r) => ({ k: r.k, c: r.c })),
-    missYouWeekday: rows(
-      "SELECT user_uid AS uid, by_weekday AS w FROM miss_you WHERE group_id = " + g,
-      { uid: "", w: "" },
-    ).map((r) => ({ uid: r.uid, w: r.w })),
+    missYouWeekday: hpArr("miss_weekday"),
   };
 
   // ── Темп последних недель ─────────────────────────────────────────────────

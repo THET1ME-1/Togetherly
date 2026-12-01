@@ -458,7 +458,9 @@ class _HomeScreenState extends State<HomeScreen> {
     // Свой наряд Ту — партнёру: у него Ту в моём наряде.
     TuWearService.instance.bindGroup(_pairData.pairId);
     // Наши даты (TOG-61): одна подписка на приложение, с ней же календарь
-    // телефона узнаёт о правках партнёра.
+    // телефона узнаёт о правках партнёра. Годовщину даты считают от таймера,
+    // как «Дней вместе» в профиле.
+    PairDatesService.instance.bindTimers(_timerService);
     PairDatesService.instance.bind(_pairData.isPaired ? _pairData.pairId : '');
 
     // Платформа последнего входа. Нужна поддержке: на iOS Togetherly+ не

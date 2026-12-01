@@ -776,10 +776,9 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
   }
 
   /// Сколько дней показывает предпросмотр: прошло от даты или осталось до неё.
+  /// Тем же счётом, что карточка и главная (`timerShownDays`).
   int _daysBetween(DateTime date, bool countdown) {
-    final now = DateTime.now();
-    final diff = countdown ? date.difference(now) : now.difference(date);
-    final days = diff.inDays;
+    final days = timerShownDays(date, countdown: countdown, now: DateTime.now());
     return days < 0 ? 0 : days;
   }
 
