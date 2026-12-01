@@ -195,7 +195,9 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
 
   /// Можно ли повесить игрушку с подвесом в [u]: на хвое и не за коробкой.
   /// За коробкой её не взять — нажатие достаётся коробке (01.12.2026).
-  bool _canHang(Offset u) => xtCanHang(_svc.state?.tree.kind ?? 'fir', u.dx, u.dy) && !xtUnderBox(u + const Offset(0, 7));
+  /// Середина игрушки размера [size] висит на 7·size ниже подвеса.
+  bool _canHang(Offset u, [double size = 1]) =>
+      xtCanHang(_svc.state?.tree.kind ?? 'fir', u.dx, u.dy) && !xtUnderBox(u + Offset(0, 7 * size));
 
   Future<void> _hangAt(String toy, Offset u) async {
     if (!_canHang(u)) {
@@ -229,7 +231,21 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
     if (t == null) return;
     HapticFeedback.mediumImpact();
     final who = t.author == _me ? (widget.userData?.displayName ?? '') : widget.partnerName;
-    final off = await showToyInfo(context, toy: t, who: who);
+    // размер до правки: отказ сервера возвращает игрушку к нему
+    var saved = t.size;
+    final off = await showToyInfo(
+      context,
+      toy: t,
+      who: who,
+      onSize: (v) => _svc.previewSize(t.id, v),
+      onSizeEnd: (v) async {
+        if (await _svc.resize(t.id, v, from: saved)) {
+          saved = xtToySizeStep(v);
+        } else if (mounted) {
+          _say(xt('xt.failed'));
+        }
+      },
+    );
     if (off == true) _takeOff(t);
   }
 
@@ -238,26 +254,82 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
     _say(t.author == _me ? xt('xt.backToBox', {'toy': _name(t.toy)}) : xt('xt.backToPartner', {'toy': _name(t.toy), 'name': widget.partnerName}));
   }
 
-  void _onPanStart(DragStartDetails d) {
+  // ── одним пальцем игрушку тащат, двумя меняют ей размер ──
+  // Жест масштаба покрывает и перетаскивание: у одного распознавателя не
+  // бывает отдельных «тащить» и «растянуть». Когда палец добавился или
+  // убрался, распознаватель заканчивает жест (`pointerCount` > 0 — ещё есть
+  // пальцы) и начинает новый с другим числом пальцев.
+
+  /// Игрушка, которую растягивают двумя пальцами, и её размер до начала.
+  String? _pinchId;
+  double _pinchFrom = 1;
+
+  /// Игрушка, которую тащили, когда лёг второй палец: растягивается она.
+  String? _handoffId;
+
+  /// После двух пальцев один оставшийся ничего не тащит, пока не подняты все:
+  /// иначе, убирая пальцы, человек уносил бы игрушку с ветки.
+  bool _pinchLock = false;
+
+  /// Пальцы на ёлке и куда лёг первый: двумя пальцами растягивается игрушка
+  /// под первым (человек касается игрушки, потом добавляет второй палец), а
+  /// не под серединой между пальцами — та уходит с игрушки вбок.
+  int _fingers = 0;
+  Offset? _firstDown;
+
+  void _onScaleStart(ScaleStartDetails d) {
     final f = _frame, s = _svc.state;
     if (f == null || s == null) return;
-    final u = f.toUnits(d.localPosition);
+    final u = f.toUnits(d.localFocalPoint);
+    if (d.pointerCount >= 2) {
+      final id = _handoffId, first = _firstDown;
+      _handoffId = null;
+      final t = (id == null ? null : s.toys.where((o) => o.id == id).firstOrNull) ??
+          (first == null ? null : xtToyAt(s.tree.kind, s.toys, f.toUnits(first), yaw: _yaw)) ??
+          xtToyAt(s.tree.kind, s.toys, u, yaw: _yaw);
+      if (t == null) return;
+      HapticFeedback.selectionClick();
+      setState(() {
+        _pinchId = t.id;
+        _pinchFrom = t.size;
+      });
+      return;
+    }
+    if (_pinchLock) return;
     final t = xtToyAt(s.tree.kind, s.toys, u, yaw: _yaw);
     if (t == null) return;
     setState(() {
       _dragId = t.id;
       _dragOffset = Offset(t.x, t.y) - _still(u);
-      _ghost = XtGhost(t.toy, Offset(t.x, t.y));
+      _ghost = XtGhost(t.toy, Offset(t.x, t.y), size: t.size);
     });
   }
 
-  void _onPanUpdate(DragUpdateDetails d) {
+  void _onScaleUpdate(ScaleUpdateDetails d) {
+    final pinch = _pinchId;
+    if (pinch != null) {
+      if (d.pointerCount >= 2) _svc.previewSize(pinch, _pinchFrom * d.scale);
+      return;
+    }
     final f = _frame;
     if (_dragId == null || f == null || _ghost == null) return;
-    setState(() => _ghost = XtGhost(_ghost!.toy, _still(f.toUnits(d.localPosition)) + _dragOffset));
+    setState(() => _ghost = XtGhost(_ghost!.toy, _still(f.toUnits(d.localFocalPoint)) + _dragOffset, size: _ghost!.size));
   }
 
-  void _onPanEnd(DragEndDetails _) {
+  void _onScaleEnd(ScaleEndDetails d) {
+    final more = d.pointerCount > 0;
+    final pinch = _pinchId;
+    if (pinch != null) {
+      final from = _pinchFrom;
+      setState(() {
+        _pinchId = null;
+        _pinchLock = more;
+      });
+      final now = _svc.state?.toys.where((o) => o.id == pinch).firstOrNull?.size ?? from;
+      if ((now - from).abs() > 0.001) unawaited(_resize(pinch, now, from));
+      return;
+    }
+    if (!more) _pinchLock = false;
     final id = _dragId, g = _ghost, s = _svc.state;
     setState(() {
       _dragId = null;
@@ -266,11 +338,17 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
     if (id == null || g == null || s == null) return;
     final t = s.toys.where((o) => o.id == id).firstOrNull;
     if (t == null) return;
-    if (_canHang(g.at)) {
+    // лёг второй палец: игрушка остаётся на ветке и дальше растягивается
+    if (more) _handoffId = id;
+    if (_canHang(g.at, t.size)) {
       unawaited(_svc.move(id, (g.at.dx * 10).round() / 10, (g.at.dy * 10).round() / 10));
-    } else {
+    } else if (!more) {
       _takeOff(t);
     }
+  }
+
+  Future<void> _resize(String id, double size, double from) async {
+    if (!await _svc.resize(id, size, from: from) && mounted) _say(xt('xt.failed'));
   }
 
   // ── игрушка «в руке» тащится с плашки ──
@@ -408,14 +486,23 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                 top: stageTop,
                 width: side,
                 height: side,
-                child: GestureDetector(
+                child: Listener(
+                  // как у детектора ниже: он «прозрачный» и попаданием себя не
+                  // считает, а Listener по умолчанию верит ребёнку и пальцев не видел бы
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (e) {
+                    if (_fingers++ == 0) _firstDown = e.localPosition;
+                  },
+                  onPointerUp: (_) => _fingers = math.max(0, _fingers - 1),
+                  onPointerCancel: (_) => _fingers = math.max(0, _fingers - 1),
+                  child: GestureDetector(
                   key: _stageKey,
                   behavior: HitTestBehavior.translucent,
                   onTapUp: _onTap,
                   onLongPressStart: _onLongPress,
-                  onPanStart: _onPanStart,
-                  onPanUpdate: _onPanUpdate,
-                  onPanEnd: _onPanEnd,
+                  onScaleStart: _onScaleStart,
+                  onScaleUpdate: _onScaleUpdate,
+                  onScaleEnd: _onScaleEnd,
                   // Игрушка в руке — ёлка перестаёт качаться, чтобы вешать было
                   // точно. И пока не готовы все позы качания, ёлка стоит на
                   // средней: качаясь, она заказывала бы позы, которых ещё нет.
@@ -424,6 +511,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                     builder: (context, _, _) => XtSway(
                     calm: _pick != null ||
                         _ghost != null ||
+                        _pinchId != null ||
                         !XtTreeRaster.allReady(tree.kind,
                             garland: tree.garland, side: side, dpr: MediaQuery.devicePixelRatioOf(context), lit: !PerfAblate.off('lit')),
                     builder: (context, yaw) {
@@ -439,6 +527,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                         sways: true,
                       );
                     },
+                  ),
                   ),
                   ),
                 ),
@@ -912,35 +1001,47 @@ class _Toolbar extends StatelessWidget {
           ),
           icon: Icon(icon),
         );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(99)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              tog(Icons.star_rounded, xt('xt.star'), tree.star, onStar),
-              tog(Icons.lightbulb_rounded, xt('xt.garland'), tree.garland, onGarland),
-              tog(Icons.park_rounded, xt('xt.style'), false, onStyle),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        SizedBox(
-          height: 58,
-          child: FilledButton.icon(
-            onPressed: onToys,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    // На 320 точках со шрифтом 130% панель с «+» шире экрана (найдено
+    // 01.12.2026): там кнопка без значка, а надпись ужимается, но не режется.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: LayoutBuilder(builder: (context, c) {
+        final roomy = c.maxWidth >= 340;
+        final label = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(xt('xt.toys'), maxLines: 1, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        );
+        final style = FilledButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: roomy ? 20 : 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        );
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(99)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  tog(Icons.star_rounded, xt('xt.star'), tree.star, onStar),
+                  tog(Icons.lightbulb_rounded, xt('xt.garland'), tree.garland, onGarland),
+                  tog(Icons.park_rounded, xt('xt.style'), false, onStyle),
+                ],
+              ),
             ),
-            icon: const Icon(Icons.add_rounded),
-            label: Text(xt('xt.toys'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          ),
-        ),
-      ],
+            const SizedBox(width: 10),
+            Flexible(
+              child: SizedBox(
+                height: 58,
+                child: roomy
+                    ? FilledButton.icon(onPressed: onToys, style: style, icon: const Icon(Icons.add_rounded), label: label)
+                    : FilledButton(onPressed: onToys, style: style, child: label),
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 }

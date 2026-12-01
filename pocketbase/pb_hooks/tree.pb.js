@@ -61,7 +61,8 @@ routerAdd("GET", "/api/tree/state", (e) => {
     const rs = $app.findRecordsByFilter("tree_toys", "group_id = {:g} && season = {:s}", "created", 200, 0, { g: group, s: season });
     for (let i = 0; i < rs.length; i++) {
       const r = rs[i];
-      toys.push({ id: r.id, toy: r.getString("toy"), x: r.getFloat("x"), y: r.getFloat("y"), author: r.getString("author"), created: r.getString("created") });
+      // size 0 — запись до размеров, приложение читает как обычный (1)
+      toys.push({ id: r.id, toy: r.getString("toy"), x: r.getFloat("x"), y: r.getFloat("y"), size: r.getFloat("size"), author: r.getString("author"), created: r.getString("created") });
     }
   } catch (_) {}
   return e.json(200, { ok: true, tree: tree, toys: toys, owned: owned, seasons: seasons });
@@ -164,9 +165,34 @@ routerAdd("POST", "/api/tree/move", (e) => {
   try {
     const api = $os.getenv("CENTRIFUGO_API"), key = $os.getenv("CENTRIFUGO_API_KEY"), g = r.getString("group_id");
     if (api && key) $http.send({ method: "POST", url: api + "/publish", timeout: 3, headers: { "Content-Type": "application/json", "X-API-Key": key },
-      body: JSON.stringify({ channel: "pair:" + g, data: { event: "update", collection: "tree_toys", record: { id: r.id, collectionName: "tree_toys", group_id: g, season: r.getInt("season"), toy: r.getString("toy"), x: r.getFloat("x"), y: r.getFloat("y"), author: r.getString("author"), created: r.getString("created") } } }) });
+      body: JSON.stringify({ channel: "pair:" + g, data: { event: "update", collection: "tree_toys", record: { id: r.id, collectionName: "tree_toys", group_id: g, season: r.getInt("season"), toy: r.getString("toy"), x: r.getFloat("x"), y: r.getFloat("y"), size: r.getFloat("size"), author: r.getString("author"), created: r.getString("created") } } }) });
   } catch (_) {}
   return e.json(200, { ok: true, x: r.getFloat("x"), y: r.getFloat("y") });
+}, $apis.requireAuth());
+
+// Размер игрушки на ёлке (01.12.2026, владелец: «сделаешь функцию изменения
+// размера ёлочных игрушек на ёлке, удобно»). Менять может любой из пары, как
+// двигать. Пределы и шаг — как в приложении (`kXtToySizeMin/Max`,
+// `xtToySizeStep` в lib/models/xmas_tree.dart).
+routerAdd("POST", "/api/tree/resize", (e) => {
+  const b = e.requestInfo().body || {};
+  const id = String(b.id || "");
+  const raw = Number(b.size);
+  if (!id || !isFinite(raw) || raw <= 0) return e.json(400, { ok: false, error: "bad_size" });
+  const size = Math.round(Math.min(1.6, Math.max(0.7, raw)) * 20) / 20;
+  let r = null;
+  try { r = $app.findRecordById("tree_toys", id); } catch (_) { r = null; }
+  if (!r) return e.json(404, { ok: false, error: "not_found" });
+  const mine = e.auth.getStringSlice("group_ids") || [];
+  if (mine.indexOf(r.getString("group_id")) === -1) return e.json(403, { ok: false, error: "not_member" });
+  r.set("size", size);
+  $app.save(r);
+  try {
+    const api = $os.getenv("CENTRIFUGO_API"), key = $os.getenv("CENTRIFUGO_API_KEY"), g = r.getString("group_id");
+    if (api && key) $http.send({ method: "POST", url: api + "/publish", timeout: 3, headers: { "Content-Type": "application/json", "X-API-Key": key },
+      body: JSON.stringify({ channel: "pair:" + g, data: { event: "update", collection: "tree_toys", record: { id: r.id, collectionName: "tree_toys", group_id: g, season: r.getInt("season"), toy: r.getString("toy"), x: r.getFloat("x"), y: r.getFloat("y"), size: size, author: r.getString("author"), created: r.getString("created") } } }) });
+  } catch (_) {}
+  return e.json(200, { ok: true, size: size });
 }, $apis.requireAuth());
 
 routerAdd("POST", "/api/tree/remove", (e) => {

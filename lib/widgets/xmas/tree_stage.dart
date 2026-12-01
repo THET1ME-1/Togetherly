@@ -58,9 +58,10 @@ class XtFrame {
 
 /// Игрушка, которую сейчас тащат: бледная там, где её не повесить.
 class XtGhost {
-  const XtGhost(this.toy, this.at);
+  const XtGhost(this.toy, this.at, {this.size = 1});
   final String toy;
   final Offset at; // точка подвеса в единицах ёлки
+  final double size; // размер игрушки (TreeToy.size)
 }
 
 /// Ёлка пары: слои из каталога стопкой (основа, ярусы снизу вверх, звезда), а
@@ -134,7 +135,7 @@ class TreeStage extends StatelessWidget {
             for (var i = tiers - 1; i >= 0; i--) ...[
               layer('t$i'),
               for (final (t, h) in byTier[i] ?? const <(TreeToy, XtHang)>[])
-                _toy(f, t.toy, h.screen, h.scale, key: ValueKey(t.id)),
+                _toy(f, t.toy, h.screen, h.scale * t.size, key: ValueKey(t.id)),
             ],
             if (tree.star) layer('star'),
             // Прозрачность — внутри Positioned: Opacity вокруг него ломала
@@ -142,7 +143,8 @@ class TreeStage extends StatelessWidget {
             // выпущенной сборке вместо ёлки вставал серый прямоугольник, как
             // только игрушку начинали тянуть (владелец, 27.11.2026).
             if (ghost != null)
-              _toy(f, ghost!.toy, ghost!.at, 0.15, opacity: xtCanHang(kind, ghost!.at.dx, ghost!.at.dy) && !xtUnderBox(ghost!.at + const Offset(0, 7)) ? 1 : 0.4),
+              _toy(f, ghost!.toy, ghost!.at, 0.15 * ghost!.size,
+                  opacity: xtCanHang(kind, ghost!.at.dx, ghost!.at.dy) && !xtUnderBox(ghost!.at + Offset(0, 7 * ghost!.size)) ? 1 : 0.4),
           ],
         ),
       ),
@@ -232,7 +234,7 @@ class _LayerPainter extends CustomPainter {
 
 /// Какая игрушка под пальцем: точка касания попала в тело игрушки (подвес и
 /// чуть ниже) на ёлке, повёрнутой на [yaw]. Верхние по рисунку проверяются
-/// первыми.
+/// первыми. Увеличенная игрушка висит ниже и ловит шире.
 TreeToy? xtToyAt(String kind, List<TreeToy> toys, Offset units, {double yaw = kXtYaw}) {
   TreeToy? best;
   var bd = 1e9;
@@ -241,8 +243,10 @@ TreeToy? xtToyAt(String kind, List<TreeToy> toys, Offset units, {double yaw = kX
     if (a == null) continue;
     final h = xtHangPoint(kind, a, yaw: yaw);
     if (h.visible < -0.05) continue;
-    final c = h.screen + Offset(0, 7 * h.scale / 0.15);
-    final d = (c - units).distanceSquared;
+    final c = h.screen + Offset(0, 7 * t.size * h.scale / 0.15);
+    // близость считается в долях игрушки: из двух перекрытых берётся та,
+    // к чьей середине палец ближе по её же размеру
+    final d = (c - units).distanceSquared / (t.size * t.size);
     if (d < 48 && d < bd) {
       bd = d;
       best = t;

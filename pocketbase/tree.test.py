@@ -166,6 +166,22 @@ def main():
         # до хвои над коробкой (35, 80.5) по таблице tree_lift.js
         st, r = api("/api/tree/move", {"id": hung[0], "x": 35, "y": 82}, him["token"])
         check("сдвиг за коробку поднят над ней", st == 200 and r.get("x") == 35 and r.get("y") == 80.5, f"{st} {r}")
+
+        log("=== 3а. размер ===")
+        st, r = api("/api/tree/resize", {"id": hung[0], "size": 1.33}, him["token"])
+        check("партнёр меняет размер, шаг 0,05", st == 200 and r.get("size") == 1.35, f"{st} {r}")
+        st, r = api("/api/tree/resize", {"id": hung[0], "size": 9}, her["token"])
+        check("больше предела — до предела", st == 200 and r.get("size") == 1.6, f"{st} {r}")
+        st, r = api("/api/tree/resize", {"id": hung[0], "size": 0}, her["token"])
+        check("ноль отвергнут", st == 400, f"{st} {r}")
+        st, r = api("/api/tree/resize", {"id": hung[0], "size": 1.2}, other["token"])
+        check("чужой не меняет размер", st == 403, f"{st} {r}")
+        st, s = api(f"/api/tree/state?group={pair}&season={S}", None, him["token"])
+        sized = {t["id"]: t.get("size") for t in s.get("toys", [])}
+        check("размер в состоянии ёлки, у нетронутой 0", sized.get(hung[0]) == 1.6 and sized.get(hung[1]) == 0, str(sized))
+        st, r = api("/api/tree/move", {"id": hung[0], "x": 33.3, "y": 44.4}, him["token"])
+        st, s = api(f"/api/tree/state?group={pair}&season={S}", None, her["token"])
+        check("сдвиг размер не сбрасывает", [t.get("size") for t in s.get("toys", []) if t["id"] == hung[0]] == [1.6], str(s.get("toys")))
         st, r = api("/api/tree/remove", {"id": hung[0]}, him["token"])
         check("партнёр снимает её игрушку", st == 200, f"{st} {r}")
         st, r = api("/api/tree/remove", {"id": hung[0]}, her["token"])
@@ -204,11 +220,14 @@ def main():
             hung.append(rec["id"])
             got = listen_pair(him, pair, lambda: (
                 api("/api/tree/move", {"id": rec["id"], "x": 46, "y": 59}, her["token"]),
+                api("/api/tree/resize", {"id": rec["id"], "size": 1.25}, her["token"]),
                 api("/api/tree/set", {"group": pair, "season": S, "star": False}, her["token"]),
                 api("/api/tree/remove", {"id": rec["id"]}, her["token"]),
             ))
             ev = [(d.get("event"), d.get("collection")) for d in got]
             check("сдвиг, звезда и снятие пришли партнёру", ("update", "tree_toys") in ev and ("update", "pair_trees") in ev and ("delete", "tree_toys") in ev, str(ev))
+            sizes = [d["record"].get("size") for d in got if d.get("collection") == "tree_toys" and d.get("event") == "update"]
+            check("новый размер пришёл партнёру", 1.25 in sizes, str(sizes))
 
         log("=== 6. покупка и закрытые поля ===")
         st, r = api("/api/toys/buy", {"key": "disco"}, her["token"])

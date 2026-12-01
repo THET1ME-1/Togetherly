@@ -26,6 +26,8 @@ const Map<String, String> xmasZh = {
   'xt.who': '挂的人：{name} · {date}',
   'xt.takeOff': '取下',
   'xt.done': '好了',
+  'xt.size': '大小',
+  'xt.sizeHint': '也可以直接在树上用两根手指调整大小。',
   'xt.mine': '我的 · {n}',
   'xt.more': '更多 · {n}',
   'xt.cat.all': '全部',

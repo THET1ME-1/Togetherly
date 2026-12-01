@@ -12,6 +12,7 @@
     {"name": "toy", "type": "text", "max": 30},
     {"name": "x", "type": "number"},
     {"name": "y", "type": "number"},
+    {"name": "size", "type": "number"},
     {"name": "author", "type": "text", "max": 40},
     {"name": "created", "type": "autodate", "onCreate": true, "onUpdate": false},
     {"name": "updated", "type": "autodate", "onCreate": true, "onUpdate": true}

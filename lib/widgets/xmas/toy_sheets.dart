@@ -399,16 +399,25 @@ class _ToyPickerState extends State<_ToyPicker> {
   }
 }
 
-/// Лист повешенной игрушки: кто и когда повесил, «Снять» и «Готово».
-Future<bool?> showToyInfo(BuildContext context, {required TreeToy toy, required String who}) {
+/// Лист повешенной игрушки: кто и когда повесил, ползунок размера, «Снять» и
+/// «Готово». [onSize] — размер, пока ползунок тянут (игрушка на ёлке меняется
+/// на глазах), [onSizeEnd] — когда отпустили (сохранить).
+Future<bool?> showToyInfo(
+  BuildContext context, {
+  required TreeToy toy,
+  required String who,
+  void Function(double size)? onSize,
+  void Function(double size)? onSizeEnd,
+}) {
   final lang = LocaleService.instance.language.code;
   final t = CatalogService.instance.xmasToy(toy.toy);
   final date = toy.created == null ? '' : LocaleService.current.dayLogDate(toy.created!.toLocal());
+  var size = toy.size;
   return showAppSheet<bool>(
     context,
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
-      return SheetScaffold(
+      return StatefulBuilder(builder: (ctx, setSheet) => SheetScaffold(
         bottom: Row(
           children: [
             Expanded(
@@ -442,10 +451,39 @@ Future<bool?> showToyInfo(BuildContext context, {required TreeToy toy, required 
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
             ),
+            if (onSizeEnd != null) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(child: Text(xt('xt.size'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: cs.onSurface))),
+                  Text(
+                    '${(size * 100).round()} %',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ],
+              ),
+              Slider(
+                value: size,
+                min: kXtToySizeMin,
+                max: kXtToySizeMax,
+                // шаг 0,05: столько же хранит сервер
+                divisions: ((kXtToySizeMax - kXtToySizeMin) * 20).round(),
+                onChanged: (v) {
+                  setSheet(() => size = v);
+                  onSize?.call(v);
+                },
+                onChangeEnd: onSizeEnd,
+              ),
+              Text(
+                xt('xt.sizeHint'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+              ),
+            ],
             const SizedBox(height: 4),
           ],
         ),
-      );
+      ));
     },
   );
 }

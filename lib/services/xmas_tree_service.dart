@@ -147,6 +147,36 @@ class XmasTreeService extends ChangeNotifier {
     }
   }
 
+  /// Размер на экране, пока палец тянет: без запроса, сохраняет [resize].
+  void previewSize(String id, double size) {
+    final s = _state;
+    if (s == null) return;
+    final v = size.clamp(kXtToySizeMin, kXtToySizeMax).toDouble();
+    _state = s.copyWith(toys: [for (final t in s.toys) t.id == id ? t.resized(v) : t]);
+    notifyListeners();
+  }
+
+  /// Сохранить размер игрушки. [from] — размер до начала правки: при отказе
+  /// сервера игрушка возвращается к нему.
+  Future<bool> resize(String id, double size, {required double from}) async {
+    final s = _state;
+    if (s == null) return false;
+    final v = xtToySizeStep(size);
+    _state = s.copyWith(toys: [for (final t in s.toys) t.id == id ? t.resized(v) : t]);
+    notifyListeners();
+    try {
+      await PocketBaseService().pb.send('/api/tree/resize', method: 'POST', body: {'id': id, 'size': v});
+      return true;
+    } catch (_) {
+      final now = _state;
+      if (now != null) {
+        _state = now.copyWith(toys: [for (final t in now.toys) t.id == id ? t.resized(from) : t]);
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
   Future<bool> remove(String id) async {
     final s = _state;
     if (s == null) return false;

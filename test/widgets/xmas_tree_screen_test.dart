@@ -233,4 +233,116 @@ void main() {
     expect(avatars.firstWhere((a) => a.uid == 'p1').liveUrl, 'pb://media/x/ava.jpg');
     await tester.pump(const Duration(seconds: 3));
   });
+
+  // 01.12.2026, владелец: «сделаешь функцию изменения размера ёлочных
+  // игрушек на ёлке, удобно». Двумя пальцами прямо на ёлке и ползунком в
+  // листе игрушки. Сервера в тесте нет: после отпускания размер
+  // возвращается и всплывает «Не получилось» — так видно, что запрос ушёл.
+  group('размер игрушки', () {
+    setUp(() {
+      XmasTreeService.instance.debugSet(
+        group: 'g',
+        season: 2026,
+        me: 'me',
+        state: TreeState(
+          toys: [TreeToy(id: 't1', toy: 'red', x: 50, y: 50, author: 'me', created: DateTime.utc(2026, 12, 3))],
+          owned: const {'red': 2},
+          seasons: const [2026],
+        ),
+      );
+    });
+    double toyWidth(WidgetTester tester) => tester.getSize(find.byKey(const ValueKey('t1'))).width;
+
+    testWidgets('двумя пальцами игрушка растёт на глазах', (tester) async {
+      final r = await open(tester);
+      final before = toyWidth(tester);
+      final c = at(r, 50, 50 + 7);
+      final a = await tester.startGesture(c - const Offset(10, 0), pointer: 1);
+      final b = await tester.startGesture(c + const Offset(10, 0), pointer: 2);
+      await tester.pump(const Duration(milliseconds: 50));
+      for (var i = 1; i <= 10; i++) {
+        await a.moveBy(const Offset(-3, 0));
+        await b.moveBy(const Offset(3, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(toyWidth(tester), greaterThan(before * 1.3));
+      expect(tester.takeException(), isNull);
+      await a.up();
+      await b.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Не получилось. Проверь связь и попробуй ещё раз.'), findsOneWidget);
+      expect(toyWidth(tester), closeTo(before, 0.5));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('тащил одним пальцем, положил второй — игрушка не снимается, а растягивается', (tester) async {
+      final r = await open(tester);
+      final before = toyWidth(tester);
+      final c = at(r, 50, 50 + 7);
+      final a = await tester.startGesture(c, pointer: 1);
+      for (var i = 0; i < 4; i++) {
+        await a.moveBy(const Offset(2, 1));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final b = await tester.startGesture(c + const Offset(24, 0), pointer: 2);
+      await tester.pump(const Duration(milliseconds: 16));
+      // первые шаги уходят на порог распознавателя, растягивать он начинает после
+      for (var i = 0; i < 20; i++) {
+        await b.moveBy(const Offset(4, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(XmasTreeService.instance.state!.toys.map((t) => t.id), ['t1']);
+      expect(toyWidth(tester), greaterThan(before * 1.2));
+      // убрал второй палец, первым повёл в сторону — игрушка не уезжает с ветки
+      await b.up();
+      await tester.pump(const Duration(milliseconds: 16));
+      for (var i = 0; i < 10; i++) {
+        await a.moveBy(const Offset(-12, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await a.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(XmasTreeService.instance.state!.toys.map((t) => t.id), ['t1']);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('лист с ползунком влезает в 320 точек со шрифтом 1,3', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final theme = buildAppTheme(kPalettes[0], Brightness.light);
+      await tester.pumpWidget(MaterialApp(
+        theme: ProfileTheme.themeFor(theme),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!),
+        home: XmasTreeScreen(theme: theme, groupId: 'g', season: 2026, partnerName: 'Дима'),
+      ));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.longPressAt(at(tester.getRect(find.byType(TreeStage)), 50, 50 + 7));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(Slider), findsOneWidget);
+      expect(find.text('Размер можно менять и двумя пальцами прямо на ёлке.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('в листе игрушки ползунок «Размер» меняет её на ёлке', (tester) async {
+      final r = await open(tester);
+      final before = toyWidth(tester);
+      await tester.longPressAt(at(r, 50, 50 + 7));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Размер'), findsOneWidget);
+      final g = await tester.startGesture(tester.getCenter(find.byType(Slider)));
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.moveBy(const Offset(120, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(toyWidth(tester), greaterThan(before * 1.15));
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Не получилось. Проверь связь и попробуй ещё раз.'), findsOneWidget);
+      expect(toyWidth(tester), closeTo(before, 0.5));
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
 }

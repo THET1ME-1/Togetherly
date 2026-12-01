@@ -26,6 +26,8 @@ const Map<String, String> xmasUk = {
   'xt.who': 'Хто повісив: {name} · {date}',
   'xt.takeOff': 'Зняти',
   'xt.done': 'Готово',
+  'xt.size': 'Розмір',
+  'xt.sizeHint': 'Розмір можна змінювати й двома пальцями просто на ялинці.',
   'xt.mine': 'Мої · {n}',
   'xt.more': 'Ще · {n}',
   'xt.cat.all': 'Усі',

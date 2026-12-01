@@ -46,11 +46,12 @@ class PairTree {
 
 /// Игрушка на ёлке: точка подвеса в единицах холста ёлки −8…108 и автор.
 class TreeToy {
-  const TreeToy({required this.id, required this.toy, required this.x, required this.y, required this.author, this.created});
+  const TreeToy({required this.id, required this.toy, required this.x, required this.y, required this.author, this.created, this.size = 1});
 
   static TreeToy? fromJson(Map<String, dynamic> j) {
     final id = j['id'], toy = j['toy'];
     if (id is! String || toy is! String || id.isEmpty || toy.isEmpty) return null;
+    final size = j['size'];
     return TreeToy(
       id: id,
       toy: toy,
@@ -58,6 +59,8 @@ class TreeToy {
       y: (j['y'] as num?)?.toDouble() ?? 50,
       author: j['author'] as String? ?? '',
       created: DateTime.tryParse((j['created'] as String? ?? '').replaceFirst(' ', 'T')),
+      // ноль — запись до размеров (поле числа в PocketBase пустым не бывает)
+      size: size is num && size > 0 ? size.toDouble().clamp(kXtToySizeMin, kXtToySizeMax) : 1,
     );
   }
 
@@ -68,8 +71,22 @@ class TreeToy {
   final String author;
   final DateTime? created;
 
-  TreeToy moved(double x, double y) => TreeToy(id: id, toy: toy, x: x, y: y, author: author, created: created);
+  /// Размер от обычного (1): человек растягивает игрушку двумя пальцами или
+  /// ползунком в её листе (01.12.2026). Подвес остаётся на месте, игрушка
+  /// растёт вниз.
+  final double size;
+
+  TreeToy moved(double x, double y) => TreeToy(id: id, toy: toy, x: x, y: y, author: author, created: created, size: size);
+  TreeToy resized(double size) => TreeToy(id: id, toy: toy, x: x, y: y, author: author, created: created, size: size);
 }
+
+/// Пределы размера игрушки: меньше — не разглядеть и не попасть пальцем,
+/// больше — закрывает соседние ветки. Те же числа на сервере (`tree.pb.js`).
+const double kXtToySizeMin = 0.7;
+const double kXtToySizeMax = 1.6;
+
+/// Размер, который уходит на сервер: шагами по 0,05 и в пределах.
+double xtToySizeStep(double s) => ((s.clamp(kXtToySizeMin, kXtToySizeMax) * 20).round() / 20).clamp(kXtToySizeMin, kXtToySizeMax);
 
 /// Ответ `/api/tree/state`.
 class TreeState {
