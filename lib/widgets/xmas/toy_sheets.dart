@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/coin_image.dart';
 import '../../l10n/xmas_text.dart';
 import '../../models/xmas_tree.dart';
 import '../../services/catalog_service.dart';
@@ -271,7 +272,8 @@ class _ToyPickerState extends State<_ToyPicker> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.toll_rounded, size: 13, color: cs.onPrimaryContainer),
+                            // монета Ту, как в гардеробе: кадр без анимации — плиток в сетке много
+                            const CoinImage(side: 16, animated: false),
                             const SizedBox(width: 3),
                             Text('$price'),
                           ],
