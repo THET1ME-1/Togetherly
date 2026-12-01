@@ -1697,6 +1697,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           myUid: widget.userData.uid,
           startDate: widget.pairData.startDate,
           anniversaryDate: widget.pairData.anniversaryDate,
+          timerStart: widget.timerService.systemTimer?.startDate,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

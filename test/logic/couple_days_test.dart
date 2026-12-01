@@ -320,4 +320,18 @@ void main() {
       );
     });
   });
+
+  // Статистика пары считала «до годовщины» от годовщины профиля или дня
+  // коннекта, а «дней вместе» без таймера: 42 дня и 323 до годовщины при 88
+  // днях в профиле (обращение 684, 01.12.2026).
+  group('дней до годовщины', () {
+    test('ближайший такой же день, сегодня — ноль', () {
+      expect(daysToNextAnniversary(DateTime(2026, 7, 2, 22, 25), now: DateTime(2026, 12, 1, 2, 6)), 213);
+      expect(daysToNextAnniversary(DateTime(2025, 12, 1), now: DateTime(2026, 12, 1, 23)), 0);
+      expect(daysToNextAnniversary(DateTime(2025, 11, 30), now: DateTime(2026, 12, 1)), 364);
+    });
+    test('29 февраля в обычный год — 1 марта', () {
+      expect(daysToNextAnniversary(DateTime(2024, 2, 29), now: DateTime(2027, 2, 27)), 2);
+    });
+  });
 }

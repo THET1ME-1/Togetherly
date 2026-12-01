@@ -90,6 +90,15 @@ int daysSinceStart(DateTime? start, DateTime now) {
   return days < 0 ? 0 : days;
 }
 
+/// Сколько дней до ближайшей годовщины начала [start]; в сам день — 0.
+/// 29 февраля в обычный год приходится на 1 марта (так нормализует `DateTime`).
+int daysToNextAnniversary(DateTime start, {DateTime? now}) {
+  final today = _dayOf(now ?? DateTime.now());
+  var next = DateTime(today.year, start.month, start.day);
+  if (next.isBefore(today)) next = DateTime(today.year + 1, start.month, start.day);
+  return calendarDaysBetween(today, next);
+}
+
 /// Предлагать ли вести «Дни вместе» от только что введённой годовщины.
 ///
 /// Раньше предлагали только перенос НАЗАД: годовщина раньше даты таймера.

@@ -36,6 +36,7 @@ class CoupleStatsScreen extends StatefulWidget {
     required this.myUid,
     this.startDate,
     this.anniversaryDate,
+    this.timerStart,
   });
 
   final AppTheme theme;
@@ -43,6 +44,10 @@ class CoupleStatsScreen extends StatefulWidget {
   final String myUid;
   final DateTime? startDate;
   final DateTime? anniversaryDate;
+
+  /// Дата системного таймера «Дней вместе». Без неё экран считал от дня
+  /// коннекта и расходился с профилем: 42 дня против 88 (обращение 684).
+  final DateTime? timerStart;
 
   @override
   State<CoupleStatsScreen> createState() => _CoupleStatsScreenState();
@@ -212,7 +217,7 @@ class _CoupleStatsScreenState extends State<CoupleStatsScreen> {
       daysTogether: coupleDaysTogether(
         groupStart: widget.startDate ?? s.startDate,
         anniversary: widget.anniversaryDate,
-        timerStart: null,
+        timerStart: widget.timerStart,
       ),
       daysToAnniversary: _daysToAnniversary(),
     ));
@@ -369,7 +374,7 @@ class _CoupleStatsScreenState extends State<CoupleStatsScreen> {
     final days = coupleDaysTogether(
           groupStart: widget.startDate ?? s.startDate,
           anniversary: widget.anniversaryDate,
-          timerStart: null,
+          timerStart: widget.timerStart,
         ) ??
         0;
 
@@ -455,14 +460,15 @@ class _CoupleStatsScreenState extends State<CoupleStatsScreen> {
     );
   }
 
+  /// До годовщины начала отношений — той же даты, от которой «Дней вместе»
+  /// и годовщина в «Наших датах».
   int _daysToAnniversary() {
-    final date = widget.anniversaryDate ?? widget.startDate ?? _stats?.startDate;
-    if (date == null) return 0;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    var next = DateTime(now.year, date.month, date.day);
-    if (next.isBefore(today)) next = DateTime(now.year + 1, date.month, date.day);
-    return next.difference(today).inDays;
+    final date = coupleStartDate(
+      timerStart: widget.timerStart,
+      groupStart: widget.startDate ?? _stats?.startDate,
+      anniversary: widget.anniversaryDate,
+    );
+    return date == null ? 0 : daysToNextAnniversary(date);
   }
 
   // ── 2. Итоги ──────────────────────────────────────────────────────────────
@@ -1416,6 +1422,7 @@ Future<void> openCoupleStats(
   required String myUid,
   DateTime? startDate,
   DateTime? anniversaryDate,
+  DateTime? timerStart,
 }) async {
   switch (PlusService.instance.gate) {
     case PlusGate.hidden:
@@ -1443,6 +1450,7 @@ Future<void> openCoupleStats(
         myUid: myUid,
         startDate: startDate,
         anniversaryDate: anniversaryDate,
+        timerStart: timerStart,
       ),
       settings: const RouteSettings(name: '/couple_stats'),
     ),
