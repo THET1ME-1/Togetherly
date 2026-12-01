@@ -63,6 +63,7 @@ import '../services/pocketbase_service.dart';
 import '../services/rewarded_ad_service.dart';
 import '../utils/canvas_pinch.dart';
 import '../theme/app_theme.dart';
+import '../services/newcomer.dart';
 import '../services/ui_prefs.dart';
 import '../theme/motion.dart';
 import '../theme/profile_theme.dart';
@@ -919,7 +920,7 @@ class _DrawScreenState extends State<DrawScreen>
   /// человек водит по холсту, а следа нет.
   Future<void> _maybeShowSelectHint() async {
     final p = await SharedPreferences.getInstance();
-    if (p.getBool(UiPrefs.kSelectToolHintSeen) ?? false) return;
+    if (!Newcomer.now || (p.getBool(UiPrefs.kSelectToolHintSeen) ?? false)) return;
     await p.setBool(UiPrefs.kSelectToolHintSeen, true);
     if (!mounted) return;
     _showMessage(LocaleService.current.selectToolHint);

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:pocketbase/pocketbase.dart';
 
+import '../utils/notification_permission.dart';
 import '../models/chat_msg.dart';
 import '../models/avatar_frame.dart';
 import '../models/gift.dart';
@@ -69,7 +70,7 @@ class PbPushService {
   Future<void> init() async {
     if (_inited) return;
     const android = AndroidInitializationSettings('@drawable/ic_notification');
-    const ios = DarwinInitializationSettings();
+    const ios = kDarwinInitNoAsk;
     await _ln.initialize(
       settings: const InitializationSettings(android: android, iOS: ios),
     );
@@ -83,7 +84,7 @@ class PbPushService {
         importance: Importance.high,
       ),
     );
-    await androidImpl?.requestNotificationsPermission();
+    await requestNotificationPermissionSafely(androidImpl);
     _inited = true;
   }
 

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
+import '../utils/notification_permission.dart';
 import '../dict_strings.dart';
 import 'centrifugo_service.dart';
 import 'fcm_service.dart';
@@ -154,7 +155,9 @@ class PushBackgroundService {
       // (без разрешения на А13+ просто не будет видимого баннера).
       try {
         final perm = await FlutterForegroundTask.checkNotificationPermission();
-        if (perm != NotificationPermission.granted) {
+        // Окно — только когда главная открыла шлагбаум (`askNotificationsNow`),
+        // не поверх входа и кода приглашения.
+        if (perm != NotificationPermission.granted && notificationAskIsOpen) {
           await FlutterForegroundTask.requestNotificationPermission();
         }
       } catch (e) {

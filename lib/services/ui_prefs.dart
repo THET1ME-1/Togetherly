@@ -2,6 +2,8 @@ import '../models/chat_look.dart';
 import '../models/chat_reaction.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'newcomer.dart';
+
 /// Лёгкие локальные UI-настройки (без сервера). Единый источник ключей, чтобы
 /// главный экран и настройки читали/писали одно и то же.
 class UiPrefs {
@@ -225,7 +227,10 @@ class UiPrefs {
   static String hintKey(String name) =>
       name == 'side_action' ? kSideActionHintSeen : 'hint_${name}_seen';
 
+  /// Давний аккаунт подсказок не видит вовсе ([Newcomer]): после
+  /// переустановки отметки пусты, и он проходил бы их заново.
   static Future<bool> hintSeen(String name) async {
+    if (!Newcomer.now) return true;
     final p = await SharedPreferences.getInstance();
     return p.getBool(hintKey(name)) ?? false;
   }

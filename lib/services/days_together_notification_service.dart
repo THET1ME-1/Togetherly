@@ -82,7 +82,7 @@ class DaysTogetherNotificationService {
     const androidSettings = AndroidInitializationSettings(
       '@drawable/ic_notification',
     );
-    const iosSettings = DarwinInitializationSettings();
+    const iosSettings = kDarwinInitNoAsk;
     const settings = InitializationSettings(
       android: androidSettings,
       iOS: iosSettings,
@@ -104,10 +104,9 @@ class DaysTogetherNotificationService {
     );
 
     if (Platform.isIOS || Platform.isMacOS) {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              IOSFlutterLocalNotificationsPlugin>()
-          ?.requestPermissions(alert: true, badge: false, sound: false);
+      await requestIosNotificationPermissionSafely(
+          _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>(),
+          badge: false, sound: false);
     }
 
     _initialized = true;

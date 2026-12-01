@@ -26,6 +26,16 @@ class HintQueue {
 
   final List<_Pending> _queue = [];
   bool _running = false;
+  final List<Completer<void>> _idle = [];
+
+  /// Дождаться, когда подсказок не останется: после них главная просит
+  /// разрешение на уведомления, а не поверх облачка Ту.
+  Future<void> whenIdle() {
+    if (!_running && _queue.isEmpty) return Future<void>.value();
+    final c = Completer<void>();
+    _idle.add(c);
+    return c.future;
+  }
 
   /// Пауза между подсказками: без неё вторая появляется в тот же кадр, и
   /// человек видит подмену пузыря, а не новую подсказку.
@@ -93,6 +103,15 @@ class HintQueue {
   void reset() {
     _queue.clear();
     _running = false;
+    _wakeIdle();
+  }
+
+  void _wakeIdle() {
+    final waiting = List<Completer<void>>.of(_idle);
+    _idle.clear();
+    for (final c in waiting) {
+      if (!c.isCompleted) c.complete();
+    }
   }
 
   Future<void> _pump() async {
@@ -142,6 +161,7 @@ class HintQueue {
       }
     } finally {
       _running = false;
+      if (_queue.isEmpty) _wakeIdle();
     }
   }
 }

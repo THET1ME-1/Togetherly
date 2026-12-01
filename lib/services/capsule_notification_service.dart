@@ -70,7 +70,7 @@ class CapsuleNotificationService {
     tz.initializeTimeZones();
     const androidSettings =
         AndroidInitializationSettings('@drawable/ic_notification');
-    const iosSettings = DarwinInitializationSettings();
+    const iosSettings = kDarwinInitNoAsk;
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: androidSettings,
@@ -96,10 +96,9 @@ class CapsuleNotificationService {
       ),
     );
     if (Platform.isIOS || Platform.isMacOS) {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              IOSFlutterLocalNotificationsPlugin>()
-          ?.requestPermissions(alert: true, badge: true, sound: true);
+      await requestIosNotificationPermissionSafely(
+          _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>(),
+          badge: true, sound: true);
     }
     _initialized = true;
   }

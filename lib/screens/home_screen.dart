@@ -89,6 +89,7 @@ import '../services/centrifugo_service.dart';
 import '../services/locale_service.dart';
 import '../services/rate_limiter_service.dart';
 import '../services/hint_calm.dart';
+import '../utils/notification_permission.dart';
 import '../services/mascot_guide_service.dart';
 import '../services/hint_queue.dart';
 import '../services/ui_prefs.dart';
@@ -2182,6 +2183,24 @@ class _HomeScreenState extends State<HomeScreen> {
   /// того, как закрыли предыдущую. Порядок здесь и есть порядок показа: сперва
   /// боковая кнопка (она старше всех), потом запись ролика, потом экран
   /// «Скучаю».
+
+  /// Системное окно «Разрешить уведомления» — на главной, когда подсказки
+  /// кончились и стало спокойно, один раз за запуск. Прежде его звали службы
+  /// при входе, и окно всплывало поверх кода приглашения (01.12.2026, владелец:
+  /// «не вовремя постоянно уведомление всплывает»).
+  static bool _notificationsAsked = false;
+  Future<void> _askNotificationsWhenCalm(bool Function() ready) async {
+    if (_notificationsAsked) return;
+    _notificationsAsked = true;
+    await HintQueue.instance.whenIdle();
+    final calm = await HintCalm.instance.waitCalm(ready);
+    if (!calm || !mounted) {
+      _notificationsAsked = false;
+      return;
+    }
+    await askNotificationsNow();
+  }
+
   Future<void> _queueHints() async {
     if (!mounted || _selectedNavIndex != 0) return;
     final s = LocaleService.current;
@@ -2234,6 +2253,7 @@ class _HomeScreenState extends State<HomeScreen> {
         theme: _t,
         ready: soloOnHome,
       );
+      unawaited(_askNotificationsWhenCalm(soloOnHome));
       return;
     }
     // Главная должна быть верхним экраном: поверх неё не открыт экран Плюса,
@@ -2244,6 +2264,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _selectedNavIndex == 0 &&
         (ModalRoute.of(context)?.isCurrent ?? true);
     HintCalm.instance.homeShown();
+    unawaited(_askNotificationsWhenCalm(onHome));
 
     // Чаще всего в поддержку спрашивают, как поменять дату отношений и как
     // завести таймер, поэтому Ту начинает с них.

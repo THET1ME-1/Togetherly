@@ -46,7 +46,7 @@ class InviteReminderService {
 
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@drawable/ic_notification'),
-      iOS: DarwinInitializationSettings(),
+      iOS: kDarwinInitNoAsk,
     );
     await _plugin.initialize(settings: settings);
 
@@ -62,10 +62,9 @@ class InviteReminderService {
     );
 
     if (Platform.isIOS || Platform.isMacOS) {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              IOSFlutterLocalNotificationsPlugin>()
-          ?.requestPermissions(alert: true, badge: true, sound: true);
+      await requestIosNotificationPermissionSafely(
+          _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>(),
+          badge: true, sound: true);
     }
 
     _initialized = true;

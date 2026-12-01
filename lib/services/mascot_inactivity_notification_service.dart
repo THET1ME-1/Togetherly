@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../utils/notification_permission.dart';
 import '../dict_strings.dart';
 import '../models/tu_wear.dart';
 import 'catalog_service.dart';
@@ -39,7 +40,7 @@ class MascotInactivityNotificationService {
     const androidSettings = AndroidInitializationSettings(
       '@drawable/ic_notification',
     );
-    const iosSettings = DarwinInitializationSettings();
+    const iosSettings = kDarwinInitNoAsk;
 
     const settings = InitializationSettings(
       android: androidSettings,

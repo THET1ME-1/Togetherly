@@ -51,7 +51,7 @@ class CelebrationNotificationService {
     const androidSettings = AndroidInitializationSettings(
       '@drawable/ic_notification',
     );
-    const iosSettings = DarwinInitializationSettings();
+    const iosSettings = kDarwinInitNoAsk;
     const settings = InitializationSettings(
       android: androidSettings,
       iOS: iosSettings,
@@ -70,10 +70,9 @@ class CelebrationNotificationService {
     );
 
     if (Platform.isIOS) {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              IOSFlutterLocalNotificationsPlugin>()
-          ?.requestPermissions(alert: true, badge: true, sound: true);
+      await requestIosNotificationPermissionSafely(
+          _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>(),
+          badge: true, sound: true);
     }
 
     _initialized = true;
