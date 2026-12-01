@@ -8,6 +8,7 @@ import 'package:love_app/services/locale_service.dart';
 import 'package:love_app/services/xmas_tree_service.dart';
 import 'package:love_app/theme/app_palettes.dart';
 import 'package:love_app/theme/profile_theme.dart';
+import 'package:love_app/widgets/avatar_widget.dart';
 import 'package:love_app/widgets/xmas/toy_boxes.dart' show xtUnderBox;
 import 'package:love_app/widgets/xmas/tree_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -214,5 +215,22 @@ void main() {
       expect(find.byType(SegmentedButton<bool>), findsNothing);
       await tester.pump(const Duration(seconds: 3));
     });
+  });
+
+  // 01.12.2026, владелец: «почему справа нет аватарок» — в шапке стояли буквы.
+  testWidgets('в шапке аватарки обоих, а не буквы', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final theme = buildAppTheme(kPalettes[0], Brightness.light);
+    await tester.pumpWidget(MaterialApp(
+      theme: ProfileTheme.themeFor(theme),
+      home: XmasTreeScreen(theme: theme, groupId: 'g', season: 2026, partnerName: 'Дима',
+          partnerUid: 'p1', partnerAvatarUrl: 'pb://media/x/ava.jpg'),
+    ));
+    await tester.pump(const Duration(milliseconds: 500));
+    final avatars = tester.widgetList<AvatarWidget>(find.byType(AvatarWidget)).toList();
+    expect(avatars.map((a) => a.uid), containsAll(['me', 'p1']));
+    expect(avatars.firstWhere((a) => a.uid == 'p1').liveUrl, 'pb://media/x/ava.jpg');
+    await tester.pump(const Duration(seconds: 3));
   });
 }

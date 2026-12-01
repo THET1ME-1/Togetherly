@@ -17,12 +17,14 @@ import 'tree_sway.dart';
 /// Строка «Наши ёлки» в профиле, раздел «Отношения»: видна в декабре и потом,
 /// когда у пары уже есть хоть одна ёлка.
 class OurTreesRow extends StatefulWidget {
-  const OurTreesRow({super.key, required this.theme, required this.groupId, required this.partnerName, required this.userData});
+  const OurTreesRow({super.key, required this.theme, required this.groupId, required this.partnerName, required this.userData, this.partnerUid = '', this.partnerAvatarUrl = ''});
 
   final AppTheme theme;
   final String groupId;
   final String partnerName;
   final UserData userData;
+  final String partnerUid;
+  final String partnerAvatarUrl;
 
   @override
   State<OurTreesRow> createState() => _OurTreesRowState();
@@ -62,7 +64,7 @@ class _OurTreesRowState extends State<OurTreesRow> {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => OurTreesScreen(theme: widget.theme, groupId: widget.groupId, partnerName: widget.partnerName, userData: widget.userData),
+                builder: (_) => OurTreesScreen(theme: widget.theme, groupId: widget.groupId, partnerName: widget.partnerName, userData: widget.userData, partnerUid: widget.partnerUid, partnerAvatarUrl: widget.partnerAvatarUrl),
                 settings: const RouteSettings(name: '/our_trees'),
               )),
               child: Padding(
@@ -106,12 +108,14 @@ class _OurTreesRowState extends State<OurTreesRow> {
 /// «Наши ёлки»: ёлки пары по годам. Любая открывается тем же экраном
 /// наряжения, прошлогодние — с плашкой архива.
 class OurTreesScreen extends StatefulWidget {
-  const OurTreesScreen({super.key, required this.theme, required this.groupId, required this.partnerName, required this.userData});
+  const OurTreesScreen({super.key, required this.theme, required this.groupId, required this.partnerName, required this.userData, this.partnerUid = '', this.partnerAvatarUrl = ''});
 
   final AppTheme theme;
   final String groupId;
   final String partnerName;
   final UserData userData;
+  final String partnerUid;
+  final String partnerAvatarUrl;
 
   @override
   State<OurTreesScreen> createState() => _OurTreesScreenState();
@@ -188,7 +192,7 @@ class _OurTreesScreenState extends State<OurTreesScreen> {
       child: InkWell(
         onTap: () async {
           await Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => XmasTreeScreen(theme: widget.theme, groupId: widget.groupId, season: season, partnerName: widget.partnerName, userData: widget.userData),
+            builder: (_) => XmasTreeScreen(theme: widget.theme, groupId: widget.groupId, season: season, partnerName: widget.partnerName, userData: widget.userData, partnerUid: widget.partnerUid, partnerAvatarUrl: widget.partnerAvatarUrl),
             settings: const RouteSettings(name: '/xmas_tree'),
           ));
           unawaited(_load());

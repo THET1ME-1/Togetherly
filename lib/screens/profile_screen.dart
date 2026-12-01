@@ -2621,6 +2621,8 @@ class _ProfileScreenState extends State<ProfileScreen>
               groupId: widget.pairData.pairId,
               partnerName: widget.pairData.partnerDisplayName,
               userData: widget.userData,
+              partnerUid: widget.pairData.partnerUid,
+              partnerAvatarUrl: widget.pairData.partnerAvatarUrl,
             ),
         ],
       ),

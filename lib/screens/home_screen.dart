@@ -2801,6 +2801,8 @@ class _HomeScreenState extends State<HomeScreen> {
         season: season,
         partnerName: _pairData.partnerDisplayName,
         userData: widget.userData,
+        partnerUid: _pairData.partnerUid,
+        partnerAvatarUrl: _pairData.partnerAvatarUrl,
       ),
       settings: const RouteSettings(name: '/xmas_tree'),
     ));

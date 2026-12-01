@@ -20,6 +20,7 @@ import '../../models/custom_theme.dart';
 import '../../theme/app_palettes.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/profile_theme.dart';
+import '../../widgets/avatar_widget.dart';
 import '../../widgets/common/ambient_clock.dart';
 import '../../widgets/xmas/toy_boxes.dart';
 import '../../widgets/xmas/toy_sheets.dart';
@@ -66,6 +67,8 @@ class XmasTreeScreen extends StatefulWidget {
     required this.season,
     required this.partnerName,
     this.userData,
+    this.partnerUid = '',
+    this.partnerAvatarUrl = '',
   });
 
   final AppTheme theme;
@@ -73,6 +76,10 @@ class XmasTreeScreen extends StatefulWidget {
   final int season;
   final String partnerName;
   final UserData? userData;
+
+  /// Партнёр для аватарки в шапке; пусто — кружок с буквой имени.
+  final String partnerUid;
+  final String partnerAvatarUrl;
 
   @override
   State<XmasTreeScreen> createState() => _XmasTreeScreenState();
@@ -483,6 +490,10 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                         subtitle: xt('xt.split', {'me': mine, 'name': widget.partnerName, 'him': toys.length - mine}),
                         me: widget.userData?.displayName ?? '',
                         partner: widget.partnerName,
+                        meUid: _me,
+                        meAvatar: widget.userData?.avatarUrl ?? '',
+                        partnerUid: widget.partnerUid,
+                        partnerAvatar: widget.partnerAvatarUrl,
                       ),
                       if (_archived)
                         Padding(
@@ -726,19 +737,29 @@ Shader xtEllipseGradient(Offset c, double rx, double ry, List<Color> colors, Lis
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.subtitle, required this.me, required this.partner});
-  final String title, subtitle, me, partner;
+  const _TopBar({
+    required this.title,
+    required this.subtitle,
+    required this.me,
+    required this.partner,
+    required this.meUid,
+    required this.meAvatar,
+    required this.partnerUid,
+    required this.partnerAvatar,
+  });
+  final String title, subtitle, me, partner, meUid, meAvatar, partnerUid, partnerAvatar;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    Widget ava(String name, Color bg, Color fg) => Container(
+    // Фото профиля, без фото — буква имени (01.12.2026: в шапке стояли
+    // одни буквы, «почему справа нет аватарок»). Рамки не надеваем: кружок
+    // мелкий, рамка вылезла бы на подпись.
+    Widget ava(String uid, String url, String name, Color tint) => Container(
           width: 32,
           height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.all(color: cs.surface, width: 2)),
-          child: Text(name.isEmpty ? '·' : name.characters.first.toUpperCase(),
-              style: TextStyle(fontFamily: ProfileTheme.displayFont, fontSize: 13, fontWeight: FontWeight.w700, color: fg)),
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cs.surface, width: 2)),
+          child: AvatarWidget(uid: uid, liveUrl: url, name: name, size: 28, primary: tint, showFrame: false),
         );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
@@ -765,8 +786,8 @@ class _TopBar extends StatelessWidget {
             height: 32,
             child: Stack(
               children: [
-                Positioned(left: 0, child: ava(me, cs.primaryContainer, cs.onPrimaryContainer)),
-                Positioned(left: 22, child: ava(partner, cs.tertiaryContainer, cs.onTertiaryContainer)),
+                Positioned(left: 0, child: ava(meUid, meAvatar, me, cs.primary)),
+                Positioned(left: 22, child: ava(partnerUid, partnerAvatar, partner, cs.tertiary)),
               ],
             ),
           ),
