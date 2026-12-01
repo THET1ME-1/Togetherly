@@ -7,6 +7,7 @@ import '../../models/xmas_tree_geometry.dart';
 import '../../services/catalog_service.dart';
 import '../../services/offline/media_view_cache.dart';
 import '../common/guide_mascot.dart' show CatalogArtAnim;
+import 'toy_boxes.dart' show xtUnderBox;
 import 'tree_draw.dart';
 import 'tree_raster.dart';
 
@@ -141,7 +142,7 @@ class TreeStage extends StatelessWidget {
             // выпущенной сборке вместо ёлки вставал серый прямоугольник, как
             // только игрушку начинали тянуть (владелец, 27.11.2026).
             if (ghost != null)
-              _toy(f, ghost!.toy, ghost!.at, 0.15, opacity: xtCanHang(kind, ghost!.at.dx, ghost!.at.dy) ? 1 : 0.4),
+              _toy(f, ghost!.toy, ghost!.at, 0.15, opacity: xtCanHang(kind, ghost!.at.dx, ghost!.at.dy) && !xtUnderBox(ghost!.at + const Offset(0, 7)) ? 1 : 0.4),
           ],
         ),
       ),

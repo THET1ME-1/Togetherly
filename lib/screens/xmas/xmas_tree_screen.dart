@@ -186,9 +186,12 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
     return _still(XtFrame(box.size.width).toUnits(box.globalToLocal(global)));
   }
 
+  /// Можно ли повесить игрушку с подвесом в [u]: на хвое и не за коробкой.
+  /// За коробкой её не взять — нажатие достаётся коробке (01.12.2026).
+  bool _canHang(Offset u) => xtCanHang(_svc.state?.tree.kind ?? 'fir', u.dx, u.dy) && !xtUnderBox(u + const Offset(0, 7));
+
   Future<void> _hangAt(String toy, Offset u) async {
-    final kind = _svc.state?.tree.kind ?? 'fir';
-    if (!xtCanHang(kind, u.dx, u.dy)) {
+    if (!_canHang(u)) {
       _say(xt('xt.notHere'));
       return;
     }
@@ -256,7 +259,7 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
     if (id == null || g == null || s == null) return;
     final t = s.toys.where((o) => o.id == id).firstOrNull;
     if (t == null) return;
-    if (xtCanHang(s.tree.kind, g.at.dx, g.at.dy)) {
+    if (_canHang(g.at)) {
       unawaited(_svc.move(id, (g.at.dx * 10).round() / 10, (g.at.dy * 10).round() / 10));
     } else {
       _takeOff(t);
@@ -460,6 +463,8 @@ class _XmasTreeScreenState extends State<XmasTreeScreen> with TickerProviderStat
                               (rug.dy + b.y * kb - f.corner.dy + f.size.height / 2 - stageTop) / side * kXtSpan - 8,
                             ),
                       onTap: () => _onBox(b.cat),
+                      // игрушку, уже висящую за коробкой, берут пальцем
+                      yields: (u) => s == null ? false : xtToyAt(tree.kind, toys, u, yaw: _yaw) != null,
                     ),
                   );
                 }),

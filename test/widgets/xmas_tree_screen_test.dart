@@ -8,6 +8,7 @@ import 'package:love_app/services/locale_service.dart';
 import 'package:love_app/services/xmas_tree_service.dart';
 import 'package:love_app/theme/app_palettes.dart';
 import 'package:love_app/theme/profile_theme.dart';
+import 'package:love_app/widgets/xmas/toy_boxes.dart' show xtUnderBox;
 import 'package:love_app/widgets/xmas/tree_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -144,6 +145,64 @@ void main() {
       expect(seg.selected, {true});
       final figs = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Фигурки'));
       expect(figs.selected, isTrue);
+    });
+
+    // 01.12.2026: игрушку повесили на нижнюю ветку прямо за коробкой, и
+    // нажатие по ней открывало коробку — «можно этого бедолагу как-нибудь
+    // вытащить? Он не зацепляется, вместо него открывается коробка».
+    Offset underBox() {
+      for (var y = 100.0; y >= 70; y -= 0.5) {
+        for (var x = 20.0; x <= 80; x += 0.5) {
+          if (xtCanHang('fir', x, y) && xtUnderBox(Offset(x, y + 7))) return Offset(x, y);
+        }
+      }
+      throw StateError('нет ветки за коробкой');
+    }
+
+    testWidgets('игрушку за коробкой можно взять: долгое нажатие открывает её, а не коробку', (tester) async {
+      final p = underBox();
+      XmasTreeService.instance.debugSet(
+        group: 'g',
+        season: 2026,
+        me: 'me',
+        state: TreeState(
+          toys: [TreeToy(id: 't1', toy: 'red', x: p.dx, y: p.dy, author: 'me', created: DateTime.utc(2026, 12, 3))],
+          owned: const {'red': 2},
+          seasons: const [2026],
+        ),
+      );
+      final r = await open(tester);
+      await tester.longPressAt(at(r, p.dx, p.dy + 7));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Снять'), findsOneWidget);
+      expect(find.byType(SegmentedButton<bool>), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('игрушка, брошенная за коробку, уходит в коробку, а не висит за ней', (tester) async {
+      final p = underBox();
+      XmasTreeService.instance.debugSet(
+        group: 'g',
+        season: 2026,
+        me: 'me',
+        state: TreeState(
+          toys: [TreeToy(id: 't1', toy: 'red', x: 48, y: 50, author: 'me', created: DateTime.utc(2026, 12, 3))],
+          owned: const {'red': 2},
+          seasons: const [2026],
+        ),
+      );
+      final r = await open(tester);
+      final from = at(r, 48, 50 + 7), to = at(r, p.dx, p.dy + 7);
+      final g = await tester.startGesture(from);
+      for (var i = 1; i <= 20; i++) {
+        await g.moveTo(Offset.lerp(from, to, i / 20)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('«Красный шар» снова в коробке.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
     });
 
     testWidgets('нижние ветки над коробками нажимаются: коробка ловит только себя', (tester) async {

@@ -580,10 +580,32 @@ class _Baked extends CustomPainter {
   bool shouldRepaint(_Baked old) => old.key != key || old.px != px || old.tone != tone;
 }
 
+/// Точка коробки (в её точках макета) → место на холсте ёлки −8…108.
+///
+/// Экран ставит середину ковра в (50, 101,5) ёлки, а коробку — на
+/// `ковёр + spec·kb − corner`, где kb = сторона ёлки / [kXtBoxesTreeSide].
+Offset _boxToTree(_BoxGeo g, Offset local) =>
+    const Offset(50, 101.5) + (Offset(g.b.x, g.b.y) - g.o + local) * (116 / kXtBoxesTreeSide);
+
+/// Закрывает ли какая-нибудь коробка точку ёлки [units] (холст −8…108): там
+/// нажатие достаётся коробке, и игрушку, повешенную за ней, было не взять
+/// (01.12.2026, «он не зацепляется, вместо него открывается коробка»).
+bool xtUnderBox(Offset units) {
+  for (var i = 0; i < kXtToyBoxes.length; i++) {
+    final g = _BoxGeo(kXtToyBoxes[i], i);
+    final local = (units - const Offset(50, 101.5)) * (kXtBoxesTreeSide / 116) - Offset(g.b.x, g.b.y) + g.o;
+    if (g.hitArea(0).contains(local)) return true;
+  }
+  return false;
+}
+
 class _HitPainter extends CustomPainter {
-  _HitPainter(this.g, this.lift);
+  _HitPainter(this.g, this.lift, this.yields);
   final _BoxGeo g;
   final double lift;
+
+  /// Отдать ли нажатие ёлке: под пальцем висящая игрушка (место на ёлке).
+  final bool Function(Offset units)? yields;
 
   @override
   void paint(Canvas c, Size size) {}
@@ -592,7 +614,8 @@ class _HitPainter extends CustomPainter {
   bool shouldRepaint(_HitPainter old) => false;
 
   @override
-  bool? hitTest(Offset position) => g.hitArea(lift).contains(position);
+  bool? hitTest(Offset position) =>
+      g.hitArea(lift).contains(position) && !(yields?.call(_boxToTree(g, position)) ?? false);
 }
 
 /// Верёвочка бирки: от ленты к дырочке.
@@ -778,6 +801,7 @@ class XtToyBox extends StatefulWidget {
     required this.onTap,
     this.clock,
     this.tone,
+    this.yields,
   });
 
   final XtToyBoxSpec spec;
@@ -791,6 +815,10 @@ class XtToyBox extends StatefulWidget {
   /// Вечерний свет сцены в точке коробки — матрица `xtEveningToneMatrix`;
   /// null — коробка в своих цветах (без вечернего света).
   final List<double>? tone;
+
+  /// Нажатие в этой точке ёлки (холст −8…108) уходит ёлке, а не коробке:
+  /// там висит игрушка. null — коробка ловит всю себя.
+  final bool Function(Offset units)? yields;
 
   /// Поле коробки в точках экрана и где в нём передний нижний угол.
   static ({Size size, Offset corner}) frame(XtToyBoxSpec spec, int index, double k) {
@@ -984,7 +1012,7 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
               ),
             ),
           ),
-          Positioned.fill(child: CustomPaint(painter: _HitPainter(g, _lift()))),
+          Positioned.fill(child: CustomPaint(painter: _HitPainter(g, _lift(), widget.yields))),
         ],
       );
 
