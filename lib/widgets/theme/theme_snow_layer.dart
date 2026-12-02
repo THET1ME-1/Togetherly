@@ -41,7 +41,18 @@ class ThemeSnowLayerState extends State<ThemeSnowLayer> with AmbientTickerMixin 
   // Часы снегопада идут по кругу в час: длиннее любого полёта.
   double get _seconds => _time.value;
 
-  void _onTick(Duration elapsed) => _time.value = (elapsed.inMicroseconds / 1e6) % 3600;
+  int _lap = 0;
+
+  void _onTick(Duration elapsed) {
+    // На новом круге номера снежков повторяются: пойманные на прошлом круге
+    // иначе не упали бы больше никогда (жалоба 02.12.2026).
+    final lap = elapsed.inSeconds ~/ 3600;
+    if (lap != _lap) {
+      _lap = lap;
+      _caught.clear();
+    }
+    _time.value = (elapsed.inMicroseconds / 1e6) % 3600;
+  }
 
   @override
   void didChangeDependencies() {
@@ -59,6 +70,12 @@ class ThemeSnowLayerState extends State<ThemeSnowLayer> with AmbientTickerMixin 
   void _sync() {
     final on = widget.theme.bgSnow != null && !_still;
     if (on) {
+      // Часы пойдут с нуля, и номера снежков тоже.
+      if (!_clock.isActive) {
+        _lap = 0;
+        _caught.clear();
+        _poofs.clear();
+      }
       _clock.start();
     } else {
       _clock.stop();
