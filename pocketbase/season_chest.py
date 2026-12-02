@@ -25,6 +25,11 @@
     python3 season_chest.py hw_key --kind splash --until 2026-11-01
 Вне дат заставка не играет и пропадает из выбора в «Оформлении».
 
+Праздничные дни сезона (больше попыток, своя подсказка и утренний пуш) —
+файлом, запись остальных полей не трогается:
+    python3 season_chest.py winter --days season_days_winter.json
+    python3 season_chest.py winter --days /dev/stdin <<< '{}'    снять
+
 Даты — по часам человека, `until` не включая: --until 2026-11-01 значит, что
 31 октября сундук ещё есть, 1 ноября его уже нет. Открытия, вещи и всё
 выпавшее у людей остаются при любом выключении.
@@ -61,7 +66,22 @@ def main() -> None:
     ap.add_argument("--kind", choices=("chest", "backdrop", "splash"), default="chest",
                     help="сундук, фон главной или заставка при запуске")
     ap.add_argument("--home", choices=("on", "off"), help="сундук на главной вместо обычного (только --kind chest)")
+    ap.add_argument("--days", metavar="ФАЙЛ",
+                    help="праздничные дни сезона из JSON (perDayOn, hintOn, pushOn — season_days.js, "
+                         "chest_morning_push.py); файл заменяет эти три поля целиком, пустой {} — снимает")
     args = ap.parse_args()
+    days = None
+    if args.days:
+        days = json.load(open(args.days, encoding="utf-8"))
+        for field, by_day in days.items():
+            if field not in ("perDayOn", "hintOn", "pushOn") or not isinstance(by_day, dict):
+                sys.exit(f"{args.days}: незнакомое поле {field}")
+            for d in by_day:
+                if not DAY.match(d):
+                    sys.exit(f"{args.days}: {field}.{d} — нужен вид ГГГГ-ММ-ДД")
+        for d, p in (days.get("pushOn") or {}).items():
+            if "ru" not in (p.get("title") or {}) or "ru" not in (p.get("body") or {}):
+                sys.exit(f"{args.days}: pushOn.{d} без русского текста")
     for d in (args.start, args.until):
         if d and not DAY.match(d):
             sys.exit(f"дата {d}: нужен вид ГГГГ-ММ-ДД")
@@ -88,6 +108,11 @@ def main() -> None:
             data["until"] = ""
         if args.home and args.kind == "chest":
             data["home"] = args.home == "on"
+        if days is not None:
+            for field in ("perDayOn", "hintOn", "pushOn"):
+                data.pop(field, None)
+                if days.get(field):
+                    data[field] = days[field]
         fields = {"data": json.dumps(data, ensure_ascii=False)}
         if args.on or args.off:
             fields["enabled"] = "true" if args.on else "false"
@@ -95,6 +120,8 @@ def main() -> None:
         send("PATCH", PB + item, token, body, ctype)
         on = args.on or (not args.off and rec.get("enabled"))
         print(f"{args.key}: {'включён' if on else 'выключен'}, {data.get('from')} — {data.get('until')} (не включая)")
+        if data.get("perDayOn"):
+            print("праздничные дни:", ", ".join(f"{d} — {n}" for d, n in sorted(data["perDayOn"].items())))
     finally:
         drop_superuser(email)
 

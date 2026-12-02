@@ -109,6 +109,9 @@ routerAdd("GET", "/api/chest/state", (e) => {
   const chestKey = String(q.get("chest") || "").replace(/[^a-z0-9_]/g, "");
   const seasons = [];
   let season = null;
+  // Праздничные дни сезона (season_days.js): приложению уходят попытки и
+  // подсказка этого дня, без служебных полей.
+  const seasonDays = require(`${__hooks}/season_days.js`);
   try {
     const cs = $app.findRecordsByFilter("catalog_items", "enabled = true && kind = 'chest'", "sort", 20, 0);
     for (let i = 0; i < cs.length; i++) {
@@ -116,7 +119,7 @@ routerAdd("GET", "/api/chest/state", (e) => {
       try { d = JSON.parse(cs[i].getString("data") || "{}") || {}; } catch (_) { d = {}; }
       if (!d.key || !d.set) continue;
       const on = (!d.from || day >= String(d.from)) && (!d.until || day < String(d.until));
-      if (on) seasons.push(d);
+      if (on) seasons.push(seasonDays.forDay(d, day));
       if (String(d.key) === chestKey && on) season = d;
     }
   } catch (_) {}
@@ -142,7 +145,7 @@ routerAdd("GET", "/api/chest/state", (e) => {
   if (hw && !season) return e.json(403, { ok: false, error: "season_over" });
   const SET = hw ? String(season.set) : "";
   const EACH = (hw && season.each) || { common: 20, rare: 8, legendary: 3 };
-  if (hw && season.perDay > 0) PER_DAY = season.perDay;
+  if (hw) PER_DAY = seasonDays.perDayFor(season, day);
   // День записи: у сезонного своя приставка, счёт открытий раздельный.
   const dk = hw ? chestKey + "|" + day : day;
   const bk = hw ? "+" + chestKey + "|" + day : "b" + day;
@@ -447,7 +450,13 @@ routerAdd("POST", "/api/chest/open", (e) => {
   if (hw && !season) return e.json(403, { ok: false, error: "season_over" });
   const SET = hw ? String(season.set) : "";
   const EACH = (hw && season.each) || { common: 20, rare: 8, legendary: 3 };
-  if (hw && season.perDay > 0) { PER_DAY = season.perDay; PER_24H = season.perDay * 2; }
+  // Праздничные дни сезона (season_days.js): в них больше попыток, а предел
+  // суток — вчерашние плюс сегодняшние, чтобы праздник не съел утро после него.
+  if (hw) {
+    const seasonDays = require(`${__hooks}/season_days.js`);
+    PER_DAY = seasonDays.perDayFor(season, day);
+    PER_24H = seasonDays.limit24h(season, day);
+  }
   const dk = hw ? chestKey + "|" + day : day;
   const bk = hw ? "+" + chestKey + "|" + day : "b" + day;
 

@@ -1,0 +1,152 @@
+{
+  "perDayOn": {
+    "2026-12-24": 4,
+    "2026-12-25": 4,
+    "2026-12-31": 4,
+    "2027-01-07": 4
+  },
+  "hintOn": {
+    "2026-12-24": {
+      "ru": "Сочельник: сегодня четыре попытки",
+      "en": "Christmas Eve: four tries today",
+      "uk": "Святвечір: сьогодні чотири спроби",
+      "de": "Heiligabend: heute vier Versuche",
+      "fr": "Réveillon de Noël : quatre essais aujourd’hui",
+      "es": "Nochebuena: hoy cuatro intentos",
+      "it": "Vigilia di Natale: oggi quattro tentativi",
+      "pt": "Véspera de Natal: hoje quatro tentativas",
+      "zh": "平安夜：今天可开四次"
+    },
+    "2026-12-25": {
+      "ru": "Рождество: сегодня четыре попытки",
+      "en": "Christmas: four tries today",
+      "uk": "Різдво: сьогодні чотири спроби",
+      "de": "Weihnachten: heute vier Versuche",
+      "fr": "Noël : quatre essais aujourd’hui",
+      "es": "Navidad: hoy cuatro intentos",
+      "it": "Natale: oggi quattro tentativi",
+      "pt": "Natal: hoje quatro tentativas",
+      "zh": "圣诞节：今天可开四次"
+    },
+    "2026-12-31": {
+      "ru": "31 декабря: сегодня четыре попытки",
+      "en": "New Year’s Eve: four tries today",
+      "uk": "31 грудня: сьогодні чотири спроби",
+      "de": "Silvester: heute vier Versuche",
+      "fr": "Saint-Sylvestre : quatre essais aujourd’hui",
+      "es": "Nochevieja: hoy cuatro intentos",
+      "it": "San Silvestro: oggi quattro tentativi",
+      "pt": "Réveillon: hoje quatro tentativas",
+      "zh": "跨年夜：今天可开四次"
+    },
+    "2027-01-07": {
+      "ru": "Рождество: сегодня четыре попытки",
+      "en": "Orthodox Christmas: four tries today",
+      "uk": "Різдво за старим стилем: чотири спроби",
+      "de": "Orthodoxe Weihnachten: vier Versuche",
+      "fr": "Noël orthodoxe : quatre essais aujourd’hui",
+      "es": "Navidad ortodoxa: hoy cuatro intentos",
+      "it": "Natale ortodosso: oggi quattro tentativi",
+      "pt": "Natal ortodoxo: hoje quatro tentativas",
+      "zh": "东正教圣诞节：今天可开四次"
+    }
+  },
+  "pushOn": {
+    "2026-12-24": {
+      "title": {
+        "ru": "Сочельник: четвёртая попытка",
+        "en": "Christmas Eve: a 4th try",
+        "uk": "Святвечір: четверта спроба",
+        "de": "Heiligabend: ein 4. Versuch",
+        "fr": "Réveillon de Noël : un 4e essai",
+        "es": "Nochebuena: un 4.º intento",
+        "it": "Vigilia di Natale: un 4° tentativo",
+        "pt": "Véspera de Natal: uma 4ª tentativa",
+        "zh": "平安夜：多一次机会"
+      },
+      "body": {
+        "ru": "Сегодня новогодний сундук открывается четыре раза",
+        "en": "Today the New Year chest opens four times",
+        "uk": "Сьогодні новорічну скриню можна відкрити чотири рази",
+        "de": "Heute lässt sich die Neujahrstruhe viermal öffnen",
+        "fr": "Aujourd’hui, le coffre du Nouvel An s’ouvre quatre fois",
+        "es": "Hoy el cofre de Año Nuevo se abre cuatro veces",
+        "it": "Oggi il forziere di Capodanno si apre quattro volte",
+        "pt": "Hoje o baú de Ano Novo abre quatro vezes",
+        "zh": "今天新年宝箱可以开四次"
+      }
+    },
+    "2026-12-25": {
+      "title": {
+        "ru": "Рождество: четвёртая попытка",
+        "en": "Christmas: a 4th try",
+        "uk": "Різдво: четверта спроба",
+        "de": "Weihnachten: ein 4. Versuch",
+        "fr": "Noël : un 4e essai",
+        "es": "Navidad: un 4.º intento",
+        "it": "Natale: un 4° tentativo",
+        "pt": "Natal: uma 4ª tentativa",
+        "zh": "圣诞节：多一次机会"
+      },
+      "body": {
+        "ru": "Сегодня новогодний сундук открывается четыре раза",
+        "en": "Today the New Year chest opens four times",
+        "uk": "Сьогодні новорічну скриню можна відкрити чотири рази",
+        "de": "Heute lässt sich die Neujahrstruhe viermal öffnen",
+        "fr": "Aujourd’hui, le coffre du Nouvel An s’ouvre quatre fois",
+        "es": "Hoy el cofre de Año Nuevo se abre cuatro veces",
+        "it": "Oggi il forziere di Capodanno si apre quattro volte",
+        "pt": "Hoje o baú de Ano Novo abre quatro vezes",
+        "zh": "今天新年宝箱可以开四次"
+      }
+    },
+    "2026-12-31": {
+      "title": {
+        "ru": "31 декабря: четвёртая попытка",
+        "en": "New Year’s Eve: a 4th try",
+        "uk": "31 грудня: четверта спроба",
+        "de": "Silvester: ein 4. Versuch",
+        "fr": "Saint-Sylvestre : un 4e essai",
+        "es": "Nochevieja: un 4.º intento",
+        "it": "San Silvestro: un 4° tentativo",
+        "pt": "Réveillon: uma 4ª tentativa",
+        "zh": "跨年夜：多一次机会"
+      },
+      "body": {
+        "ru": "Сегодня новогодний сундук открывается четыре раза",
+        "en": "Today the New Year chest opens four times",
+        "uk": "Сьогодні новорічну скриню можна відкрити чотири рази",
+        "de": "Heute lässt sich die Neujahrstruhe viermal öffnen",
+        "fr": "Aujourd’hui, le coffre du Nouvel An s’ouvre quatre fois",
+        "es": "Hoy el cofre de Año Nuevo se abre cuatro veces",
+        "it": "Oggi il forziere di Capodanno si apre quattro volte",
+        "pt": "Hoje o baú de Ano Novo abre quatro vezes",
+        "zh": "今天新年宝箱可以开四次"
+      }
+    },
+    "2027-01-07": {
+      "title": {
+        "ru": "Рождество: четвёртая попытка",
+        "en": "Orthodox Christmas: a 4th try",
+        "uk": "Різдво за старим стилем: четверта спроба",
+        "de": "Orthodoxe Weihnachten: ein 4. Versuch",
+        "fr": "Noël orthodoxe : un 4e essai",
+        "es": "Navidad ortodoxa: un 4.º intento",
+        "it": "Natale ortodosso: un 4° tentativo",
+        "pt": "Natal ortodoxo: uma 4ª tentativa",
+        "zh": "东正教圣诞节：多一次机会"
+      },
+      "body": {
+        "ru": "Сегодня новогодний сундук открывается четыре раза",
+        "en": "Today the New Year chest opens four times",
+        "uk": "Сьогодні новорічну скриню можна відкрити чотири рази",
+        "de": "Heute lässt sich die Neujahrstruhe viermal öffnen",
+        "fr": "Aujourd’hui, le coffre du Nouvel An s’ouvre quatre fois",
+        "es": "Hoy el cofre de Año Nuevo se abre cuatro veces",
+        "it": "Oggi il forziere di Capodanno si apre quattro volte",
+        "pt": "Hoje o baú de Ano Novo abre quatro vezes",
+        "zh": "今天新年宝箱可以开四次"
+      }
+    }
+  }
+}

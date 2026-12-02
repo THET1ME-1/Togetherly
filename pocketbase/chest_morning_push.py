@@ -252,12 +252,27 @@ def catalog_lookup(con, today=None):
 _LOOK = lambda _id: None  # noqa: E731 — заменяется в main()
 
 
+def holiday_texts(look, day):
+    """Праздничный день сезона (02.12.2026): `(заголовки, тексты)` из
+    `pushOn[день]` записи сезона, иначе None. День — день человека по его
+    часам: в Москве уже 26-е, а во Владивостоке ещё праздник."""
+    season = getattr(look, "season", "")
+    found = look(season) if season and day else None
+    if not found:
+        return None
+    on = (found[1].get("pushOn") or {}).get(day)
+    if not isinstance(on, dict) or not on.get("title") or not on.get("body"):
+        return None
+    return on["title"], on["body"]
+
+
 def relay_bodies(user, look):
     """Тела запросов к релеям. Обложка «А» (`push_cover.py`, 28.11.2026): у
     iPhone всегда, у Android — данными и только сборкам с `users.notif_v`."""
     data = {"kind": "chest"}
-    title = text_for(TITLE, user.get("lang"))
-    body = text_for(BODY, user.get("lang"))
+    titles, bodies = holiday_texts(look, user.get("_day")) or (TITLE, BODY)
+    title = text_for(titles, user.get("lang"))
+    body = text_for(bodies, user.get("lang"))
     cover = None
     if push_cover is not None:
         try:
