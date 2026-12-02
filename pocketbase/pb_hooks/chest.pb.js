@@ -74,6 +74,16 @@ routerAdd("GET", "/api/chest/state", (e) => {
   // Пул редкости в десятых долях процента: делится поровну между ВСЕМИ её
   // предметами — подарком, рамкой и значком одной редкости выпадают одинаково.
   const TIER_POOL = { common: 252, rare: 144, legendary: 36 };
+  // Ёлочные игрушки в зимнем сундуке: общий пул на все игрушки (около 21%
+  // таблицы), вес забирается у монет, шансы вещей набора не меняются.
+  const TOY_POOL = { common: 175, rare: 100, legendary: 25 };
+  // Во сколько раз ужать монеты, чтобы игрушки взяли свой вес у них.
+  const coinCutOf = (rows, skip, extra, toyW) => {
+    if (!(toyW > 0)) return 1;
+    let coins = extra;
+    for (let i = 0; i < rows.length; i++) if (!skip(rows[i]) && rows[i][1] === "coins") coins += rows[i][3];
+    return coins > 0 ? Math.max(0, coins - toyW) / coins : 1;
+  };
   let PER_DAY = 3;
 
   const me = e.auth.id;
@@ -110,6 +120,24 @@ routerAdd("GET", "/api/chest/state", (e) => {
       if (String(d.key) === chestKey && on) season = d;
     }
   } catch (_) {}
+  // Попытки сезонного сундука на сегодня кончились — он стоит во льду
+  // (01.12.2026, владелец: «чётко говорил, чтобы он был замороженный в
+  // перерывах»). Приложение рисует `files.idle` из этого списка, поэтому лёд
+  // подставляется сюда, без сборки. Новый день — снова обычный покой.
+  for (let i = 0; i < seasons.length; i++) {
+    const s = seasons[i];
+    if (!s.files || !s.files.frozen) continue;
+    const limit = s.perDay > 0 ? s.perDay : 3;
+    let n = 0;
+    try {
+      n = $app.findRecordsByFilter("chest_opens", "user_uid = {:me} && day = {:day}", "", limit, 0,
+        { me: me, day: s.key + "|" + day }).length;
+    } catch (_) { n = 0; }
+    if (n < limit) continue;
+    const files = Object.assign({}, s.files, { idle: s.files.frozen });
+    if (s.files.frozen_still) files.still = s.files.frozen_still;
+    seasons[i] = Object.assign({}, s, { files: files });
+  }
   const hw = !!chestKey;
   if (hw && !season) return e.json(403, { ok: false, error: "season_over" });
   const SET = hw ? String(season.set) : "";
@@ -186,13 +214,15 @@ routerAdd("GET", "/api/chest/state", (e) => {
       // Вещи из магазина (рамка с ценой, одежда Ту за монеты) не разыгрываются:
       // треть зимних продаётся, а не выпадает (решение владельца 26.11.2026).
       if ((kind === "frame" && recs[i].getInt("price") > 0) || (kind === "wear" && d.src === "coins")) continue;
-      // Ёлочные игрушки (tree.pb.js) — только в обычном сундуке, с 1 декабря по
-      // 31 января и только сборкам с `toys=1`: старым показать их нечем.
-      if (kind === "toy" && (hw || !toySeason || !paired || d.chest !== true)) continue;
+      // Ёлочные игрушки (tree.pb.js) — только в зимнем сундуке (владелец
+      // 01.12.2026: «ёлочные игрушки в зимний сундук поставь, а не обычный»),
+      // с 1 декабря по 31 января и только сборкам с `toys=1`. Набора у них
+      // нет, поэтому проверка набора их пропускает.
+      if (kind === "toy" && (!hw || !toySeason || !paired || d.chest !== true)) continue;
       const t = TIER_POOL[d.rarity] ? d.rarity : "common";
       const id = kind === "gift" ? String(d.key) : recs[i].id;
       if (t !== "common") rareAll[id] = 1;
-      if (set !== SET) continue;
+      if (set !== SET && kind !== "toy") continue;
       // игрушка выпадает и повторно (+1 штука), стиль ёлки — один раз
       const owned = kind === "frame"
         ? ownedF.indexOf("frame:" + recs[i].id) !== -1
@@ -203,15 +233,18 @@ routerAdd("GET", "/api/chest/state", (e) => {
     }
   } catch (_) {}
   const tierCount = { common: 0, rare: 0, legendary: 0 };
-  for (let i = 0; i < items.length; i++) tierCount[items[i][2]]++;
+  const toyCount = { common: 0, rare: 0, legendary: 0 };
+  for (let i = 0; i < items.length; i++) (items[i][1] === "toy" ? toyCount : tierCount)[items[i][2]]++;
   const frameOdds = [];
   let frameSpare = 0;
   // Вес вещи: в обычном — доля пула редкости, в сезонном — своя на вещь.
-  const wOf = (t) => hw ? (EACH[t] || 0) : (tierCount[t] ? Math.floor(TIER_POOL[t] / tierCount[t]) : 0);
+  // Игрушки в зимнем — свой пул TOY_POOL поровну внутри редкости.
+  const wOf = (t, k) => k === "toy" ? (toyCount[t] ? Math.floor(TOY_POOL[t] / toyCount[t]) : 0)
+    : hw ? (EACH[t] || 0) : (tierCount[t] ? Math.floor(TIER_POOL[t] / tierCount[t]) : 0);
   if (hw) {
     let sumOdds = 0, sumItems = 0;
     for (let i = 0; i < ODDS.length; i++) sumOdds += ODDS[i][3];
-    for (let i = 0; i < items.length; i++) sumItems += EACH[items[i][2]] || 0;
+    for (let i = 0; i < items.length; i++) if (items[i][1] !== "toy") sumItems += EACH[items[i][2]] || 0;
     frameSpare = Math.max(0, 1000 - sumOdds - sumItems);
   } else {
     for (const t in TIER_POOL) {
@@ -219,9 +252,11 @@ routerAdd("GET", "/api/chest/state", (e) => {
       frameSpare += TIER_POOL[t] - each * tierCount[t];
     }
   }
+  let toyW = 0;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    const w = wOf(it[2]);
+    const w = wOf(it[2], it[1]);
+    if (it[1] === "toy") toyW += w;
     if (!it[3] || w <= 0) { frameSpare += w; continue; }
     frameOdds.push([it[0], it[1], 0, w, it[2], it[4]]);
   }
@@ -269,12 +304,14 @@ routerAdd("GET", "/api/chest/state", (e) => {
     for (let i = 0; i < last.length; i++) { if (rarePlus[last[i].getString("prize")]) break; dry++; }
   } catch (_) { dry = 0; }
 
+  const coinCut = coinCutOf(ODDS, skipRow, frameSpare + skippedW, toyW);
   const odds = [];
   for (let i = 0; i < ODDS.length; i++) {
     const r = ODDS[i];
     if (skipRow(r)) continue;
     let w = r[3];
     if (r[0] === "coins5") w += frameSpare + skippedW;
+    if (r[1] === "coins") w *= coinCut;
     odds.push({ key: r[0], kind: r[1], amount: r[2], weight: w, tier: r[4] });
   }
   for (let i = 0; i < frameOdds.length; i++) {
@@ -323,6 +360,16 @@ routerAdd("POST", "/api/chest/open", (e) => {
   // Пул редкости в десятых долях процента: делится поровну между ВСЕМИ её
   // предметами — подарком, рамкой и значком одной редкости выпадают одинаково.
   const TIER_POOL = { common: 252, rare: 144, legendary: 36 };
+  // Ёлочные игрушки в зимнем сундуке: общий пул на все игрушки (около 21%
+  // таблицы), вес забирается у монет, шансы вещей набора не меняются.
+  const TOY_POOL = { common: 175, rare: 100, legendary: 25 };
+  // Во сколько раз ужать монеты, чтобы игрушки взяли свой вес у них.
+  const coinCutOf = (rows, skip, extra, toyW) => {
+    if (!(toyW > 0)) return 1;
+    let coins = extra;
+    for (let i = 0; i < rows.length; i++) if (!skip(rows[i]) && rows[i][1] === "coins") coins += rows[i][3];
+    return coins > 0 ? Math.max(0, coins - toyW) / coins : 1;
+  };
   let PER_DAY = 3;
   // Потолок за скользящие сутки: против перевода часов туда-обратно. Свой у
   // каждого сундука — вдвое больше дневного.
@@ -530,12 +577,12 @@ routerAdd("POST", "/api/chest/open", (e) => {
           if ((kind === "gift" || kind === "wear") && !set && !outfit) continue;
           if (kind === "badge" && d.chest !== true) continue;
           if ((kind === "frame" && recs[i].getInt("price") > 0) || (kind === "wear" && d.src === "coins")) continue;
-          // ёлочные игрушки — как в /api/chest/state
-          if (kind === "toy" && (hw || !toySeason || !paired || d.chest !== true)) continue;
+          // ёлочные игрушки — как в /api/chest/state: только зимний сундук
+          if (kind === "toy" && (!hw || !toySeason || !paired || d.chest !== true)) continue;
           const t = TIER_POOL[d.rarity] ? d.rarity : "common";
           const id = kind === "gift" ? String(d.key) : recs[i].id;
           if (t !== "common") rareAll[id] = 1;
-          if (set !== SET) continue;
+          if (set !== SET && kind !== "toy") continue;
           const owned = kind === "frame"
             ? ownedF.indexOf("frame:" + recs[i].id) !== -1
             : kind === "badge" ? (ownedI.indexOf(d.key) !== -1 || grantedI.indexOf(d.key) !== -1)
@@ -545,14 +592,16 @@ routerAdd("POST", "/api/chest/open", (e) => {
         }
       } catch (_) {}
       const tierCount = { common: 0, rare: 0, legendary: 0 };
-      for (let i = 0; i < items.length; i++) tierCount[items[i][2]]++;
+      const toyCount = { common: 0, rare: 0, legendary: 0 };
+      for (let i = 0; i < items.length; i++) (items[i][1] === "toy" ? toyCount : tierCount)[items[i][2]]++;
       const frameOdds = [];
       let frameSpare = 0;
-      const wOf = (t) => hw ? (EACH[t] || 0) : (tierCount[t] ? Math.floor(TIER_POOL[t] / tierCount[t]) : 0);
+      const wOf = (t, k) => k === "toy" ? (toyCount[t] ? Math.floor(TOY_POOL[t] / toyCount[t]) : 0)
+        : hw ? (EACH[t] || 0) : (tierCount[t] ? Math.floor(TIER_POOL[t] / tierCount[t]) : 0);
       if (hw) {
         let sumOdds = 0, sumItems = 0;
         for (let i = 0; i < ODDS.length; i++) sumOdds += ODDS[i][3];
-        for (let i = 0; i < items.length; i++) sumItems += EACH[items[i][2]] || 0;
+        for (let i = 0; i < items.length; i++) if (items[i][1] !== "toy") sumItems += EACH[items[i][2]] || 0;
         frameSpare = Math.max(0, 1000 - sumOdds - sumItems);
       } else {
         for (const t in TIER_POOL) {
@@ -560,9 +609,11 @@ routerAdd("POST", "/api/chest/open", (e) => {
           frameSpare += TIER_POOL[t] - each * tierCount[t];
         }
       }
+      let toyW = 0;
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        const w = wOf(it[2]);
+        const w = wOf(it[2], it[1]);
+        if (it[1] === "toy") toyW += w;
         if (!it[3] || w <= 0) { frameSpare += w; continue; }
         frameOdds.push([it[0], it[1], 0, w, it[2], it[4]]);
       }
@@ -575,11 +626,13 @@ routerAdd("POST", "/api/chest/open", (e) => {
         (r[1] === "plus" && noPlus) || (r[1] === "plus_trial" && (noPlus || trialOn || !withFrames));
       let skippedW = 0;
       for (let i = 0; i < ODDS.length; i++) if (skipRow(ODDS[i])) skippedW += ODDS[i][3];
+      const coinCut = coinCutOf(ODDS, skipRow, frameSpare + skippedW, toyW);
       for (let i = 0; i < ODDS.length; i++) {
         const r = ODDS[i];
         if (skipRow(r)) continue;
         let w = r[3];
         if (r[0] === "coins5") w += frameSpare + skippedW;
+        if (r[1] === "coins") w *= coinCut;
         pool.push([r[0], r[1], r[2], w]);
         total += w;
       }
