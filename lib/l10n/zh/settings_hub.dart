@@ -6,7 +6,7 @@ const Map<String, String> settingsHubZh = {
   'set.homeHint': '操作按钮、标签页和板块',
   'set.calendarTitle': '手机日历',
   'set.calendarOff': '把我们的日子加入日历',
-  'set.dataHint': '存档、导出、隐私政策',
+  'set.dataHint': '存档、手机存储、隐私',
   'set.aboutHint': '支持、频道、条款',
   'set.accountHint': '邮箱、登录、密码',
 };

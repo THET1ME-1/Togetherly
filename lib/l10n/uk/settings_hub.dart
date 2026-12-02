@@ -6,7 +6,7 @@ const Map<String, String> settingsHubUk = {
   'set.homeHint': 'Кнопка дії, вкладки й блоки',
   'set.calendarTitle': 'Календар телефона',
   'set.calendarOff': 'Додавати наші дати в календар',
-  'set.dataHint': 'Архів, експорт, політика конфіденційності',
+  'set.dataHint': 'Архів, пам’ять телефона, конфіденційність',
   'set.aboutHint': 'Підтримка, канал, умови',
   'set.accountHint': 'Пошта, вхід, пароль',
 };

@@ -57,8 +57,8 @@ class BannerCacheManager extends CacheManager {
 /// чистит, а автобэкап её не берёт (`offline` исключён в backup_rules.xml и
 /// data_extraction_rules.xml). На iPhone — прежняя Library/Caches: скачиваемое
 /// заново Apple велит держать вне резервной копии, а Caches iOS трогает только
-/// при нехватке места.
-@visibleForTesting
+/// при нехватке места. Её же меряет пункт «Память телефона»
+/// (`storage_usage.dart`).
 String imageCacheDirFor({
   required bool android,
   required String temp,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/screens/settings_screen.dart';
+import 'package:love_app/services/offline/storage_usage.dart';
+import 'package:love_app/widgets/settings/storage_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Главный экран настроек — короткий список разделов (29.11.2026).
@@ -193,5 +195,29 @@ void main() {
       Navigator.of(tester.element(find.byType(SettingsPage).last)).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('«Данные» → «Память телефона» открывает свой экран',
+      (tester) async {
+    // Настоящий подсчёт ходит в папки телефона — здесь их нет.
+    StorageUsage.instance = StorageUsage(
+      measureBucket: (_) async => 1024 * 1024,
+      clearBucket: (_) async {},
+    );
+    _phone(tester);
+    await tester.pumpWidget(MaterialApp(home: _settings()));
+    await tester.pumpAndSettle();
+
+    final data = find.byKey(const ValueKey('settings-data'));
+    await tester.scrollUntilVisible(data, 200);
+    await tester.tap(data);
+    await tester.pumpAndSettle();
+
+    final storage = find.byKey(const ValueKey('settings-storage'));
+    expect(storage, findsOneWidget);
+    await tester.tap(storage);
+    await tester.pumpAndSettle();
+    expect(find.byType(StorageSettingsBody), findsOneWidget);
+    expect(find.byType(SettingsPage, skipOffstage: false), findsNWidgets(3));
   });
 }

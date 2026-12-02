@@ -10,6 +10,7 @@ import '../theme/profile_theme.dart';
 import '../utils/email_typo.dart';
 import '../widgets/app_icon_sheet.dart';
 import '../widgets/home_layout_editor.dart';
+import '../widgets/settings/storage_settings.dart';
 import '../widgets/settings_scaffold.dart';
 import 'settings/login_methods_screen.dart';
 
@@ -514,6 +515,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: s.settingsExportHint,
           trailing: const SettingsChevron(),
           onTap: w.onExport,
+        ),
+        // Кэш картинок и медиа: сколько занято и очистка (обращение 689,
+        // 02.12.2026 — раньше помогала только переустановка).
+        StorageSettingsRow(
+          onTap: () => _openSection(
+            trKey('mem.title'),
+            (context, cfg) => const [StorageSettingsBody()],
+          ),
         ),
         SettingsRow(
           icon: Icons.replay_rounded,

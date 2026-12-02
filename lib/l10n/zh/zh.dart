@@ -39,6 +39,7 @@ import 'doing.dart';
 import 'xmas.dart';
 import 'dates.dart';
 import 'settings_hub.dart';
+import 'storage.dart';
 import 'evening_reminder.dart';
 import 'chat_pins.dart';
 
@@ -51,6 +52,7 @@ const Map<String, String> kZhStrings = {
   ...xmasZh,
   ...datesZh,
   ...settingsHubZh,
+  ...storageZh,
   ...eveningReminderZh,
   ...chatPinsZh,
   ...smallAZh,

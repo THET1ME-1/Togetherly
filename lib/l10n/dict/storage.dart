@@ -1,0 +1,20 @@
+// Пункт «Память телефона» в разделе «Данные» (02.12.2026). Украинский и
+// китайский — в `../uk/storage.dart` и `../zh/storage.dart`; полноту сверяет
+// test/l10n/storage_strings_test.dart. Метка `{size}` — размер из
+// `storageSizeLabel`.
+
+const Map<String, Map<String, String>> storageStrings = {
+  'mem.title': {'ru': 'Память телефона', 'en': 'Phone storage', 'pt': 'Armazenamento do celular', 'it': 'Memoria del telefono', 'es': 'Almacenamiento del móvil', 'fr': 'Stockage du téléphone', 'de': 'Handyspeicher'},
+  'mem.counting': {'ru': 'Считаем…', 'en': 'Calculating…', 'pt': 'Calculando…', 'it': 'Calcolo…', 'es': 'Calculando…', 'fr': 'Calcul…', 'de': 'Wird berechnet…'},
+  'mem.used': {'ru': 'Занято {size}', 'en': '{size} used', 'pt': '{size} em uso', 'it': '{size} occupati', 'es': '{size} en uso', 'fr': '{size} utilisés', 'de': '{size} belegt'},
+  'mem.pictures': {'ru': 'Фото и картинки', 'en': 'Photos and pictures', 'pt': 'Fotos e imagens', 'it': 'Foto e immagini', 'es': 'Fotos e imágenes', 'fr': 'Photos et images', 'de': 'Fotos und Bilder'},
+  'mem.picturesHint': {'ru': 'Фото воспоминаний, аватарки, картинки каталога', 'en': 'Memory photos, avatars, catalog art', 'pt': 'Fotos das memórias, avatares, imagens do catálogo', 'it': 'Foto dei ricordi, avatar, immagini del catalogo', 'es': 'Fotos de recuerdos, avatares, imágenes del catálogo', 'fr': 'Photos des souvenirs, avatars, images du catalogue', 'de': 'Erinnerungsfotos, Avatare, Katalogbilder'},
+  'mem.media': {'ru': 'Видео и голосовые', 'en': 'Video and voice','pt': 'Vídeos e áudios', 'it': 'Video e vocali', 'es': 'Vídeos y notas de voz', 'fr': 'Vidéos et vocaux', 'de': 'Videos und Sprachnachrichten'},
+  'mem.mediaHint': {'ru': 'Ролики воспоминаний и голосовые из чата', 'en': 'Memory videos and voice messages from chat', 'pt': 'Vídeos das memórias e áudios do chat', 'it': 'Video dei ricordi e vocali della chat', 'es': 'Vídeos de recuerdos y notas de voz del chat', 'fr': 'Vidéos des souvenirs et vocaux du chat', 'de': 'Erinnerungsvideos und Sprachnachrichten aus dem Chat'},
+  'mem.clearAll': {'ru': 'Очистить всё', 'en': 'Clear all', 'pt': 'Limpar tudo', 'it': 'Svuota tutto', 'es': 'Borrar todo', 'fr': 'Tout vider', 'de': 'Alles leeren'},
+  'mem.clear': {'ru': 'Очистить', 'en': 'Clear', 'pt': 'Limpar', 'it': 'Svuota', 'es': 'Borrar', 'fr': 'Vider', 'de': 'Leeren'},
+  'mem.empty': {'ru': 'Пусто', 'en': 'Empty', 'pt': 'Vazio', 'it': 'Vuoto', 'es': 'Vacío', 'fr': 'Vide', 'de': 'Leer'},
+  'mem.confirm': {'ru': 'Освободится {size}. Без интернета эти файлы не откроются, пока не скачаются снова.', 'en': 'This frees {size}. Without internet these files won’t open until they download again.', 'pt': 'Isso libera {size}. Sem internet, esses arquivos não abrem até serem baixados de novo.', 'it': 'Si liberano {size}. Senza internet questi file non si aprono finché non si riscaricano.', 'es': 'Se liberarán {size}. Sin internet estos archivos no se abrirán hasta volver a descargarse.', 'fr': 'Cela libère {size}. Sans internet, ces fichiers ne s’ouvriront pas avant d’être retéléchargés.', 'de': 'Das gibt {size} frei. Ohne Internet öffnen sich diese Dateien erst, wenn sie neu geladen sind.'},
+  'mem.freed': {'ru': 'Освобождено {size}', 'en': 'Freed {size}', 'pt': '{size} liberados', 'it': 'Liberati {size}', 'es': 'Liberados {size}', 'fr': '{size} libérés', 'de': '{size} freigegeben'},
+  'mem.note': {'ru': 'Переписка, воспоминания и рисунки хранятся на сервере и после очистки скачаются снова.', 'en': 'Chats, memories and drawings are kept on the server and download again after clearing.', 'pt': 'Conversas, memórias e desenhos ficam no servidor e são baixados de novo após a limpeza.', 'it': 'Chat, ricordi e disegni restano sul server e si riscaricano dopo la pulizia.', 'es': 'Los chats, recuerdos y dibujos se guardan en el servidor y se vuelven a descargar después de borrar.', 'fr': 'Les discussions, souvenirs et dessins restent sur le serveur et se retéléchargent après le nettoyage.', 'de': 'Chats, Erinnerungen und Zeichnungen liegen auf dem Server und werden nach dem Leeren neu geladen.'},
+};
