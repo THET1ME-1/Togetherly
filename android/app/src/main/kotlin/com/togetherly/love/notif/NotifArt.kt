@@ -159,6 +159,10 @@ object NotifArt {
      * Плашка обложки стороны [size]: [picture] из каталога — на плашке тона,
      * [photo] — во всю плашку, [symbol] — значок даты, иначе иконка приложения.
      */
+    /** Встанет ли в плитку [tile] иконка приложения: картинки нет и значок не нарисовать. */
+    fun tileIsAppIcon(ctx: Context, art: Art, bitmap: Bitmap?): Boolean =
+        bitmap == null && !(art.symbol.isNotEmpty() && symbolFont(ctx) != null)
+
     fun tile(ctx: Context, art: Art, bitmap: Bitmap?, tone: Tone, size: Int): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)

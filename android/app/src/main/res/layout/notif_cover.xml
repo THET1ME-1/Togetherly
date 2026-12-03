@@ -16,6 +16,7 @@
         android:scaleType="fitCenter" />
 
     <LinearLayout
+        android:id="@+id/notif_texts"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"

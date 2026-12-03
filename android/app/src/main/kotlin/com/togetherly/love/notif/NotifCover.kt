@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -77,14 +78,16 @@ object NotifCover {
             if (cover.artBig != null && cover.artBig.url.isNotEmpty()) put("big", cover.artBig)
         }
         val got = NotifArt.fetchAll(ctx, wanted, IMAGES_BUDGET_MS)
+        val bigBitmap = if (cover.artBig != null) got["big"] else got["art"]
         val smallTile = NotifArt.tile(ctx, cover.art, got["art"], tone, smallSide)
-        val bigTile = NotifArt.tile(ctx, bigArt, if (cover.artBig != null) got["big"] else got["art"], tone, bigSide)
+        val bigTile = NotifArt.tile(ctx, bigArt, bigBitmap, tone, bigSide)
+        val smallIsIcon = NotifArt.tileIsAppIcon(ctx, cover.art, got["art"])
+        val bigIsIcon = NotifArt.tileIsAppIcon(ctx, bigArt, bigBitmap)
 
         val collapsed = RemoteViews(ctx.packageName, R.layout.notif_cover)
         val expanded = RemoteViews(ctx.packageName, R.layout.notif_cover_big)
-        for ((views, tile) in listOf(collapsed to smallTile, expanded to bigTile)) {
-            fillTexts(ctx, views, cover, tone, tile)
-        }
+        fillTexts(ctx, collapsed, cover, tone, smallTile, smallIsIcon)
+        fillTexts(ctx, expanded, cover, tone, bigTile, bigIsIcon)
         fillButtons(ctx, expanded, cover, raw, tone, tag, id)
 
         val builder = NotificationCompat.Builder(ctx, channel)
@@ -133,8 +136,9 @@ object NotifCover {
         val got = NotifArt.fetchAll(ctx, wanted, IMAGES_BUDGET_MS)
         val collapsed = RemoteViews(ctx.packageName, R.layout.notif_cover)
         val expanded = RemoteViews(ctx.packageName, R.layout.notif_mood_lock_big)
-        fillTexts(ctx, collapsed, cover, tone, NotifArt.tile(ctx, cover.art, got["art"], tone, (44 * density).toInt()))
-        fillTexts(ctx, expanded, cover, tone, NotifArt.tile(ctx, cover.art, got["art"], tone, (56 * density).toInt()))
+        val isIcon = NotifArt.tileIsAppIcon(ctx, cover.art, got["art"])
+        fillTexts(ctx, collapsed, cover, tone, NotifArt.tile(ctx, cover.art, got["art"], tone, (44 * density).toInt()), isIcon)
+        fillTexts(ctx, expanded, cover, tone, NotifArt.tile(ctx, cover.art, got["art"], tone, (56 * density).toInt()), isIcon)
         val slots = listOf(R.id.notif_mood1, R.id.notif_mood2, R.id.notif_mood3, R.id.notif_mood4, R.id.notif_mood5)
         val side = (48 * density).toInt()
         slots.forEachIndexed { i, slot ->
@@ -184,8 +188,15 @@ object NotifCover {
         }
     }
 
-    private fun fillTexts(ctx: Context, views: RemoteViews, cover: Cover, tone: Tone, tile: Bitmap) {
-        views.setImageViewBitmap(R.id.notif_cover, tile)
+    private fun fillTexts(ctx: Context, views: RemoteViews, cover: Cover, tone: Tone, tile: Bitmap, tileIsAppIcon: Boolean) {
+        // Иконку приложения слева HyperOS 4 рисует сама, наша плитка с той же
+        // иконкой встала бы второй рядом. Текст тогда прижимается к краю.
+        if (tileIsAppIcon && ShellIcon.here && Build.VERSION.SDK_INT >= 31) {
+            views.setViewVisibility(R.id.notif_cover, android.view.View.GONE)
+            views.setViewLayoutMargin(R.id.notif_texts, RemoteViews.MARGIN_START, 0f, TypedValue.COMPLEX_UNIT_DIP)
+        } else {
+            views.setImageViewBitmap(R.id.notif_cover, tile)
+        }
         views.setTextViewText(R.id.notif_kicker, cover.kicker)
         views.setTextViewText(R.id.notif_title, cover.title.ifEmpty { cover.kicker })
         views.setTextViewText(R.id.notif_body, cover.body)
