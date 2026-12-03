@@ -57,8 +57,15 @@ class _PostcardEditorScreenState extends State<PostcardEditorScreen> {
   final GlobalKey _cardKey = GlobalKey();
   final GlobalKey _polaroidKey = GlobalKey();
 
+  // Дата таймера виджета (свой таймер — как есть), иначе начало отношений
+  // общим правилом: день коннекта один сюда попадать не должен.
   int get _days => daysSinceStart(
-      widget.timerStartDate ?? widget.pairData.startDate, DateTime.now());
+      coupleStartDate(
+        timerStart: widget.timerStartDate,
+        groupStart: widget.pairData.startDate,
+        anniversary: widget.pairData.anniversaryDate,
+      ),
+      DateTime.now());
   String get _myName => widget.userData.displayName;
   String get _partnerName => widget.pairData.partnerDisplayName;
 

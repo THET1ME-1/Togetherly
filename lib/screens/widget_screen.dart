@@ -24,6 +24,7 @@ import '../services/plus_service.dart';
 import '../services/ui_prefs.dart';
 import '../dict_strings.dart' show ruEn, trKey, trEnglish;
 import '../models/countdown_widget.dart';
+import '../models/couple_start.dart';
 import '../models/note_preview.dart';
 import '../models/together_milestones.dart';
 import '../models/widget_panels.dart';
@@ -1292,11 +1293,15 @@ class _WidgetScreenState extends State<WidgetScreen>
         final timer = activeTimer ??
             _timerService.systemTimer ??
             _timerService.defaultTimer;
-        final start = timer?.startDate ?? _pair.startDate;
+        final counter = counterStart(
+          chosen: timer,
+          systemTimer: _timerService.systemTimer,
+          groupStart: _pair.startDate,
+          anniversary: _pair.anniversaryDate,
+        );
+        final start = counter.start;
         final emoji = timer?.emoji ?? _pair.relationshipEmoji;
-        final days = timer != null
-            ? timer.daysElapsed.abs()
-            : (start != null ? calendarDaysBetween(start, DateTime.now()) : 0);
+        final days = counter.days;
         final startLabel = start != null
             ? '${start.day.toString().padLeft(2, '0')}.${start.month.toString().padLeft(2, '0')}.${start.year}'
             : '';
@@ -1317,11 +1322,14 @@ class _WidgetScreenState extends State<WidgetScreen>
         break;
       case 'together':
         // Дни — из активного таймера, как и у остальных счётчиков.
-        final timer = _timerService.defaultTimer ?? _timerService.systemTimer;
-        final start = timer?.startDate ?? _pair.startDate;
-        final days = timer != null
-            ? timer.daysElapsed.abs()
-            : (start != null ? calendarDaysBetween(start, DateTime.now()) : 0);
+        final counter = counterStart(
+          chosen: _timerService.defaultTimer ?? _timerService.systemTimer,
+          systemTimer: _timerService.systemTimer,
+          groupStart: _pair.startDate,
+          anniversary: _pair.anniversaryDate,
+        );
+        final start = counter.start;
+        final days = counter.days;
         final startLabel = start == null ? '' : widgetSinceLong(start);
         final myName = widget.userData.displayName.trim();
         final partnerName = _pair.partnerDisplayName.trim();
@@ -1441,15 +1449,11 @@ class _WidgetScreenState extends State<WidgetScreen>
         }
         break;
       case 'relationship_stats':
-        // «Дни вместе» от ОСНОВНОГО (дефолтного) таймера — как Days Counter и
-        // круг; системный таймер хранит дату пары (≈сегодня) → давал бы 0.
-        final relTimer = _timerService.defaultTimer ?? _timerService.systemTimer;
-        final start = relTimer?.startDate ?? _pair.startDate;
+        // «Дни вместе» — как Days Counter: свой основной таймер как есть,
+        // иначе начало отношений общим правилом (не день коннекта).
         await hws.syncRelationshipStats(
           groupId: _pair.pairId,
-          daysTogether: start != null
-              ? calendarDaysBetween(start, DateTime.now())
-              : 0,
+          daysTogether: _relationshipStatsDays(),
           memoriesCount: _memoriesCount ?? 0,
           drawingsCount: _drawingsCount ?? 0,
           missYouCount: _missYouCount ?? 0,
@@ -4968,11 +4972,14 @@ class _WidgetScreenState extends State<WidgetScreen>
   Widget _buildDaysCounterPreview() {
     final s = LocaleService.current;
     // Берём тот же активный таймер, что и виджет на рабочем столе
-    final timer = _widgetTimer ?? _timerService.systemTimer;
-    final start = timer?.startDate ?? _pair.startDate;
-    final totalDays = timer != null
-        ? timer.daysElapsed.abs()
-        : (start != null ? calendarDaysBetween(start, DateTime.now()) : 0);
+    final counter = counterStart(
+      chosen: _widgetTimer ?? _timerService.systemTimer,
+      systemTimer: _timerService.systemTimer,
+      groupStart: _pair.startDate,
+      anniversary: _pair.anniversaryDate,
+    );
+    final start = counter.start;
+    final totalDays = counter.days;
     final startLabel = start != null
         ? '${start.day.toString().padLeft(2, '0')}.${start.month.toString().padLeft(2, '0')}.${start.year}'
         : '';
@@ -6341,11 +6348,17 @@ class _WidgetScreenState extends State<WidgetScreen>
   // ВИДЖЕТ-ПРЕВЬЮ: Статистика отношений
   // ════════════════════════════════════════════════════════════════════════════
 
+  /// Дни виджета «Статистика отношений» — одни для превью и рабочего стола.
+  int _relationshipStatsDays() => counterStart(
+        chosen: _timerService.defaultTimer ?? _timerService.systemTimer,
+        systemTimer: _timerService.systemTimer,
+        groupStart: _pair.startDate,
+        anniversary: _pair.anniversaryDate,
+      ).days;
+
   Widget _buildRelationshipStatsPreview() {
     final s = LocaleService.current;
-    final sysTimer = _timerService.systemTimer;
-    final start = sysTimer?.startDate ?? _pair.startDate;
-    final daysNum = start != null ? calendarDaysBetween(start, DateTime.now()) : 0;
+    final daysNum = _relationshipStatsDays();
 
     return Container(
       width: double.infinity,

@@ -4,10 +4,10 @@ import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/countdown_widget.dart';
+import '../models/couple_start.dart';
 import '../models/mood_entry.dart';
 import '../models/pair_data.dart';
 import '../models/timer_item.dart';
-import '../utils/couple_days.dart';
 import '../utils/widget_dates.dart';
 import '../theme/app_theme.dart';
 import 'home_widget_service.dart';
@@ -79,11 +79,16 @@ class CatalogWidgetSync {
     }
     try {
       final hws = HomeWidgetService.instance;
-      final timer = defaultTimer ?? systemTimer;
-      final start = timer?.startDate ?? pair.startDate;
-      final days = timer != null
-          ? timer.daysElapsed.abs()
-          : (start != null ? calendarDaysBetween(start, DateTime.now()) : 0);
+      // Свой таймер — как есть, иначе начало отношений общим правилом: дата
+      // коннекта одна сюда попадать не должна (couple_start.dart).
+      final counter = counterStart(
+        chosen: defaultTimer ?? systemTimer,
+        systemTimer: systemTimer,
+        groupStart: pair.startDate,
+        anniversary: pair.anniversaryDate,
+      );
+      final start = counter.start;
+      final days = counter.days;
 
       final partnerName = pair.partnerDisplayName.trim();
       final names =
@@ -120,11 +125,7 @@ class CatalogWidgetSync {
             now: DateTime.now(),
             dateLabel: _countdownDate,
           ),
-          from: coupleStartDate(
-            timerStart: timer?.startDate,
-            groupStart: pair.startDate,
-            anniversary: pair.anniversaryDate,
-          ),
+          from: pairStartOf(pair, systemTimer: systemTimer),
         );
       }
 

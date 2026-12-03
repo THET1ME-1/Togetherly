@@ -34,6 +34,7 @@ import '../theme/app_theme.dart';
 import 'pb_auth_service.dart';
 import '../models/ios_widget_gaps.dart';
 import '../models/countdown_widget.dart';
+import '../models/couple_start.dart';
 import '../models/memory.dart';
 import '../models/partner_task_photos.dart';
 import '../models/timer_item.dart';
@@ -3566,12 +3567,14 @@ class HomeWidgetService {
       debugPrint('  relationship_stats → syncing (activeGroup=$activeGroupId)');
       await refreshRelationshipStats(
         activeGroupId,
-        // «Дни вместе» считаем от АКТИВНОГО таймера (тот же, что Days Counter и
-        // круг в приложении — дефолтный/закреплённый), а НЕ от системного: если
-        // основным сделан пользовательский таймер, системный хранит дату пары
-        // (≈сегодня) → виджет показывал 0.
-        startDate:
-            activeTimer?.startDate ?? activeSysTimer?.startDate ?? activeStartDate,
+        // «Дни вместе» — от активного таймера, как Days Counter: свой таймер
+        // как есть, иначе начало отношений общим правилом (не день коннекта).
+        startDate: counterStart(
+          chosen: activeTimer ?? activeSysTimer,
+          systemTimer: activeSysTimer,
+          groupStart: activeStartDate,
+          anniversary: anniversary,
+        ).start,
       );
 
       // ── Mood — привязан к пользователю, не к группе ──

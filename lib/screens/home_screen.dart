@@ -165,6 +165,7 @@ import '../models/xmas_tree.dart' show xtActiveSeason, xtNow;
 import '../l10n/xmas_text.dart';
 import 'xmas/xmas_tree_screen.dart';
 import '../models/cloud_mascot.dart' show CloudEvent, kCloudMascotId;
+import '../models/couple_start.dart';
 import '../widgets/mascot/cloud_mascot_view.dart' show CloudEvents, CloudMascotView;
 import '../widgets/common/coin_reward_toast.dart';
 import 'home/widgets/live_map_card.dart';
@@ -1038,6 +1039,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Когда меняется дефолтный таймер — синхронизируем все виджеты,
   /// чтобы «Дни вместе» подхватил новый таймер так же, как таймер-виджет.
+  /// Дата постоянного уведомления «дней вместе»: основной таймер, если это
+  /// свой таймер человека, иначе начало отношений общим правилом.
+  DateTime? _daysNotifStart() => counterStart(
+        chosen: _timerService.defaultTimer,
+        systemTimer: _timerService.systemTimer,
+        groupStart: _pairData.startDate,
+        anniversary: _pairData.anniversaryDate,
+      ).start;
+
   void _onTimerServiceChanged() {
     if (!mounted || !_pairData.isPaired) return;
     _scheduleSyncHomeWidgets();
@@ -1045,17 +1055,17 @@ class _HomeScreenState extends State<HomeScreen> {
     // таймера — той же, что видна в приложении; системный таймер хранит дату
     // пары (≈сегодня) и дал бы 0, если основным сделан пользовательский таймер.
     // При правке даты обновляем уведомление. null НЕ передаём (иначе снялось бы).
-    final start = _timerService.defaultTimer?.startDate ??
-        _timerService.systemTimer?.startDate ??
-        _pairData.startDate;
+    final start = _daysNotifStart();
     if (start != null) {
       unawaited(
         DaysTogetherNotificationService.instance.onStartDateChanged(start),
       );
     }
-    // Достижения по сроку отношений считают от той же даты, что счётчик дней —
-    // иначе показывали бы «7 дней» паре с годами отношений.
-    AchievementService.instance.setCoupleStart(start);
+    // Достижения по сроку отношений — от начала отношений, а не от своего
+    // таймера («до отпуска») и не от дня коннекта.
+    AchievementService.instance.setCoupleStart(
+      pairStartOf(_pairData, systemTimer: _timerService.systemTimer),
+    );
   }
 
   Future<void> _handlePairChanged() async {
@@ -1190,9 +1200,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // (_pairData.startDate) — иначе уведомление расходится с тем, что видно.
         unawaited(
           DaysTogetherNotificationService.instance.onStartDateChanged(
-            _timerService.defaultTimer?.startDate ??
-                _timerService.systemTimer?.startDate ??
-                _pairData.startDate,
+            _daysNotifStart(),
           ),
         );
       }
@@ -1595,9 +1603,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // Сразу отдаём настоящую дату начала (та же, что у счётчика дней), чтобы
     // первый расчёт срока не показал «7 дней» вместо реальных лет вместе.
     AchievementService.instance.setCoupleStart(
-      _timerService.defaultTimer?.startDate ??
-          _timerService.systemTimer?.startDate ??
-          _pairData.startDate,
+      pairStartOf(_pairData, systemTimer: _timerService.systemTimer),
     );
     _achievementSub ??= AchievementService.instance.unlocks.listen((a) {
       if (!mounted) return;

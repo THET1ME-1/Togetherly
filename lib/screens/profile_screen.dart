@@ -51,6 +51,7 @@ import '../models/ad_grants.dart';
 import '../models/user_data.dart';
 import '../models/pair_data.dart';
 import '../models/connection.dart';
+import '../models/couple_start.dart';
 import '../services/locale_service.dart';
 import '../services/ui_prefs.dart';
 import '../l10n/palette_names.dart';
@@ -267,18 +268,6 @@ class _ProfileScreenState extends State<ProfileScreen>
   int? _giftsCount;
   StreamSubscription? _missYouSub;
   String? _lastLoadedGroupId;
-
-  /// Дней вместе, где [fallbackDate] — дата коннекта, а [anniversary] —
-  /// годовщина из профиля. Годовщину сюда доносим обязательно: её вводят
-  /// первой, и без неё пара, сошедшаяся в приложении сегодня, видела «0 дней»
-  /// при годовщине годовой давности (жалоба @qwinken, 24.08.2026).
-  int _calculateDaysTogether(DateTime? fallbackDate, {DateTime? anniversary}) =>
-      coupleDaysTogether(
-        timerStart: widget.timerService.systemTimer?.startDate,
-        groupStart: fallbackDate,
-        anniversary: anniversary,
-      ) ??
-      0;
 
   /// Дней вместе в активной паре — та же дата, что у счётчика на главной.
   /// null — пары нет (в шапке тогда показываем email).
@@ -1555,7 +1544,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Widget _m3Stats(BuildContext context) {
-    final days = _calculateDaysTogether(widget.pairData.startDate);
+    final days = _daysTogetherActive() ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3399,10 +3388,11 @@ class _ProfileScreenState extends State<ProfileScreen>
     final relColor = _relTypeToColor(relType);
     final relIcon = _relTypeToIcon(relType);
 
-    // ── Days together — ALWAYS from system clock (DateTime.now) ──
-    final startDate = selectedPartner?.connection.startDate;
+    // Дней вместе у выбранной связи: таймер «Дней вместе» есть только у
+    // активной пары, чужой связи — её коннект и годовщина.
+    final selectedConnection = selectedPartner?.connection;
     final daysString = _s.daysTogetherLabel(
-      '${_calculateDaysTogether(startDate, anniversary: selectedPartner?.connection.anniversaryDate)}',
+      '${selectedConnection == null ? 0 : _daysTogetherOf(selectedConnection) ?? 0}',
     );
 
     final hasPaired = allPartners.isNotEmpty;
@@ -4361,10 +4351,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// Счётчик дней в шторке: включение просит дату старта пары.
   void _toggleDaysTogetherNotif(bool value, StateSetter setModal) {
     setModal(() => _notifDaysTogether = value);
-    final start = coupleStartDate(
-      timerStart: widget.timerService.systemTimer?.startDate,
-      groupStart: widget.pairData.startDate,
-    );
+    final start = pairStartOf(widget.pairData, systemTimer: widget.timerService.systemTimer);
     DaysTogetherNotificationService.instance.setEnabled(
       value,
       startDate: start,

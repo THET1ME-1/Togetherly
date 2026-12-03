@@ -780,14 +780,14 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen>
     // даты системного таймера (её человек правит колесом), даты коннекта и
     // годовщины из профиля. Раньше экран смотрел только в таймер и расходился
     // с профилем у тех, кто ввёл одну годовщину.
-    final relTimer =
-        widget.timerService?.systemTimer ?? widget.timerService?.defaultTimer;
+    // Только таймер «Дней вместе»: основной таймер бывает своим («до
+    // отпуска») и сроком отношений не считается.
     final days = coupleDaysTogether(
-          timerStart: relTimer?.startDate,
+          timerStart: widget.timerService?.systemTimer?.startDate,
           groupStart: pair.startDate,
           anniversary: pair.anniversaryDate,
         ) ??
-        pair.daysInLove;
+        0;
 
     // Годовщина: ближайшее наступление (месяц/день) от сегодня.
     int? annivDays;
