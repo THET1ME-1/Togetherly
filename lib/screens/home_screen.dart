@@ -605,6 +605,9 @@ class _HomeScreenState extends State<HomeScreen> {
         // lava.top и вернулся в приложение. Перечитываем флаг с сервера, чтобы
         // купленное заработало здесь же, без перезапуска.
         unawaited(PlusService.instance.refresh());
+        // Флаг подарков мог не прийти на старте из-за сети — перечитываем,
+        // иначе подарки так и остались бы скрытыми до перезапуска.
+        unawaited(_refreshGiftsFlag());
         // Lock-screen mood-уведомление: освежаем при возврате (день мог
         // смениться за полночь, настроение могло поменяться вне приложения).
         unawaited(_refreshLockScreenMoodNotification());
@@ -3472,12 +3475,30 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  static const String _giftsFlagKey = 'gifts_enabled_last';
+
+  // Флаг подарков: сначала последнее известное значение с диска, потом
+  // ответ сервера. Сбой сети флаг не трогает и не прячет подарки.
   Future<void> _loadGiftsFlag() async {
     if (_giftsForced) {
       if (mounted && !_giftsEnabled) setState(() => _giftsEnabled = true);
       return;
     }
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getBool(_giftsFlagKey);
+    if (saved != null && mounted && saved != _giftsEnabled) {
+      setState(() => _giftsEnabled = saved);
+    }
+    await _refreshGiftsFlag();
+  }
+
+  // Ответ сервера: сохранить на диск и показать. null — сервер не ответил.
+  Future<void> _refreshGiftsFlag() async {
+    if (_giftsForced) return;
     final on = await PbDataService().fetchGiftsEnabled();
+    if (on == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_giftsFlagKey, on);
     if (mounted && on != _giftsEnabled) setState(() => _giftsEnabled = on);
   }
 

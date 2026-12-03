@@ -3756,7 +3756,11 @@ class PbDataService {
   ///
   /// false при любой неопределённости — нет записи, нет поля, сбой сети:
   /// выключенный раздел безопаснее раздела, который наполовину работает.
-  Future<bool> fetchGiftsEnabled() async {
+  /// Флаг подарков из `app_config`. null — сервер не ответил: это не
+  /// «выключено», и главная держит последнее известное значение. Раньше сбой
+  /// возвращал false, и один оборванный запрос на старте прятал подарки до
+  /// перезапуска (обращение «почему не могу подарить подарок», 03.12.2026).
+  Future<bool?> fetchGiftsEnabled() async {
     try {
       final res = await _pb.collection('app_config').getList(perPage: 1);
       if (res.items.isEmpty) return false;
@@ -3767,7 +3771,7 @@ class PbDataService {
       return res.items.first.data['gifts_enabled'] == true;
     } catch (e) {
       debugPrint('PbData.fetchGiftsEnabled failed: $e');
-      return false;
+      return null;
     }
   }
 
