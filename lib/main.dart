@@ -73,6 +73,7 @@ import 'widgets/launch_splash/launch_splash_overlay.dart';
 import 'widgets/offline_sync_banner.dart';
 import 'services/pair_jar_service.dart';
 import 'widgets/chest/jar_toast.dart';
+import 'services/app_motion.dart';
 
 // ATT/трекинг убран НАМЕРЕННО: приложение НЕ отслеживает пользователей
 // (в App Store Connect: App Privacy → Tracking = None). Без ATT-авторизации
@@ -630,9 +631,13 @@ void main() async {
   // Сети здесь нет. Картинки разжимаются здесь, пока видна системная
   // заставка; при «уменьшить движение» заставки нет вовсе. Дата — по часам
   // предпросмотра сезона (`SeasonPreview.loadSaved` выше), как у ёлки.
+  // Переключатель «Анимации» в настройках — до заставки: выключенные
+  // анимации выключают и её.
+  await AppMotion.instance.load();
   LaunchSplashOverlay.pending = await LaunchSplashService.instance.prepareLaunch(
     xtNow(),
-    calm: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations,
+    calm: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations ||
+        AppMotion.instance.off.value,
   );
   // Приложение на экране: обновления виджетов рабочего стола склеиваются и
   // отсеиваются по стоящим (фоновые входы main не проходят и шлют сразу).
@@ -1037,12 +1042,15 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
         ],
         navigatorObservers: [AnalyticsService.instance.observer, HintCalm.instance.observer],
         // Глобальная плашка «офлайн / ожидает синхронизации» поверх любого экрана.
-        builder: (context, child) => LaunchSplashOverlay(
+        // Выключенные в настройках анимации видны всем экранам как системные.
+        builder: (context, child) => AppMotionScope(
+          child: LaunchSplashOverlay(
           child: ThemeScope(
             theme: _userData.theme,
             // Снежок партнёра (тема «Новый год») шлёпается поверх любого экрана.
             child: SnowHitOverlay(child: OfflineSyncBanner(child: child ?? const SizedBox.shrink())),
           ),
+        ),
         ),
         home: _loading
             ? const Scaffold(body: M3PageLoading(color: Color(0xFFFF7E8B)))

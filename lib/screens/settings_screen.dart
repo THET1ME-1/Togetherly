@@ -13,6 +13,7 @@ import '../widgets/home_layout_editor.dart';
 import '../widgets/settings/storage_settings.dart';
 import '../widgets/settings_scaffold.dart';
 import 'settings/login_methods_screen.dart';
+import '../widgets/settings/app_motion_row.dart';
 
 /// Экран настроек.
 ///
@@ -436,6 +437,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: const SettingsChevron(),
           onTap: w.onLanguage,
         ),
+        // Слабый телефон не тянет анимации сундука (обращение 03.12.2026).
+        const AppMotionRow(),
       ]),
     ];
   }

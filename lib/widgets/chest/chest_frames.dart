@@ -215,7 +215,26 @@ class _ChestFramesState extends State<ChestFrames> with AmbientTickerMixin {
   void initState() {
     super.initState();
     _ticker = createAmbientTicker(_onTick);
-    _start();
+  }
+
+  /// Анимации выключены (в телефоне или переключателем «Анимации»): покой
+  /// стоит одним кадром, открытие сразу кончается. На слабом телефоне
+  /// анимация сундука тянулась до 30 с (обращение 03.12.2026).
+  bool _still = false;
+  bool _begun = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (!_begun) {
+      _begun = true;
+      _still = still;
+      _start();
+    } else if (still != _still) {
+      _still = still;
+      _restart();
+    }
   }
 
   /// Номер запуска: смена файла начинает новый, а опоздавший ответ старого
@@ -228,23 +247,25 @@ class _ChestFramesState extends State<ChestFrames> with AmbientTickerMixin {
     // Файл из каталога часто приезжает уже после того, как экран открылся.
     // Без перезапуска на месте анимации навсегда оставался неподвижный кадр
     // (жалоба 08.10.2026: «у сундука нет анимации»).
-    if (old.url != widget.url) {
-      if (_ticker.isActive) _ticker.stop();
-      _codec?.dispose();
-      _codec = null;
-      _ready?.image.dispose();
-      _ready = null;
-      _decoding = false;
-      _index = 0;
-      _due = Duration.zero;
-      _pos = Duration.zero;
-      _stopped = false;
-      _finishing = false;
-      _after = false;
-      _switching = false;
-      _afterPos = Duration.zero;
-      _start();
-    }
+    if (old.url != widget.url) _restart();
+  }
+
+  void _restart() {
+    if (_ticker.isActive) _ticker.stop();
+    _codec?.dispose();
+    _codec = null;
+    _ready?.image.dispose();
+    _ready = null;
+    _decoding = false;
+    _index = 0;
+    _due = Duration.zero;
+    _pos = Duration.zero;
+    _stopped = false;
+    _finishing = false;
+    _after = false;
+    _switching = false;
+    _afterPos = Duration.zero;
+    _start();
   }
 
   Future<void> _start() async {
@@ -287,10 +308,63 @@ class _ChestFramesState extends State<ChestFrames> with AmbientTickerMixin {
       await _skipToLast(_codec!);
       return;
     }
+    if (_still) {
+      await _showStill(_codec!, gen);
+      return;
+    }
     final after = widget.afterUrl;
     if (after != null && !widget.loop) unawaited(ChestFrames.prefetch(after));
     _decodeNext();
     _ticker.start();
+  }
+
+  /// Без анимаций: покой — первый кадр, открытие — сразу открытый сундук.
+  /// Открытый сундук — первый кадр петли [ChestFrames.afterUrl], без
+  /// распаковки всего открытия; петли нет — последний кадр открытия.
+  Future<void> _showStill(ui.Codec codec, int gen) async {
+    final after = widget.afterUrl;
+    if (!widget.loop && after == null) {
+      await _skipToLast(codec);
+      return;
+    }
+    var source = codec;
+    ui.Codec? afterCodec;
+    if (!widget.loop) {
+      await ChestFrames.prefetch(after);
+      final afterBytes = ChestFrames._bytes[after];
+      if (afterBytes == null) {
+        await _skipToLast(codec);
+        return;
+      }
+      try {
+        final dpr = ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
+        afterCodec = await chestCodec(afterBytes, wanted: (widget.side * dpr).round());
+      } catch (_) {
+        afterCodec = null;
+      }
+      if (_disposed || gen != _gen) {
+        afterCodec?.dispose();
+        return;
+      }
+      if (afterCodec == null) {
+        await _skipToLast(codec);
+        return;
+      }
+      source = afterCodec;
+    }
+    ui.Image? first;
+    try {
+      first = (await source.getNextFrame()).image;
+    } catch (_) {}
+    afterCodec?.dispose();
+    if (_disposed || gen != _gen) {
+      first?.dispose();
+      return;
+    }
+    final old = _image;
+    setState(() => _image = first);
+    old?.dispose();
+    if (!widget.loop) widget.onDone?.call();
   }
 
   Future<void> _skipToLast(ui.Codec codec) async {

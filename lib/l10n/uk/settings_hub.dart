@@ -9,4 +9,6 @@ const Map<String, String> settingsHubUk = {
   'set.dataHint': 'Архів, пам’ять телефона, конфіденційність',
   'set.aboutHint': 'Підтримка, канал, умови',
   'set.accountHint': 'Пошта, вхід, пароль',
+  'set.motionTitle': 'Анімації',
+  'set.motionHint': 'Вимкніть, якщо застосунок гальмує',
 };

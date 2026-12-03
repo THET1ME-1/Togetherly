@@ -9,4 +9,6 @@ const Map<String, String> settingsHubZh = {
   'set.dataHint': '存档、手机存储、隐私',
   'set.aboutHint': '支持、频道、条款',
   'set.accountHint': '邮箱、登录、密码',
+  'set.motionTitle': '动画',
+  'set.motionHint': '应用卡顿时可以关闭',
 };

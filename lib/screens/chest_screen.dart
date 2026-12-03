@@ -1364,7 +1364,14 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
                   loop: false,
                   afterUrl: slot.holdUrl,
                   onFrame: (i) => _onOpenFrame(slot, i),
-                  onDone: () => _onOpenDone(slot),
+                  onDone: () {
+                    // Без анимаций открытие не проигрывается: приз встаёт
+                    // сразу туда, где он оказался бы в конце.
+                    if (MediaQuery.disableAnimationsOf(context) && slot.frame < track.length - 1) {
+                      slot.frame = track.length - 1;
+                    }
+                    _onOpenDone(slot);
+                  },
                   onAfter: (t) => slot.holdTick.value = t,
                 ),
         ),
