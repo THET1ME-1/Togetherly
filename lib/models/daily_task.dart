@@ -1264,6 +1264,19 @@ String? dailyTaskTitleOf(String? taskId, String partnerName) {
   return DailyTask.byId(id)?.title(partnerName);
 }
 
+/// Чьё имя встаёт в `{p}` подписи ответа: партнёра АВТОРА записи. Свою запись
+/// подписываем именем партнёра, запись партнёра — моим: задание «Любимое
+/// словечко {p}» он получил про меня. Раньше подставлялось имя моего партнёра
+/// всегда, и ответ девушки читался «Любимое словечко Амелечка» — её же
+/// именем (обращение 693, 04.12.2026).
+String dailyTaskNameFor({
+  required String authorUid,
+  required String? myUid,
+  required String partnerName,
+  required String myName,
+}) =>
+    myUid != null && myUid.isNotEmpty && authorUid == myUid ? partnerName : myName;
+
 /// Что пара успела сегодня. Дата хранится строкой: прогресс живёт сутки и на
 /// следующий день начинается с чистого листа.
 class DailyTaskProgress {

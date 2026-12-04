@@ -1691,7 +1691,14 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
   /// самого задания читался бы поломкой.
   Widget? _dailyTaskNote(Memory memory) {
     final title = dailyTaskTitleOf(
-        memory.dailyTaskId, widget.pairData.partnerDisplayName);
+      memory.dailyTaskId,
+      dailyTaskNameFor(
+        authorUid: memory.authorUid,
+        myUid: _myUid,
+        partnerName: widget.pairData.partnerDisplayName,
+        myName: widget.userData?.displayName ?? '',
+      ),
+    );
     if (title == null) return null;
     final s = LocaleService.current;
     return Padding(

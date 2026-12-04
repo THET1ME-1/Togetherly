@@ -87,4 +87,36 @@ void main() {
       expect(row[lang]!.trim(), isNotEmpty, reason: 'пустой перевод на $lang');
     }
   });
+
+  // Обращение 693 (04.12.2026): ответ девушки на «Любимое словечко {p}»
+  // подписывался её же именем — подставлялся партнёр того, кто смотрит.
+  group('имя в подписи — партнёр автора записи', () {
+    test('своя запись — имя партнёра', () {
+      expect(
+        dailyTaskNameFor(authorUid: 'me', myUid: 'me', partnerName: 'Амелечка', myName: 'Филипп'),
+        'Амелечка',
+      );
+    });
+
+    test('запись партнёра — моё имя', () {
+      expect(
+        dailyTaskNameFor(authorUid: 'she', myUid: 'me', partnerName: 'Амелечка', myName: 'Филипп'),
+        'Филипп',
+      );
+    });
+
+    test('сам не определился — не своё: моё имя, а не имя партнёра', () {
+      expect(
+        dailyTaskNameFor(authorUid: 'she', myUid: null, partnerName: 'Амелечка', myName: 'Филипп'),
+        'Филипп',
+      );
+    });
+
+    test('лента подписывает через это правило', () {
+      final src = File('lib/screens/memory_lane_screen.dart').readAsStringSync();
+      final at = src.indexOf('Widget? _dailyTaskNote(');
+      expect(at, greaterThan(0));
+      expect(src.substring(at, at + 600), contains('dailyTaskNameFor('));
+    });
+  });
 }
