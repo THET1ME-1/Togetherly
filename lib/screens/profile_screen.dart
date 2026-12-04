@@ -53,6 +53,8 @@ import '../models/pair_data.dart';
 import '../models/connection.dart';
 import '../models/couple_start.dart';
 import '../services/locale_service.dart';
+import '../services/home_widget_service.dart';
+import '../services/mood_notification_service.dart';
 import '../services/ui_prefs.dart';
 import '../l10n/palette_names.dart';
 import '../theme/app_theme.dart';
@@ -4307,8 +4309,10 @@ class _ProfileScreenState extends State<ProfileScreen>
   Future<void> _setLockScreenMood(bool on, StateSetter refresh) async {
     if (mounted) setState(() => _lockScreenMood = on);
     refresh(() {});
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kLockScreenMood, on);
+    // Через службу, а не прямо в prefs: она будит главную, и та рисует плашку
+    // сразу. Выключили — убираем сами, главная только показывает.
+    await HomeWidgetService.instance.setLockScreenMoodEnabled(on);
+    if (!on) await MoodNotificationService.instance.hide();
   }
 
   /// Открывает системные настройки уведомлений приложения.

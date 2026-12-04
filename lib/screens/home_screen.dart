@@ -418,6 +418,9 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(HomeLayoutService.instance.ensureLoaded());
     _moodService.addListener(_onMoodServiceChanged);
     _timerService.addListener(_onTimerServiceChanged);
+    // Выключатель плашки настроения в листе уведомлений профиля — рисуем сразу.
+    HomeWidgetService.instance.lockScreenMoodVersion
+        .addListener(_onLockScreenMoodToggled);
     // Единая точка входа для всех пикеров настроения — MoodService.setMoodForToday.
     // Без bindServices сервис не сможет синхронизировать pair/widget при выборе.
     _moodService.bindServices(
@@ -665,6 +668,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     AppTimeService.instance.seconds.removeListener(_onAppTimeChanged);
+    HomeWidgetService.instance.lockScreenMoodVersion
+        .removeListener(_onLockScreenMoodToggled);
     unawaited(_reelsInviteSub?.cancel());
     unawaited(_pairResetSub?.cancel());
     final giftsOff = _giftsUnsub;
@@ -1562,6 +1567,11 @@ class _HomeScreenState extends State<HomeScreen> {
   /// другом месте (главный экран/календарь), оно застывало на «Настроение не
   /// задано». Держим его в синхроне с настроением здесь — как десктоп-виджет.
   /// No-op, если пары нет или фича выключена.
+  void _onLockScreenMoodToggled() {
+    if (!mounted) return;
+    unawaited(_refreshLockScreenMoodNotification());
+  }
+
   Future<void> _refreshLockScreenMoodNotification() async {
     if (!_pairData.isPaired) return;
     final enabled =

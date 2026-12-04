@@ -4045,7 +4045,14 @@ class HomeWidgetService {
   Future<void> setLockScreenMoodEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_lockScreenMoodEnabledKey, enabled);
+    lockScreenMoodVersion.value++;
   }
+
+  /// Растёт на каждом переключении плашки настроения. Главная слушает и
+  /// перерисовывает плашку сразу: выключатель в листе уведомлений профиля
+  /// раньше только писал настройку, и плашка появлялась лишь со сменой
+  /// настроения (обращение 697, 04.12.2026: «тумблер включён, а не видно»).
+  final ValueNotifier<int> lockScreenMoodVersion = ValueNotifier<int>(0);
 
   /// Синхронизирует настроение для виджета экрана блокировки.
   ///
