@@ -15,7 +15,14 @@ import 'package:http/http.dart' as http;
 class ReelsProxy {
   ReelsProxy._();
 
-  static const String _url = 'http://169.58.6.158:8899';
+  /// Вход посредника — наш российский сервер (Timeweb), он передаёт запросы
+  /// дальше через Contabo. Напрямую на Contabo (`169.58.6.158:8899`, так было
+  /// до 04.12.2026) российские операторы замораживают соединение после
+  /// 15–20 КБ, как любое с зарубежным хостингом, и лента TikTok висела на
+  /// «Собираем ленту…» (обращение 696, съёмка пакетов на Contabo). Адрес —
+  /// имя в нашем домене, чтобы переезд посредника не требовал сборки.
+  static const String url = 'http://reels-proxy.togetherly.day:8899';
+  static const String _url = url;
   static const List<String> _hosts = ['tiktok.com', 'www.tiktok.com', 'm.tiktok.com'];
   static bool _on = false;
 
