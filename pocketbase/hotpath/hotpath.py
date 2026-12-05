@@ -61,6 +61,7 @@ from fastapi import FastAPI, Request
 import movies
 import date_rules
 import push_cover
+import restore_keys
 from push_texts import пуш
 from fastapi.responses import (ORJSONResponse, JSONResponse, Response,
                                FileResponse)
@@ -5809,6 +5810,103 @@ def _claim_background_role() -> bool:
         return False
 
 
+# ── Ключи восстановления входа (Restore Credentials, Android) ──────────────
+# Проверка и хранение — restore_keys.py; публичные ручки и выдача токена —
+# pb_hooks/restore_key.pb.js. Выключатель без выпуска: файл restore.off рядом.
+
+_restore: "restore_keys.RestoreKeys | None" = None
+RESTORE_OFF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "restore.off")
+
+
+def _restore_closed(request: Request) -> ORJSONResponse | None:
+    if (request.client.host if request.client else "") not in ("127.0.0.1", "::1"):
+        return _err(404, "The requested resource wasn't found.")
+    if os.path.exists(RESTORE_OFF) or _restore is None:
+        return _err(404, "restore keys off")
+    return None
+
+
+async def _restore_body(request: Request) -> dict:
+    try:
+        body = await request.json()
+        return body if isinstance(body, dict) else {}
+    except Exception:
+        return {}
+
+
+@app.post("/internal/restore/reg-options")
+async def internal_restore_reg_options(request: Request):
+    if (closed := _restore_closed(request)) is not None:
+        return closed
+    b = await _restore_body(request)
+    uid = str(b.get("uid") or "")
+    if not uid:
+        return _err(400, "no uid")
+    return ORJSONResponse(await _restore.registration_options(uid, str(b.get("email") or ""), str(b.get("name") or "")))
+
+
+@app.post("/internal/restore/reg-finish")
+async def internal_restore_reg_finish(request: Request):
+    if (closed := _restore_closed(request)) is not None:
+        return closed
+    b = await _restore_body(request)
+    try:
+        cred = await _restore.finish_registration(str(b.get("uid") or ""), str(b.get("response") or ""))
+    except restore_keys.RestoreError as e:
+        log.info("ключ восстановления не принят: %s", e.reason)
+        return _err(400, e.reason)
+    return ORJSONResponse({"credId": cred})
+
+
+@app.post("/internal/restore/login-options")
+async def internal_restore_login_options(request: Request):
+    if (closed := _restore_closed(request)) is not None:
+        return closed
+    return ORJSONResponse(await _restore.login_options())
+
+
+@app.post("/internal/restore/login-finish")
+async def internal_restore_login_finish(request: Request):
+    if (closed := _restore_closed(request)) is not None:
+        return closed
+    b = await _restore_body(request)
+    try:
+        uid = await _restore.finish_login(str(b.get("response") or ""))
+    except restore_keys.RestoreError as e:
+        log.info("вход ключом восстановления не принят: %s", e.reason)
+        return _err(401, e.reason)
+    return ORJSONResponse({"uid": uid})
+
+
+@app.post("/internal/restore/revoke")
+async def internal_restore_revoke(request: Request):
+    # Отзыв работает и при выключателе: выключенный вход не должен оставлять
+    # живыми ключи вышедших людей.
+    if (request.client.host if request.client else "") not in ("127.0.0.1", "::1"):
+        return _err(404, "The requested resource wasn't found.")
+    if _restore is None:
+        return ORJSONResponse({"revoked": 0})
+    b = await _restore_body(request)
+    uid = str(b.get("uid") or "")
+    if not uid:
+        return _err(400, "no uid")
+    cred = b.get("credId")
+    return ORJSONResponse({"revoked": await _restore.revoke(uid, str(cred) if cred else None)})
+
+
+async def _restore_idle_worker():
+    """Раз в сутки гасит ключи, которыми не входили IDLE_DAYS дней."""
+    while True:
+        try:
+            if _restore is not None:
+                n = await _restore.revoke_idle()
+                if n:
+                    log.info("ключи восстановления: отозвано неиспользуемых %d", n)
+        except Exception as e:
+            log.warning("ключи восстановления: чистка не прошла: %s", e)
+        await asyncio.sleep(86400)
+
+
 @app.on_event("startup")
 async def _startup():
     # Уровень ставится ЗДЕСЬ, а не рядом с basicConfig: uvicorn поднимает свою
@@ -5820,6 +5918,9 @@ async def _startup():
     global pg, cent_client, push_client, pb_client, wd_client, lite, lite_rw, auth_secret
     global lite_read
     pg = await asyncpg.create_pool(PG_DSN, min_size=2, max_size=10)
+    global _restore
+    _restore = restore_keys.RestoreKeys(
+        restore_keys.PgStore(pg), restore_keys.origins_from_env(os.environ.get("RESTORE_ORIGINS", "")))
     cent_client = httpx.AsyncClient(base_url=CENT_API, timeout=3.0)
     # Редкие записи уходят в PocketBase как есть. Таймаут щедрый: под
     # нагрузкой он отвечает секунды, и обрывать раньше клиента незачем.
@@ -5859,6 +5960,7 @@ async def _startup():
         "плюс": _plus_flag_worker,
         "напоминания дат": _даты_напоминания_worker,
         "пересчёт дат": _даты_пересчёт_worker,
+        "ключи восстановления": _restore_idle_worker,
     }
     for задача in _задачи_процесса(фоновая_роль=роль, пары=GROUPS_SRC):
         asyncio.get_running_loop().create_task(работники[задача]())
@@ -5878,7 +5980,7 @@ def _задачи_процесса(фоновая_роль: bool, пары: str)
         задачи.append("счётчики")
     if фоновая_роль:
         задачи += ["присутствие", "зеркало пар", "к утру", "настройки", "плюс",
-                   "напоминания дат", "пересчёт дат"]
+                   "напоминания дат", "пересчёт дат", "ключи восстановления"]
     return задачи
 
 
