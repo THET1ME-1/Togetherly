@@ -5878,6 +5878,15 @@ async def internal_restore_login_finish(request: Request):
     return ORJSONResponse({"uid": uid})
 
 
+@app.post("/internal/restore/status")
+async def internal_restore_status(request: Request):
+    if (closed := _restore_closed(request)) is not None:
+        return closed
+    b = await _restore_body(request)
+    alive = await _restore.is_alive(str(b.get("uid") or ""), str(b.get("credId") or ""))
+    return ORJSONResponse({"alive": alive})
+
+
 @app.post("/internal/restore/revoke")
 async def internal_restore_revoke(request: Request):
     # Отзыв работает и при выключателе: выключенный вход не должен оставлять

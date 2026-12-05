@@ -78,6 +78,8 @@ def main():
     status, out = call("/api/restore-key/register", {"response": phone.create(options)}, token)
     check(status == 200 and out.get("credId"), "ключ сохранён")
     cred_id = out["credId"]
+    status, st = call("/api/restore-key/status", {"credId": cred_id}, token)
+    check(status == 200 and st.get("alive") is True, "ключ жив")
 
     status, options = call("/api/restore-key/login-options")
     check(status == 200 and options.get("rpId") == "togetherly.day", "параметры входа без входа")
@@ -102,6 +104,9 @@ def main():
         status, options = call("/api/restore-key/login-options")
         status, _ = call("/api/restore-key/login", {"response": phone.assert_(options, rk.user_handle(uid))})
         check(status == 401, "после смены пароля вход ключом — отказ")
+        _, auth3 = call("/api/collections/users/auth-with-password", {"identity": email, "password": new_password})
+        status, st = call("/api/restore-key/status", {"credId": cred_id}, auth3["token"])
+        check(status == 200 and st.get("alive") is False, "после смены пароля ключ не жив")
     finally:
         status, auth2 = call("/api/collections/users/auth-with-password", {"identity": email, "password": new_password})
         req = urllib.request.Request(BASE + f"/api/collections/users/records/{uid}", method="PATCH",

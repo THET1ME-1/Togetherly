@@ -58,6 +58,14 @@ routerAdd("POST", "/api/restore-key/login", (e) => {
   return $apis.recordAuthResponse(e, user, "restore", null);
 });
 
+// Жив ли ключ с этого телефона: после смены пароля сервер гасит ключи, и
+// телефону надо узнать, что пора завести новый.
+routerAdd("POST", "/api/restore-key/status", (e) => {
+  const rk = require(`${__hooks}/restore_key.js`);
+  const body = e.requestInfo().body || {};
+  return rk.pass(e, rk.call("status", { uid: e.auth.id, credId: String(body.credId || "") }));
+}, $apis.requireAuth("users"));
+
 routerAdd("POST", "/api/restore-key/revoke", (e) => {
   const rk = require(`${__hooks}/restore_key.js`);
   const body = e.requestInfo().body || {};

@@ -241,6 +241,15 @@ class Восстановление(unittest.TestCase):
         with self.assertRaises(rk.RestoreError):
             self.login(phone)
 
+    def test_alive_only_for_own_live_key(self):
+        phone = Phone()
+        cred = self.register(phone)
+        self.assertTrue(run(self.keys.is_alive(UID, cred)))
+        self.assertFalse(run(self.keys.is_alive("someoneelse0000", cred)))
+        self.assertFalse(run(self.keys.is_alive(UID, "unknown")))
+        run(self.keys.revoke(UID))
+        self.assertFalse(run(self.keys.is_alive(UID, cred)))
+
     def test_origins_from_env(self):
         self.assertEqual(rk.origins_from_env(" a , b ,, "), ["a", "b"])
         self.assertEqual(rk.origins_from_env(""), [])

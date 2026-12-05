@@ -254,6 +254,11 @@ class RestoreKeys:
         await self.store.touch(key.cred_id, verified.new_sign_count, self.clock())
         return key.uid
 
+    async def is_alive(self, uid: str, cred_id: str) -> bool:
+        """Ключ этого человека и не отозван (смена пароля гасит ключи сама)."""
+        key = await self.store.get_key(cred_id)
+        return key is not None and key.uid == uid and key.revoked_at is None
+
     async def revoke(self, uid: str, cred_id: Optional[str] = None) -> int:
         return await self.store.revoke(uid, cred_id, self.clock())
 
