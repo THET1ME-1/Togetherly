@@ -127,6 +127,13 @@ dependencies {
     // Плагины тянут androidx.core старше, Gradle выберет большую версию.
     implementation("androidx.core:core:1.13.1")
 
+    // Ключ восстановления входа (restore/): Google Play с 01.04.2027 требует,
+    // чтобы после переноса на новый телефон приложение входило само. Второй
+    // пакет — поставщик ключей на Android до 14 через сервисы Google. Правила
+    // R8 оба несут сами.
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+
     // JVM-тесты разбора уведомлений (src/test): org.json в android.jar —
     // заглушки, на JVM нужен настоящий.
     testImplementation("junit:junit:4.13.2")

@@ -19,6 +19,7 @@ import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.plugin.common.MethodChannel
+import com.togetherly.love.restore.RestoreKeyBridge
 
 class MainActivity : FlutterActivity() {
 
@@ -183,6 +184,13 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             AgeSignalsBridge.CHANNEL
         ).setMethodCallHandler(AgeSignalsBridge { if (isFinishing || isDestroyed) null else this })
+
+        // Ключ восстановления входа (restore/): на новом телефоне после переноса
+        // данных приложение входит само. Требование Google Play с 01.04.2027.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            RestoreKeyBridge.CHANNEL
+        ).setMethodCallHandler(RestoreKeyBridge(applicationContext) { if (isFinishing || isDestroyed) null else this })
 
         // Часовой пояс телефона по имени города (`Europe/Kyiv`): по нему сервер
         // шлёт напоминания «Наших дат» в 9:00 по часам человека, и перевод

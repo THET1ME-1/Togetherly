@@ -67,6 +67,6 @@ jobs:
       # Уведомления «А»: разбор обложки сверяется с примерами сервера
       # (test/fixtures/push_cover_cases.json) и с именами тонов и действий
       # в push_cover.py.
-      - name: Тесты уведомлений на JVM
+      - name: Тесты уведомлений и ключа восстановления на JVM
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.togetherly.love.notif.*' --no-daemon --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.togetherly.love.notif.*' --tests 'com.togetherly.love.restore.*' --no-daemon --stacktrace
