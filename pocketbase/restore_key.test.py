@@ -129,7 +129,7 @@ def main():
     status, _ = call("/api/restore-key/login", {"response": phone2.assert_(options, rk.user_handle(uid))})
     check(status == 401, "отозванным ключом не войти")
 
-    codes = [call("/api/restore-key/login-options")[0] for _ in range(12)]
+    codes = [call("/api/restore-key/login-options")[0] for _ in range(32)]
     check(429 in codes, "частые запросы параметров входа — 429")
     print("всё прошло", cred_id)
 

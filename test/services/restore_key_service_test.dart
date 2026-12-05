@@ -56,6 +56,7 @@ class FakeServer {
   final revoked = <String>[];
   final tokens = <String?>[];
   bool off = false;
+  bool busy = false;
   String loginUid = 'rsle4cqiwbsnzwd';
 
   /// Текущая сессия приложения: без явного токена запрос идёт ею.
@@ -65,6 +66,7 @@ class FakeServer {
     calls.add(path);
     tokens.add(token);
     if (off) throw const RestoreOff();
+    if (busy) throw const RestoreBusy();
     switch (path) {
       case '/api/restore-key/register-options':
         return {
@@ -236,6 +238,16 @@ void main() {
     uid = null;
     native.restoreError = 'androidx.credentials.TYPE_NO_CREDENTIAL';
     expect(await svc.tryRestore(), isFalse);
+    expect(reports, isEmpty);
+  });
+
+  test('busy_server_is_silent (общий адрес оператора, 429)', () async {
+    server.busy = true;
+    uid = null;
+    expect(await svc.tryRestore(), isFalse);
+    expect(reports, isEmpty);
+    uid = 'rsle4cqiwbsnzwd';
+    await svc.ensureKey();
     expect(reports, isEmpty);
   });
 

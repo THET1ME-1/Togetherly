@@ -1071,7 +1071,10 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
   /// входа, как экран входа: иначе человек увидел бы приветствие.
   Future<void> _adoptRestoredSession() async {
     var restored = false;
-    if (!PocketBaseService().isLoggedIn) {
+    // Только «чистый» телефон: prefs в копию не едут, и на новом телефоне
+    // приветствия ещё не было. На прежнем телефоне вышедший человек сервер
+    // ключом не дёргает.
+    if (!PocketBaseService().isLoggedIn && !_userData.hasSeenWelcome) {
       restored = await RestoreKeyService.instance.tryRestore();
     }
     final prefs = await SharedPreferences.getInstance();

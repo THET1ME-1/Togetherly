@@ -29,14 +29,16 @@ routerAdd("POST", "/api/restore-key/register", (e) => {
   return rk.pass(e, r);
 }, $apis.requireAuth("users"));
 
-// Параметры входа без входа: не чаще 10 в минуту с одного адреса.
+// Параметры входа без входа: не чаще 30 в минуту с одного адреса. За одним
+// адресом мобильного оператора бывают тысячи людей, а спрашивают только
+// телефоны без приветствия (новая установка), так что 30 хватает с запасом.
 routerAdd("POST", "/api/restore-key/login-options", (e) => {
   const rk = require(`${__hooks}/restore_key.js`);
   const minute = Math.floor(Date.now() / 60000);
   const key = "restore_opts:" + e.realIP() + ":" + minute;
   const used = ($app.store().get(key) || 0) + 1;
   $app.store().set(key, used);
-  if (used > 10) return e.json(429, { ok: false, reason: "too many" });
+  if (used > 30) return e.json(429, { ok: false, reason: "too many" });
   return rk.pass(e, rk.call("login-options", {}));
 });
 

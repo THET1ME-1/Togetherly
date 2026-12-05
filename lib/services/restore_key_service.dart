@@ -122,6 +122,8 @@ class RestoreKeyService {
       _keyedFor = uid;
     } on RestoreOff {
       _off = true;
+    } on RestoreBusy {
+      return;
     } catch (e) {
       _report('ensure', e.toString());
     }
@@ -172,6 +174,8 @@ class RestoreKeyService {
       return true;
     } on RestoreOff {
       _off = true;
+      return false;
+    } on RestoreBusy {
       return false;
     }
   }
@@ -226,6 +230,12 @@ typedef RestoreApi = Future<Map<String, dynamic>> Function(
 /// Сервер выключил ключи (`/opt/hotpath/restore.off`).
 class RestoreOff implements Exception {
   const RestoreOff();
+}
+
+/// 429: с этого адреса много запросов. За одним адресом оператора сидят
+/// тысячи людей, это не поломка — молча, без Bugsink, следующий запуск.
+class RestoreBusy implements Exception {
+  const RestoreBusy();
 }
 
 @immutable
@@ -313,6 +323,7 @@ Future<Map<String, dynamic>> _pbApi(String path, Map<String, dynamic> body, {Str
     return res is Map ? Map<String, dynamic>.from(res) : <String, dynamic>{};
   } on ClientException catch (e) {
     if (e.statusCode == 404) throw const RestoreOff();
+    if (e.statusCode == 429) throw const RestoreBusy();
     rethrow;
   }
 }
