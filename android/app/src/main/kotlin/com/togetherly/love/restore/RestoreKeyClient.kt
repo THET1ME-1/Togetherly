@@ -37,8 +37,9 @@ object RestoreKeyClient {
     private const val TAG = "RestoreKey"
 
     // Имена классов R8 в релизе переименует, поэтому причина — строка типа
-    // исключения (`CredentialException.type`), она в сборке не меняется.
-    private const val E2EE_UNAVAILABLE = E2eeUnavailableException.TYPE_E2EE_UNAVAILABLE_EXCEPTION
+    // исключения (`CredentialException.type`), она в сборке не меняется. Своя
+    // строка — только для «нет шифрования копии»: константа библиотеки закрыта.
+    private const val E2EE_UNAVAILABLE = "e2ee_unavailable"
     private val pool = Executors.newCachedThreadPool()
 
     class Outcome(val value: String?, val error: String?) {
@@ -79,7 +80,7 @@ object RestoreKeyClient {
                     }
 
                     override fun onError(e: CreateCredentialException) {
-                        done(Outcome.fail(e.type))
+                        done(Outcome.fail(if (e is E2eeUnavailableException) E2EE_UNAVAILABLE else e.type))
                     }
                 })
         }
