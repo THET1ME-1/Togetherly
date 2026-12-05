@@ -19,6 +19,7 @@ import '../models/session_restore.dart';
 import '../utils/auth_failure.dart';
 import 'home_widget_service.dart';
 import 'pocketbase_service.dart';
+import 'restore_key_service.dart';
 
 /// Аутентификация через PocketBase (миграция Firebase→PB, Этап 6, слой Auth).
 ///
@@ -730,6 +731,9 @@ class PbAuthService {
   /// очистки они остаются висеть на столе после смены аккаунта — человек с
   /// двумя аккаунтами видел в новой паре фото из прежней (14.08.2026).
   void signOut() {
+    // Ключ восстановления гасим до выхода: ему нужен ещё живой токен, иначе
+    // новый телефон открыл бы аккаунт, из которого человек вышел.
+    unawaited(RestoreKeyService.instance.forget());
     _svc.signOut();
     unawaited(HomeWidgetService.instance.wipeWidgetData());
   }

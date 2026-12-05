@@ -74,6 +74,7 @@ import 'widgets/offline_sync_banner.dart';
 import 'services/pair_jar_service.dart';
 import 'widgets/chest/jar_toast.dart';
 import 'services/app_motion.dart';
+import 'services/restore_key_service.dart';
 
 // ATT/трекинг убран НАМЕРЕННО: приложение НЕ отслеживает пользователей
 // (в App Store Connect: App Privacy → Tracking = None). Без ATT-авторизации
@@ -350,6 +351,8 @@ void main() async {
   // Crashlytics, Messaging и Supabase убираем ПОСЛЕДНИМ шагом cutover'а, когда
   // все слои переведены (см. pocketbase/CUTOVER.md §1, §7).
   await PocketBaseService().init();
+  // Ключ восстановления входа: после любого входа приложение заводит его само.
+  RestoreKeyService.instance.bind();
   // Офлайн-фундамент: локальный кэш (sembast) + детектор связи. Открываем ДО
   // первых watch*, чтобы экраны читали из кэша мгновенно и работали офлайн.
   // fail-open: при ошибке открытия кэша приложение работает как раньше (онлайн).
@@ -940,6 +943,8 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
 
       // Загружаем локальный профиль из SharedPreferences.
       await _userData.loadFromPrefs();
+      // Новый телефон после переноса данных: входим ключом восстановления.
+      await _adoptRestoredSession();
 
       // Тихий вход в PocketBase уже выполнен в main() до runApp
       // (PbAuthService().signInSilently). Firebase-сессия на cutover не нужна.
@@ -1056,6 +1061,37 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
             ? const Scaffold(body: M3PageLoading(color: Color(0xFFFF7E8B)))
             : _buildInitialScreen(),
       ),
+    );
+  }
+
+  /// Вход без пароля на новом Android-телефоне. Сессии нет — пробуем ключ
+  /// восстановления (не дольше 4 с). Вход ключом мог случиться и раньше, в
+  /// агенте резервной копии (`RestoreBackupAgent.kt`, метка `restore_adopt`).
+  /// Профиль в prefs при переносе не едет, поэтому заполняем его из записи
+  /// входа, как экран входа: иначе человек увидел бы приветствие.
+  Future<void> _adoptRestoredSession() async {
+    var restored = false;
+    if (!PocketBaseService().isLoggedIn) {
+      restored = await RestoreKeyService.instance.tryRestore();
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(kRestoreAdoptPref) == true) {
+      await prefs.remove(kRestoreAdoptPref);
+      restored = PocketBaseService().isLoggedIn;
+    }
+    if (!restored || _userData.isRegistered) return;
+    await LocalStore.instance.ensureOwner(PocketBaseService().userId);
+    await _userData.markWelcomeSeen();
+    final profile = PbAuthService().currentProfile();
+    final name = profile?['displayName'];
+    final gender = profile?['gender'];
+    if (name is! String || name.isEmpty || gender is! String) return;
+    await _userData.register(
+      displayName: name,
+      email: profile?['email'] as String? ?? '',
+      gender: gender == 'male' ? Gender.male : Gender.female,
+      avatarUrl: profile?['avatarUrl'] as String? ?? '',
+      isReturningUser: true,
     );
   }
 
