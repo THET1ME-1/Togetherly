@@ -306,6 +306,7 @@
     holder.appendChild(box);
     state.file = info;
     state.kind = '';
+    setManual(false);
   }
 
   function openLocalFile(file) {
@@ -668,6 +669,26 @@
   function setManual(on) {
     const bar = $('#manual');
     if (bar) bar.hidden = !on;
+    // Кнопка «Синхронизировать» нужна там, где плеер слушается команд: у
+    // пульта для Диска и MEGA своё «Начать вместе».
+    const sync = $('#resync');
+    if (sync) sync.hidden = on || !state.kind;
+  }
+
+  /** «Синхронизировать»: партнёр встаёт на моё место в видео.
+   *
+   *  Ведущий сам выравнивает время раз в три секунды, но только пока играет и
+   *  пока ведущий есть: после одновременного нажатия комната остаётся без
+   *  ведущего, а на паузе такт не идёт вовсе, и пара расходится. Кнопка — ручной
+   *  выход: нажавший становится ведущим и шлёт обычную команду со своим временем.
+   *  Метка `resync` нужна только для строки в чате; страница прежней версии
+   *  примет команду как обычную паузу или игру. */
+  function resync() {
+    if (!state.kind || MANUAL[state.kind]) return;
+    if (state.viewers <= 1) { setStatus(I18N.t('room.syncAlone'), true); return; }
+    leadHere();
+    send(isPlaying() ? 'play' : 'pause', ytTime(), { resync: true });
+    addSystem(I18N.t('room.syncSent'));
   }
 
   // ── обмен ────────────────────────────────────────────────────────────────
@@ -740,6 +761,7 @@
       case 'pause':
         yieldTo(data.from);
         apply(data.t, data.at, data.stay === true);
+        if (data.resync === true) addSystem(I18N.t('room.syncGot'));
         break;
       case 'source': {
         const src = parseSource(data.url);
@@ -1498,6 +1520,8 @@
       send('pauseNow', 0);
       flashPause();
     });
+    $('#resync').title = I18N.t('room.sync');
+    $('#resync').addEventListener('click', resync);
 
     $('#pick').addEventListener('click', () => $('#file').click());
     $('#file').addEventListener('change', (e) => {
