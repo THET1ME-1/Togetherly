@@ -144,6 +144,17 @@ jobs:
         # полный MaterialIcons в сборке, +1,5 МБ.
         run: flutter build apk --release --split-per-abi --no-tree-shake-icons --dart-define=STORE=github
 
+      # Карта R8 — в закрытый артефакт прогона (не в релиз): по ней считается
+      # доля переименованных классов (Play требует больше 25%, TOG-118) и
+      # расшифровываются стеки падений релизной сборки.
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping-${{ steps.ver.outputs.code }}
+          path: build/app/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+          retention-days: 90
+
       - name: Stage artifacts
         id: stage
         run: |
