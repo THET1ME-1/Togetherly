@@ -662,8 +662,12 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
       noAd: noAd,
     );
     if (adShown) await untilAppVisible();
-    await ChestFrames.prefetch(slot.openUrl);
-    if (!ChestFrames.isReady(slot.openUrl)) ChestTelemetry.step(openId, 'anim:skip');
+    // Без анимаций открытие сразу встаёт открытым кадром, и ждать файл
+    // открытия незачем: на слабой сети это ожидание (до 8 с) и было почти всем
+    // «Открываем…» у человека с выключенными анимациями (обращение 714).
+    final still = mounted && (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    if (!still) await ChestFrames.prefetch(slot.openUrl);
+    if (!still && !ChestFrames.isReady(slot.openUrl)) ChestTelemetry.step(openId, 'anim:skip');
     final res = await request;
     // Итог на диске фиксируется и тогда, когда экран уже закрыт: иначе
     // следующий заход предложил бы открыть то, что уже открылось.

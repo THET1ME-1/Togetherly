@@ -4,7 +4,7 @@ import 'package:file/file.dart';
 import 'package:file/memory.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:love_app/widgets/chest/chest_art_cache.dart';
+import 'package:love_app/services/offline/chest_art_cache.dart';
 
 /// Анимации сундуков в своём кэше (06.12.2026, обращение 714).
 ///

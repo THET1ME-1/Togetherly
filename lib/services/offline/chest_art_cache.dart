@@ -1,7 +1,7 @@
 import 'package:file/file.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../../services/offline/media_view_cache.dart';
+import 'media_view_cache.dart';
 
 /// Откуда брать файлы анимаций сундуков (06.12.2026, обращение 714).
 ///

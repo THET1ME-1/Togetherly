@@ -6,9 +6,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../services/offline/chest_art_cache.dart';
 import '../../services/offline/media_view_cache.dart';
 import '../common/ambient_clock.dart';
-import 'chest_art_cache.dart';
 
 /// Анимированный WebP, который крутит кадры сам, а не через [Image].
 ///

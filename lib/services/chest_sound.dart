@@ -21,6 +21,10 @@ import '../models/chest.dart';
 class ChestSound extends ChangeNotifier {
   ChestSound._();
 
+  /// Свежий экземпляр для тестов: у общего [instance] настройка уже прочитана.
+  @visibleForTesting
+  ChestSound.forTest();
+
   static final ChestSound instance = ChestSound._();
 
   static const String asset = 'assets/sounds/chest_open.m4a';
@@ -35,14 +39,17 @@ class ChestSound extends ChangeNotifier {
   static const int wonMs = 2000;
 
   bool _enabled = true;
-  bool _loaded = false;
+  Future<void>? _loading;
   AudioPlayer? _player;
 
   bool get enabled => _enabled;
 
-  Future<void> load() async {
-    if (_loaded) return;
-    _loaded = true;
+  /// Прочитать выключатель. Все вызывающие ждут одно и то же чтение: прежде
+  /// второй вызов возвращался сразу, пока настройка ещё не прочитана, и
+  /// музыка сезона стартовала при выключенном звуке (обращение 714).
+  Future<void> load() => _loading ??= _read();
+
+  Future<void> _read() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       _enabled = prefs.getBool(_prefKey) ?? true;

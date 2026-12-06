@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'chest_sound.dart';
-import 'offline/media_view_cache.dart';
+import 'offline/chest_art_cache.dart';
 
 /// Музыка страницы сезонного сундука и гром при открытии. Файлы приходят с
 /// сервера вместе с сундуком (`music`, `thunder`), приложение своих не держит.
@@ -56,6 +56,9 @@ class SeasonMusic {
     _wanted = true;
     _wantedList = urls;
     _wantedFade = fadeMs;
+    // Экран сундука запускает музыку сразу при входе, а выключатель звука
+    // к этому мгновению мог ещё не прочитаться (обращение 714).
+    await ChestSound.instance.load();
     if (urls.isEmpty || !ChestSound.instance.enabled) return;
     try {
       if (!kIsWeb && Platform.isIOS && await AVAudioSession().isOtherAudioPlaying) return;
@@ -82,8 +85,13 @@ class SeasonMusic {
   }
 
   Future<void> _startTrack(int i, int gen, {required int fadeMs}) async {
-    final file = await OfflineImageCacheManager.instance.getSingleFile(_list[i]).timeout(const Duration(seconds: 25));
-    if (gen != _gen || !_wanted) return;
+    // Мелодии сезона — в кэше сундуков: в общем их вытесняла лента.
+    final file = await ChestArtCaches.instance.file(_list[i]).timeout(const Duration(seconds: 25));
+    // Пока мелодия качалась (на слабой сети — десятки секунд), звук могли
+    // выключить: выключатель тогда гасил плеер, которого ещё не было, и
+    // скачанная мелодия начинала играть при выключенном звуке (обращение 714).
+    // Сама просьба остаётся: включённый звук запустит её заново.
+    if (gen != _gen || !_wanted || !ChestSound.instance.enabled) return;
     final p = AudioPlayer(handleAudioSessionActivation: false);
     try {
       await p.setFilePath(file.path);
@@ -92,7 +100,7 @@ class SeasonMusic {
       await p.dispose();
       rethrow;
     }
-    if (gen != _gen || !_wanted) {
+    if (gen != _gen || !_wanted || !ChestSound.instance.enabled) {
       await p.dispose();
       return;
     }
@@ -104,7 +112,7 @@ class SeasonMusic {
     // Следующая мелодия качается, пока играет эта: переход не ждёт сети.
     if (_list.length > 1) {
       unawaited(
-        OfflineImageCacheManager.instance.getSingleFile(_list[(i + 1) % _list.length]).then((_) {}, onError: (_) {}),
+        ChestArtCaches.instance.file(_list[(i + 1) % _list.length]).then((_) {}, onError: (_) {}),
       );
     }
     if (old != null) {
@@ -196,7 +204,7 @@ class SeasonMusic {
   Future<void> prepareThunder(String? url) async {
     if (url == null || (_thunderUrl == url && _thunder != null)) return;
     try {
-      final file = await OfflineImageCacheManager.instance.getSingleFile(url).timeout(const Duration(seconds: 12));
+      final file = await ChestArtCaches.instance.file(url).timeout(const Duration(seconds: 12));
       final p = AudioPlayer(handleAudioSessionActivation: false);
       await p.setFilePath(file.path);
       await _thunder?.dispose();
@@ -245,7 +253,7 @@ class SeasonMusic {
   Future<void> prepareCrackle(String? url) async {
     if (url == null || (_crackleUrl == url && _crackle != null)) return;
     try {
-      final file = await OfflineImageCacheManager.instance.getSingleFile(url).timeout(const Duration(seconds: 12));
+      final file = await ChestArtCaches.instance.file(url).timeout(const Duration(seconds: 12));
       final p = AudioPlayer(handleAudioSessionActivation: false);
       await p.setFilePath(file.path);
       await _crackle?.dispose();

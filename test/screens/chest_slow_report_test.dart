@@ -18,4 +18,15 @@ void main() {
     final between = source.substring(adEnd, slowCheck);
     expect(between, contains('total.reset()'), reason: 'время ролика не должно попадать в «долго»');
   });
+
+  // Обращение 714 (06.12.2026): анимации выключены, а сундук всё равно ждал
+  // файл открытия (до 8 с на слабой сети), хотя показывать его не будет.
+  test('без анимаций открытие не ждёт файл анимации', () {
+    final source = File('lib/screens/chest_screen.dart').readAsStringSync();
+    final wait = source.indexOf('await ChestFrames.prefetch(slot.openUrl)');
+    expect(wait, greaterThan(0));
+    final line = source.substring(source.lastIndexOf('\n', wait), wait);
+    expect(line, contains('if (!still)'), reason: 'ожидание анимации только когда она будет играть');
+    expect(source.substring(0, wait), contains('maybeDisableAnimationsOf(context)'));
+  });
 }
