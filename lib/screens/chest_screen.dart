@@ -487,9 +487,15 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
             }),
           );
         }
-        for (final name in const ['card_back', 'card_front', 'idle', 'open']) {
-          ChestFrames.prefetch(s.file(name));
-        }
+        // Открытие — первым и одно: пока оно качалось наравне с покоем
+        // (4,9 МБ), стендом и метелью, на слабой сети нажатие ждало все 12 МБ
+        // (обращение 714, «Открываем…» по полминуты). Покой и стенд — после:
+        // до них на экране стоит неподвижный кадр.
+        unawaited(ChestFrames.prefetch(s.file('open')).then((_) {
+          for (final name in const ['idle', 'card_back', 'card_front']) {
+            ChestFrames.prefetch(s.file(name));
+          }
+        }));
         unawaited(SeasonMusic.instance.prepareThunder(s.file('thunder')));
         final spec = s.glitch;
         if (spec != null) {

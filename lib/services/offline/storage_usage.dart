@@ -117,6 +117,7 @@ class StorageUsage {
         return [
           persistent(OfflineImageCacheManager.key),
           persistent(BannerCacheManager.key),
+          persistent(ChestArtCacheManager.key),
           p.join(temp, DefaultCacheManager.key),
         ];
       case StorageBucket.media:
@@ -137,6 +138,7 @@ class StorageUsage {
       case StorageBucket.pictures:
         await OfflineImageCacheManager.instance.emptyCache();
         await BannerCacheManager.instance.emptyCache();
+        await ChestArtCacheManager.instance.emptyCache();
         await DefaultCacheManager().emptyCache();
       case StorageBucket.media:
         await OfflineMediaCacheManager.instance.emptyCache();

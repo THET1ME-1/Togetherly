@@ -53,6 +53,29 @@ class BannerCacheManager extends CacheManager {
         ));
 }
 
+/// Кэш анимаций сундуков и сезонных сундуков (`ChestArtCaches`).
+///
+/// Отдельный от [OfflineImageCacheManager] по той же причине, что баннеры:
+/// там 5 000 файлов на всё, и лента с каталогом вытесняли телевизор по 3–5 МБ,
+/// после чего он качался заново на каждом заходе (обращение 714, 06.12.2026).
+/// Файлы под ссылкой не меняются: новый файл сезона — новая ссылка.
+class ChestArtCacheManager extends CacheManager {
+  static const key = 'chestArtCacheV1';
+
+  static final ChestArtCacheManager instance = ChestArtCacheManager._();
+
+  ChestArtCacheManager._()
+      : super(Config(
+          key,
+          stalePeriod: const Duration(days: 3650),
+          // Обычный сундук и сезонные: покой, открытие, петля, стенд по
+          // стадиям, занавесы, лёд — около 20 файлов на сезон. Сверх потолка
+          // уходят давно не открытые прошлые сезоны.
+          maxNrOfCacheObjects: 200,
+          fileSystem: _PersistentFileSystem(key),
+        ));
+}
+
 /// Папка кэша картинок. На Android — `files/offline/<key>`: её система не
 /// чистит, а автобэкап её не берёт (`offline` исключён в backup_rules.xml и
 /// data_extraction_rules.xml). На iPhone — прежняя Library/Caches: скачиваемое

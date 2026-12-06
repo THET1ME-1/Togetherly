@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../services/offline/media_view_cache.dart';
 import '../common/ambient_clock.dart';
+import 'chest_art_cache.dart';
 
 /// Анимированный WebP, который крутит кадры сам, а не через [Image].
 ///
@@ -135,7 +136,8 @@ class ChestFrames extends StatefulWidget {
 
   static Future<void> _fetch(String url) async {
     try {
-      final f = await OfflineImageCacheManager.instance.getSingleFile(url).timeout(prefetchLimit);
+      // Свой кэш сундуков: общий вытеснял анимации, и они качались заново.
+      final f = await ChestArtCaches.instance.file(url).timeout(prefetchLimit);
       _bytes[url] = await f.readAsBytes();
     } catch (_) {}
   }
@@ -151,7 +153,7 @@ class ChestFrames extends StatefulWidget {
       if (_bytes.containsKey(url)) return;
       await Future<void>.delayed(pause);
       try {
-        final f = await OfflineImageCacheManager.instance.getSingleFile(url).timeout(const Duration(seconds: 60));
+        final f = await ChestArtCaches.instance.file(url).timeout(const Duration(seconds: 60));
         _bytes[url] = await f.readAsBytes();
         return;
       } catch (_) {}
