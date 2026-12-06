@@ -61,14 +61,17 @@ routerAdd("GET", "/api/profile/web", (e) => {
   // Свой профиль всегда первым: страница читается от себя.
   names.sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0));
 
-  // Дни вместе считаются от более ранней из двух дат — так же, как в
-  // приложении: дата коннекта и правленый таймер расходятся у 12 тысяч пар.
-  const startStr = g.getString("start_date") || g.getString("created") || "";
-  let days = 0;
-  if (startStr) {
-    const t = Date.parse(startStr.substring(0, 10));
-    if (!isNaN(t)) days = Math.max(0, Math.floor((Date.now() - t) / 86400000));
-  }
+  // Дни вместе — по правилу приложения (`coupleStartDate`): системный таймер
+  // «Дней вместе», день коннекта и годовщина. От одного `start_date` (дня, когда
+  // пара соединилась) сайт показывал 113 дней при 282 в приложении (06.12.2026).
+  const { coupleStart } = require(`${__hooks}/couple_start.js`);
+  const start = coupleStart(
+    g.getString("timers"),
+    g.getString("start_date") || g.getString("created") || "",
+    g.getString("anniversary_date"),
+    new Date().toISOString().slice(0, 10));
+  const startStr = start.since;
+  const days = start.days;
 
   // Достижений на сервере НЕТ ВОВСЕ, и колонки под них в `groups` тоже нет:
   // это чистая функция от счётчиков пары, приложение считает их на устройстве
