@@ -64,4 +64,23 @@ void main() {
     final long = page([for (var i = 0; i < 500; i++) {'id': 'r$i', 'data': {'totalPages': 1}}], total: 15);
     expect(catalogTotalPages(long), 15);
   });
+
+  // Настоящий PocketBase пишет записи первыми, а числа — последними:
+  // `{"items":[…],"page":1,"perPage":500,"totalItems":7423,"totalPages":15}`.
+  // 1.45.0 (278) искала число только в первых 256 байтах, не находила, и
+  // `refresh` каталога падал всегда (01.12.2026, починено сервером
+  // перестановкой `meta_first` в hotpath). Сборка обязана находить число и в
+  // хвосте — иначе снять перестановку с сервера нельзя никогда.
+  Uint8List pbOrder(List<Map<String, dynamic>> items, {int total = 1}) => utf8.encode(
+      '{"items":${jsonEncode(items)},"page":1,"perPage":500,"totalItems":${items.length},"totalPages":$total}');
+
+  test('число страниц — и в хвосте ответа, как пишет PocketBase', () {
+    final long = pbOrder([for (var i = 0; i < 500; i++) {'id': 'r$i', 'data': {'totalPages': 1}}], total: 15);
+    expect(catalogTotalPages(long), 15);
+    expect(catalogTotalPages(pbOrder([], total: 4)), 4);
+    // Слово в последней записи не путается с числом ответа.
+    expect(catalogTotalPages(pbOrder([{'id': 'x', 'totalPages': 99}], total: 2)), 2);
+    // Без числа совсем — null, а не число из записей.
+    expect(catalogTotalPages(utf8.encode('{"items":[{"totalPages":7}]}')), isNull);
+  });
 }

@@ -18,15 +18,25 @@ import 'dart:typed_data';
 /// Строки каталога из кэша-файла (JSON-массив).
 Future<List<dynamic>> decodeCatalog(String raw) => Isolate.run(() => jsonDecode(raw) as List<dynamic>);
 
-/// Сколько страниц у ответа списка PocketBase — по началу тела, без разбора
-/// всего ответа. PocketBase пишет `{"page":…,"perPage":…,"totalItems":…,
-/// "totalPages":N,"items":[…` — число стоит до записей, и ищется только там:
-/// внутри записей может встретиться то же слово. null — не нашлось.
+/// Сколько страниц у ответа списка PocketBase — по краям тела, без разбора
+/// всего ответа.
+///
+/// Сам PocketBase пишет записи первыми, а числа последними:
+/// `{"items":[…],"page":1,"perPage":500,"totalItems":…,"totalPages":N}`.
+/// hotpath с 01.12.2026 переставляет числа вперёд (`meta_first`), потому что
+/// 1.45.0 искала только в начале и не находила. Ищем в обоих местах: в начале
+/// — до `"items"`, в конце — только если после числа идут одни числовые поля
+/// ответа и закрывающая скобка. Внутри записей то же слово числом не считается.
+/// null — не нашлось.
 int? catalogTotalPages(Uint8List body) {
-  final head = latin1.decode(Uint8List.sublistView(body, 0, body.length < 256 ? body.length : 256));
+  const edge = 256;
+  final head = latin1.decode(Uint8List.sublistView(body, 0, body.length < edge ? body.length : edge));
   final items = head.indexOf('"items"');
   final m = RegExp(r'"totalPages"\s*:\s*(\d+)').firstMatch(items < 0 ? head : head.substring(0, items));
-  return m == null ? null : int.parse(m.group(1)!);
+  if (m != null) return int.parse(m.group(1)!);
+  final tail = latin1.decode(Uint8List.sublistView(body, body.length < edge ? 0 : body.length - edge));
+  final t = RegExp(r'"totalPages"\s*:\s*(\d+)((?:\s*,\s*"\w+"\s*:\s*-?\d+)*)\s*\}\s*$').firstMatch(tail);
+  return t == null ? null : int.parse(t.group(1)!);
 }
 
 /// Записи из страниц ответа PocketBase (тела байтами, как пришли) — строки
