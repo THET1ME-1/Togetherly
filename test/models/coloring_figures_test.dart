@@ -106,55 +106,74 @@ void main() {
   });
 
   group('картинки', () {
-    test('у «Снеговика» есть обе фигуры на обеих половинах, 800×1600', () {
-      final picture = ColoringPicture.byId('snowman')!;
-      expect(picture.figures, isTrue);
-      for (final side in ColoringSide.values) {
-        for (final figure in ColoringFigure.values) {
-          final path = picture.halfAsset(side, figure);
-          final file = File(path);
-          expect(file.existsSync(), isTrue, reason: path);
-          final header = ByteData.sublistView(file.readAsBytesSync().sublist(16, 24));
-          expect(header.getUint32(0), 800, reason: '$path по ширине');
-          expect(header.getUint32(4), 1600, reason: '$path по высоте');
+    // Раскраски с выбором «кто на половине»: «Снеговик» (26.11.2026),
+    // «Пряничный домик» и «Новогоднее печенье» (06.12.2026).
+    const withFigures = ['snowman', 'gingerbread', 'xmas_cookies'];
+
+    test('у раскрасок с выбором есть обе фигуры на обеих половинах, 800×1600', () {
+      for (final id in withFigures) {
+        final picture = ColoringPicture.byId(id);
+        expect(picture, isNotNull, reason: id);
+        expect(picture!.figures, isTrue, reason: id);
+        for (final side in ColoringSide.values) {
+          for (final figure in ColoringFigure.values) {
+            final path = picture.halfAsset(side, figure);
+            final file = File(path);
+            expect(file.existsSync(), isTrue, reason: path);
+            final header = ByteData.sublistView(file.readAsBytesSync().sublist(16, 24));
+            expect(header.getUint32(0), 800, reason: '$path по ширине');
+            expect(header.getUint32(4), 1600, reason: '$path по высоте');
+          }
         }
+        expect(File(picture.thumbAsset).existsSync(), isTrue, reason: id);
       }
-      expect(File(picture.thumbAsset).existsSync(), isTrue);
     });
 
     testWidgets('половины склеиваются в квадрат 1600 с верёвкой посередине', (tester) async {
       await tester.runAsync(() async {
-        final picture = ColoringPicture.byId('snowman')!;
-        Future<ui.Image> load(ColoringSide side, ColoringFigure figure) async {
-          final bytes = File(picture.halfAsset(side, figure)).readAsBytesSync();
-          final codec = await ui.instantiateImageCodec(bytes);
-          return (await codec.getNextFrame()).image;
-        }
+        for (final id in withFigures) {
+          final picture = ColoringPicture.byId(id)!;
+          Future<ui.Image> load(ColoringSide side, ColoringFigure figure) async {
+            final bytes = File(picture.halfAsset(side, figure)).readAsBytesSync();
+            final codec = await ui.instantiateImageCodec(bytes);
+            return (await codec.getNextFrame()).image;
+          }
 
-        final left = await load(ColoringSide.left, ColoringFigure.boy);
-        final right = await load(ColoringSide.right, ColoringFigure.boy);
-        final sheet = await composeColoringHalves(left, right);
-        expect(sheet.width, 1600);
-        expect(sheet.height, 1600);
-        final data = (await sheet.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-        int alphaAt(int x, int y) => data.getUint8((y * 1600 + x) * 4 + 3);
-        // Края верёвки — сплошные линии по всей высоте: через них заливка не
-        // перетечёт на половину партнёра.
-        for (var y = 0; y < 1600; y++) {
-          expect(alphaAt(779, y), greaterThan(200), reason: 'дыра в левом крае верёвки, y=$y');
-          expect(alphaAt(820, y), greaterThan(200), reason: 'дыра в правом крае верёвки, y=$y');
-        }
-        // Белая бумага вокруг прозрачна: контур лежит поверх мазков. Точка
-        // выбрана в просвете между снежинками, пустом у обеих левых половин.
-        expect(alphaAt(160, 200), 0);
-        for (final image in [left, right, sheet]) {
-          image.dispose();
+          // Любая пара половин: девушка слева из одной картинки, парень справа
+          // из другой — шов должен быть сплошным у каждой.
+          for (final (l, r) in [
+            (ColoringFigure.boy, ColoringFigure.boy),
+            (ColoringFigure.girl, ColoringFigure.girl),
+          ]) {
+            final left = await load(ColoringSide.left, l);
+            final right = await load(ColoringSide.right, r);
+            final sheet = await composeColoringHalves(left, right);
+            expect(sheet.width, 1600);
+            expect(sheet.height, 1600);
+            final data = (await sheet.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+            int alphaAt(int x, int y) => data.getUint8((y * 1600 + x) * 4 + 3);
+            // Края верёвки — сплошные линии по всей высоте: через них заливка не
+            // перетечёт на половину партнёра.
+            for (var y = 0; y < 1600; y++) {
+              expect(alphaAt(779, y), greaterThan(200), reason: '$id: дыра в левом крае верёвки, y=$y');
+              expect(alphaAt(820, y), greaterThan(200), reason: '$id: дыра в правом крае верёвки, y=$y');
+            }
+            // Белая бумага вокруг прозрачна: контур лежит поверх мазков.
+            var clear = 0;
+            for (var i = 3; i < data.lengthInBytes; i += 4) {
+              if (data.getUint8(i) == 0) clear++;
+            }
+            expect(clear / (1600 * 1600), greaterThan(0.6), reason: '$id: бумага не прозрачная');
+            for (final image in [left, right, sheet]) {
+              image.dispose();
+            }
+          }
         }
       });
     });
 
     test('у прежних раскрасок вариантов нет, их контур — один файл', () {
-      for (final p in ColoringPicture.all.where((p) => p.id != 'snowman')) {
+      for (final p in ColoringPicture.all.where((p) => !withFigures.contains(p.id))) {
         expect(p.figures, isFalse, reason: p.id);
         expect(File(p.outlineAsset).existsSync(), isTrue, reason: p.id);
       }

@@ -308,6 +308,8 @@ const Map<String, String> kEsByEnglish = {
   'Rain': 'Lluvia',
   'Ferris wheel': 'Noria',
   'Snowman': 'Muñeco de nieve',
+  'Gingerbread house': 'Casita de jengibre',
+  'Holiday cookies': 'Galletas navideñas',
   'Metro': 'Metro',
   'Camping': 'Acampada',
   'Festival': 'Festival',

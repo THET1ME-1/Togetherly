@@ -309,6 +309,8 @@ const Map<String, String> kPtByEnglish = {
   'Rain': 'Chuva',
   'Ferris wheel': 'Roda-gigante',
   'Snowman': 'Boneco de neve',
+  'Gingerbread house': 'Casinha de gengibre',
+  'Holiday cookies': 'Biscoitos de Natal',
   'Metro': 'Metrô',
   'Camping': 'Acampamento',
   'Festival': 'Festival',

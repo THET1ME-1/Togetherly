@@ -308,6 +308,8 @@ const Map<String, String> kFrByEnglish = {
   'Rain': 'Pluie',
   'Ferris wheel': 'Grande roue',
   'Snowman': 'Bonhomme de neige',
+  'Gingerbread house': 'Maison en pain d\'épices',
+  'Holiday cookies': 'Biscuits de Noël',
   'Metro': 'Métro',
   'Camping': 'Camping',
   'Festival': 'Festival',

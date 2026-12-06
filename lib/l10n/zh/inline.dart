@@ -283,6 +283,8 @@ const Map<String, String> kZhByEnglish = {
   'Rain': '雨天',
   'Ferris wheel': '摩天轮',
   'Snowman': '雪人',
+  'Gingerbread house': '姜饼屋',
+  'Holiday cookies': '新年饼干',
   'Metro': '地铁',
   'Camping': '露营',
   'Festival': '音乐节',

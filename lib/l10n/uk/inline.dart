@@ -296,6 +296,8 @@ const Map<String, String> kUkByEnglish = {
   'Rain': 'Дощ',
   'Ferris wheel': 'Оглядове колесо',
   'Snowman': 'Сніговик',
+  'Gingerbread house': 'Пряниковий будиночок',
+  'Holiday cookies': 'Новорічне печиво',
   'Metro': 'Метро',
   'Camping': 'Намет',
   'Festival': 'Фестиваль',

@@ -126,6 +126,10 @@ class ColoringPicture {
     ColoringPicture(id: 'gaming', titleRu: 'Приставка', titleEn: 'Gaming'),
     ColoringPicture(
         id: 'snowman', titleRu: 'Снеговик', titleEn: 'Snowman', figures: true),
+    ColoringPicture(id: 'gingerbread',
+        titleRu: 'Пряничный домик', titleEn: 'Gingerbread house', figures: true),
+    ColoringPicture(id: 'xmas_cookies',
+        titleRu: 'Новогоднее печенье', titleEn: 'Holiday cookies', figures: true),
   ];
 
   /// Картинка по id.

@@ -307,6 +307,8 @@ const Map<String, String> kItByEnglish = {
   'Rain': 'Pioggia',
   'Ferris wheel': 'Ruota panoramica',
   'Snowman': 'Pupazzo di neve',
+  'Gingerbread house': 'Casetta di pan di zenzero',
+  'Holiday cookies': 'Biscotti di Natale',
   'Metro': 'Metro',
   'Camping': 'Campeggio',
   'Festival': 'Festival',

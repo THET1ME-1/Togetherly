@@ -307,6 +307,8 @@ const Map<String, String> kDeByEnglish = {
   'Rain': 'Regen',
   'Ferris wheel': 'Riesenrad',
   'Snowman': 'Schneemann',
+  'Gingerbread house': 'Lebkuchenhaus',
+  'Holiday cookies': 'Weihnachtsplätzchen',
   'Metro': 'U-Bahn',
   'Camping': 'Camping',
   'Festival': 'Festival',

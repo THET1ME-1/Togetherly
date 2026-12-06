@@ -182,7 +182,7 @@ def _экран_записи(ctx, ответ=False):
 # Встроенные раскраски (`ColoringPicture.all` приложения): их превью лежат на
 # сайте, `pb_public/coloring/<id>_thumb.jpg`. Сверяет push_cover_test.dart.
 РАСКРАСКИ = ("cafe", "castle", "rain", "ferris", "metro", "camping", "festival", "baking", "beach",
-             "gaming", "snowman")
+             "gaming", "snowman", "gingerbread", "xmas_cookies")
 
 # Подарки, которые принимают ответом текстом (`Gift.wantsReply` приложения):
 # «Поблагодарить» без текста им не годится. Сверяет push_cover_test.dart.

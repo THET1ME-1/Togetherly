@@ -40,6 +40,7 @@ const Set<String> kCoverNativeActions = {'reply', 'hug', 'read', 'throw', 'cance
 /// (`pocketbase/pb_public/coloring/<id>_thumb.jpg`). Как `РАСКРАСКИ` сервера.
 const Set<String> kColoringOnSite = {
   'cafe', 'castle', 'rain', 'ferris', 'metro', 'camping', 'festival', 'baking', 'beach', 'gaming', 'snowman',
+  'gingerbread', 'xmas_cookies',
 };
 
 /// Подарки, которые принимают ответом текстом (`Gift.wantsReply`): им
