@@ -49,8 +49,12 @@ class DeepLinkService {
   // приходят наверняка.
   // `open` — нажатие на уведомление «А» (`loveapp://open/<экран>`): на
   // iPhone `AppDelegate` открывает такую ссылку, и до главной она едет тем же
-  // путём.
-  static const _widgetHosts = {'mood', 'miss', 'note', 'memories', 'widgets', 'map', 'doing', 'open'};
+  // путём. `draw` (виджет рисования) и `memory_lane` в списке не было, и на
+  // iPhone они только открывали приложение (обращение 718, 06.12.2026); новые
+  // ссылки виджетов iPhone сторожит `ios_widget_links_test.dart`.
+  static const _widgetHosts = {
+    'mood', 'miss', 'note', 'memories', 'memory_lane', 'widgets', 'map', 'doing', 'draw', 'open',
+  };
 
   /// Ссылка с виджета рабочего стола, а не приглашение и не письмо.
   static bool isWidgetAction(Uri uri) =>
