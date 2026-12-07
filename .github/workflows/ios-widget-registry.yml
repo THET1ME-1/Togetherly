@@ -38,7 +38,7 @@ on:
 jobs:
   registry:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
