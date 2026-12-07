@@ -97,7 +97,7 @@ private struct CountdownView: View {
                         .foregroundColor(t.onPrimaryContainer)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(t.primaryContainer))
+                        .tgCapsule(t.primaryContainer)
                 }
 
                 HStack(spacing: 8) {

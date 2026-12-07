@@ -91,6 +91,19 @@ extension View {
         }
     }
 
+    /// Капсула-плашка с текстом (дата, стадия, имя). В полном цвете — сплошная
+    /// заливка; в режиме прозрачных и тонированных иконок — полупрозрачное
+    /// стекло: сплошную система красила белым вместе с текстом, и подпись
+    /// пропадала (обращение 724, 07.12.2026, виджет «Чем заняты»).
+    @ViewBuilder
+    func tgCapsule(_ color: Color) -> some View {
+        if #available(iOS 16.0, *) {
+            self.modifier(TgCapsule(color: color))
+        } else {
+            self.background(Capsule().fill(color))
+        }
+    }
+
     /// Приподнятая плашка внутри виджета (числа, чипы, ячейки).
     ///
     /// В тонированном режиме заливка съедает свой же текст, поэтому от плашки
@@ -229,6 +242,16 @@ private struct TgGradientBlock: ViewModifier {
                     .stroke(Color.white.opacity(0.35), lineWidth: 1)
             )
         }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct TgCapsule: ViewModifier {
+    @Environment(\.widgetRenderingMode) private var mode
+    let color: Color
+
+    func body(content: Content) -> some View {
+        content.background(Capsule().fill(mode == .fullColor ? color : Color.white.opacity(0.22)))
     }
 }
 

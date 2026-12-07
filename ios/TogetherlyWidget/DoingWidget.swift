@@ -100,7 +100,13 @@ private struct DoingInnerCorners: Shape {
 }
 
 /// Бумажная плашка с тонким контуром: без него на белой стене её не видно.
+///
+/// В режиме прозрачных и тонированных иконок iOS всё, что не в полном цвете,
+/// красит белым с сохранением альфы: сплошная плашка становилась белой, текст
+/// на ней тоже белым, и время с занятием пропадали (обращение 724, 07.12.2026).
+/// Там плашка — полупрозрачное стекло, текст поверх читается белым.
 private struct DoingChip<Content: View>: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let paper: Color
     let u: CGFloat
     @ViewBuilder let content: () -> Content
@@ -108,12 +114,13 @@ private struct DoingChip<Content: View>: View {
     var body: some View {
         content()
             .frame(height: 8 * u)
-            .background(Capsule().fill(paper))
-            .overlay(Capsule().stroke(doingPen.opacity(0.12), lineWidth: 0.35 * u))
+            .background(Capsule().fill(mode == .fullColor ? paper : Color.white.opacity(0.22)))
+            .overlay(Capsule().stroke(doingPen.opacity(mode == .fullColor ? 0.12 : 0), lineWidth: 0.35 * u))
     }
 }
 
 private struct DoingRoom: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let half: DoingHalf
     let mine: Bool
     let paper: Color
@@ -121,8 +128,12 @@ private struct DoingRoom: View {
 
     var body: some View {
         GeometryReader { geo in
+            // Без полного цвета стена и пол — лёгкое стекло, а не белые плиты
+            // (их система закрашивала белым, и половины читались пустыми).
+            let wall = mode == .fullColor ? half.wall : Color.white.opacity(0.08)
+            let floorColor = mode == .fullColor ? half.floor : Color.white.opacity(0.16)
             ZStack(alignment: .bottom) {
-                half.wall
+                wall
 
                 // Горошек по стене и мягкий пол.
                 Canvas { context, size in
@@ -131,13 +142,13 @@ private struct DoingRoom: View {
                     while y < size.height {
                         var x = 1.4 * u + step / 2
                         while x < size.width {
-                            context.fill(Path(ellipseIn: CGRect(x: x - 0.85 * u, y: y - 0.85 * u, width: 1.7 * u, height: 1.7 * u)), with: .color(half.floor))
+                            context.fill(Path(ellipseIn: CGRect(x: x - 0.85 * u, y: y - 0.85 * u, width: 1.7 * u, height: 1.7 * u)), with: .color(floorColor))
                             x += step
                         }
                         y += step
                     }
                     let floor = CGRect(x: -0.14 * size.width, y: size.height - 11.5 * u, width: size.width * 1.28, height: 22 * u)
-                    context.fill(Path(ellipseIn: floor), with: .color(half.floor))
+                    context.fill(Path(ellipseIn: floor), with: .color(floorColor))
                 }
 
                 // Кадр занятия занимает верх половины.
@@ -223,6 +234,8 @@ private struct DoingRoom: View {
 }
 
 private struct DoingWidgetView: View {
+    @Environment(\.widgetRenderingMode) private var mode
+
     var body: some View {
         let s = Store()
         let theme = WidgetTheme()
@@ -242,11 +255,12 @@ private struct DoingWidgetView: View {
                 }
                 // Сердце на стыке половин.
                 ZStack {
-                    Circle().fill(paper)
-                    Circle().stroke(doingPen.opacity(0.12), lineWidth: 0.35 * u)
+                    Circle().fill(mode == .fullColor ? paper : Color.white.opacity(0.22))
+                    Circle().stroke(doingPen.opacity(mode == .fullColor ? 0.12 : 0), lineWidth: 0.35 * u)
                     Image(systemName: "heart.fill")
                         .font(.system(size: 4.6 * u))
                         .foregroundColor(doingHeart)
+                        .widgetAccentable()
                 }
                 .frame(width: 9.6 * u, height: 9.6 * u)
             }

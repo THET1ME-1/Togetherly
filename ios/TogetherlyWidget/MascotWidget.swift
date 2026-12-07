@@ -208,7 +208,7 @@ private struct MascotSmallView: View {
                     .foregroundColor(theme.onTertiaryContainer)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(theme.tertiaryContainer))
+                    .tgCapsule(theme.tertiaryContainer)
                     .lineLimit(1)
             }
 
@@ -292,7 +292,7 @@ private struct MascotLargeView: View {
                         .foregroundColor(theme.onSurface)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Capsule().fill(theme.surface))
+                        .tgCapsule(theme.surface)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     if !data.sleepLabel.isEmpty {
@@ -301,7 +301,7 @@ private struct MascotLargeView: View {
                             .foregroundColor(theme.onTertiaryContainer)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(Capsule().fill(theme.tertiaryContainer))
+                            .tgCapsule(theme.tertiaryContainer)
                             .lineLimit(1)
                     }
                 }
