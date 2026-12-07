@@ -30,6 +30,10 @@ on:
         description: 'Отключить стилевую конструкцию: image | block | container | all'
         required: false
         default: ''
+      ios:
+        description: 'Мажорная версия iOS симулятора (пусто — самая новая). Обращение 725: iPhone на iOS 18.5 не видит виджетов'
+        required: false
+        default: ''
 
 jobs:
   registry:
@@ -156,22 +160,27 @@ jobs:
       - name: Поднять симулятор и поставить приложение
         run: |
           set -euo pipefail
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
+          IOS_MAJOR='${{ github.event.inputs.ios }}'
+          echo "доступные среды iOS:"; xcrun simctl list runtimes | grep -i ios || true
+          DEVICE=$(IOS_MAJOR="$IOS_MAJOR" xcrun simctl list devices available -j | python3 -c "
+          import json,sys,os
           import re
           d=json.load(sys.stdin)['devices']
+          want=os.environ.get('IOS_MAJOR','').strip()
           # Самая новая iOS: жалобы приходят с iOS 26, порядок словаря не гарантирует ничего.
           def ver(runtime):
               return tuple(int(x) for x in re.findall(r'\d+', runtime.split('iOS-')[-1]))
           best=None
           for runtime, devs in d.items():
               if 'iOS' not in runtime: continue
+              if want and ver(runtime)[:1] != (int(want),): continue
               for dev in devs:
                   if 'iPhone' in dev['name'] and (best is None or ver(runtime) > ver(best[0])):
                       best=(runtime, dev['udid'], dev['name'])
           print(best[1] if best else '')
           ")
           echo "симулятор: $DEVICE"
+          if [ -z "$DEVICE" ]; then echo "нет симулятора iPhone с iOS ${IOS_MAJOR:-любой}"; exit 1; fi
           xcrun simctl list devices | grep "$DEVICE" || true
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b || true
