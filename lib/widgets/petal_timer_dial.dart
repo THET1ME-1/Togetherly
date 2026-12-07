@@ -678,40 +678,65 @@ class _PetalDialPainter extends CustomPainter {
       }
 
       final textR = (innerR + outerR) / 2;
-      final txColor = petalTextColor(theme, factor)
-          .withValues(alpha: 0.95 * textAlpha);
 
       // Масштабируем размер текста пропорционально, но нелинейно (корень), чтобы не переборщить
       // При 1 лепестке рост будет около 2.45x вместо 6x
       final textScale = math.sqrt(6.0 / totalPresence).clamp(1.0, 2.5);
 
-      canvas.save();
-      canvas.translate(textR, 0);
-      canvas.rotate(-(rotationAngle + segAngle));
+      void labels(Color txColor) {
+        canvas.save();
+        canvas.translate(textR, 0);
+        canvas.rotate(-(rotationAngle + segAngle));
+        _drawText(
+          canvas,
+          text: '${intro >= 1 ? petal.value : (petal.value * intro).round()}',
+          x: 0,
+          y: -9 * scale * textScale,
+          fontSize: 18 * scale * textScale,
+          fontWeight: FontWeight.w800,
+          color: txColor,
+          counterRotation: 0,
+        );
+        _drawText(
+          canvas,
+          text: petal.label,
+          x: 0,
+          y: 11 * scale * textScale,
+          fontSize: 9 * scale * textScale,
+          fontWeight: FontWeight.w600,
+          color: txColor.withValues(alpha: 0.65),
+          counterRotation: 0,
+        );
+        canvas.restore();
+      }
 
-      _drawText(
-        canvas,
-        text: '${intro >= 1 ? petal.value : (petal.value * intro).round()}',
-        x: 0,
-        y: -9 * scale * textScale,
-        fontSize: 18 * scale * textScale,
-        fontWeight: FontWeight.w800,
-        color: txColor,
-        counterRotation: 0,
-      );
-
-      _drawText(
-        canvas,
-        text: petal.label,
-        x: 0,
-        y: 11 * scale * textScale,
-        fontSize: 9 * scale * textScale,
-        fontWeight: FontWeight.w600,
-        color: txColor.withValues(alpha: 0.65),
-        counterRotation: 0,
-      );
-
-      canvas.restore();
+      // Текст двухцветный: часть над заливкой — цветом для заливки, часть
+      // над пустым лепестком — цветом для фона, граница ровно по краю заливки.
+      // Прежде цвет переключался целиком на середине лепестка, и когда
+      // заливка доходила до цифры лишь наполовину («30 Мин»), половина цифры
+      // сливалась с фоном (обращение 709, 07.12.2026).
+      final onTrack = petalTextColor(theme, 0).withValues(alpha: 0.95 * textAlpha);
+      final onFill = petalTextColor(theme, 1).withValues(alpha: 0.95 * textAlpha);
+      final fillR = innerR + (outerR - innerR) * factor;
+      if (factor <= 0.01) {
+        labels(onTrack);
+      } else if (factor >= 0.99) {
+        labels(onFill);
+      } else {
+        final disc = Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: fillR));
+        canvas.save();
+        canvas.clipPath(disc);
+        labels(onFill);
+        canvas.restore();
+        final outside = Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(Rect.fromCircle(center: Offset.zero, radius: outerR * 2))
+          ..addOval(Rect.fromCircle(center: Offset.zero, radius: fillR));
+        canvas.save();
+        canvas.clipPath(outside);
+        labels(onTrack);
+        canvas.restore();
+      }
 
       canvas.restore();
 
