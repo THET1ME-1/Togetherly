@@ -139,7 +139,10 @@ Widget typeSheetOption({
               decoration: BoxDecoration(
                   color: cs.primaryContainer,
                   borderRadius: BorderRadius.circular(16)),
-              child: Icon(icon, color: cs.primary, size: 25),
+              // На подложке primaryContainer — её пара onPrimaryContainer: у
+              // рисованных тёмных тем primary и контейнер оба светлые, и
+              // значок пропадал (обращение 709).
+              child: Icon(icon, color: cs.onPrimaryContainer, size: 25),
             ),
             const SizedBox(width: 14),
             Expanded(

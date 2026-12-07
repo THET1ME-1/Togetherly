@@ -4004,7 +4004,10 @@ class _WidgetScreenState extends State<WidgetScreen>
           ),
         );
 
-    Widget bar(double width) => Container(
+    // [onContainer] — полоса лежит на плитке primaryContainer: заливка тогда
+    // её парой onPrimaryContainer. Заливка primary у рисованных тёмных тем
+    // светлая, как и плитка, и полоса пропадала (обращение 709).
+    Widget bar(double width, {bool onContainer = false}) => Container(
           height: 6,
           decoration: BoxDecoration(
             color: _wr('trackOnContainer'),
@@ -4015,7 +4018,7 @@ class _WidgetScreenState extends State<WidgetScreen>
             widthFactor: data.percent / 100,
             child: Container(
               decoration: BoxDecoration(
-                color: _wr('primary'),
+                color: onContainer ? _wr('onPrimaryContainer') : _wr('primary'),
                 borderRadius: BorderRadius.circular(99),
               ),
             ),
@@ -4023,6 +4026,8 @@ class _WidgetScreenState extends State<WidgetScreen>
         );
 
     final body = switch (size) {
+      // Полоска лежит на primaryContainer (фон ниже): текст — его парой.
+      // С onSurface у рисованных тёмных тем подписи были светлым на светлом.
       _MascotPreviewSize.strip => Row(
           children: [
             figure(40),
@@ -4032,8 +4037,8 @@ class _WidgetScreenState extends State<WidgetScreen>
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  label(data.name, fontSize: 13, weight: FontWeight.w800, color: _wr('onSurface')),
-                  label('${labels.stage} · ${labels.next}'),
+                  label(data.name, fontSize: 13, weight: FontWeight.w800, color: _wr('onPrimaryContainer')),
+                  label('${labels.stage} · ${labels.next}', color: _wr('onContainerSoft')),
                 ],
               ),
             ),
@@ -4043,7 +4048,7 @@ class _WidgetScreenState extends State<WidgetScreen>
               children: [
                 label('${data.streakDays}',
                     fontSize: 20, weight: FontWeight.w800, color: _wr('onPrimaryContainer')),
-                label(labels.streak, fontSize: 9),
+                label(labels.streak, fontSize: 9, color: _wr('onContainerSoft')),
               ],
             ),
           ],
@@ -4157,7 +4162,7 @@ class _WidgetScreenState extends State<WidgetScreen>
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _mascotTile(child: bar(double.infinity), caption: labels.next),
+                    child: _mascotTile(child: bar(double.infinity, onContainer: true), caption: labels.next),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -4257,7 +4262,8 @@ class _WidgetScreenState extends State<WidgetScreen>
                 fontFamily: 'Onest',
                 fontWeight: FontWeight.w600,
                 fontSize: 8.5,
-                color: _wr('onSurfaceVariant'),
+                // Плитка — primaryContainer, подпись — её пара (обращение 709).
+                color: _wr('onContainerSoft'),
               ),
             ),
           ],

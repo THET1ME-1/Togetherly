@@ -241,6 +241,12 @@ open class MascotWidgetProvider : HomeWidgetProvider() {
                 views.setTextViewText(R.id.streak_label, streakLabel)
                 views.setTextColor(R.id.streak_value, theme.onPrimaryContainer)
                 views.size(R.id.streak_value, 24f * scale)
+                // Полоска целиком на primaryContainer: подписи — его парой. С
+                // onSurface у рисованных тёмных тем было светлое на светлом
+                // (обращение 709, 07.12.2026).
+                views.setTextColor(R.id.name, theme.onPrimaryContainer)
+                views.setTextColor(R.id.sub, theme.onContainerSoft)
+                views.setTextColor(R.id.streak_label, theme.onContainerSoft)
             }
 
             R.layout.tg_mascot_2x2 -> {

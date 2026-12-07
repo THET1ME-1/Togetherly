@@ -135,20 +135,7 @@ class _HomeLayoutEditor extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!plus) ...[
-          Material(
-            color: cs.primaryContainer,
-            borderRadius: BorderRadius.circular(SettingsGroup.outerRadius),
-            clipBehavior: Clip.antiAlias,
-            child: SettingsRow(
-              icon: Icons.workspace_premium_rounded,
-              title: trKey('homeLayoutPlusOpen'),
-              subtitle: trKey('homeLayoutPlusLock'),
-              iconBg: cs.primary,
-              iconFg: cs.onPrimary,
-              trailing: const SettingsChevron(),
-              onTap: () => _openPlus(context),
-            ),
-          ),
+          PlusOpenRow(cs: cs, onTap: () => _openPlus(context)),
           const SizedBox(height: 12),
         ],
         _caption(cs, trKey('homeLayoutTabsHint'), top: 0),
@@ -339,23 +326,50 @@ Future<void> showHomeLayoutPlusPitch(BuildContext context) async {
         title: trKey('homeLayoutTitle'),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Material(
-            color: cs.primaryContainer,
-            borderRadius: BorderRadius.circular(SettingsGroup.outerRadius),
-            clipBehavior: Clip.antiAlias,
-            child: SettingsRow(
-              icon: Icons.workspace_premium_rounded,
-              title: trKey('homeLayoutPlusOpen'),
-              subtitle: trKey('homeLayoutPlusLock'),
-              iconBg: cs.primary,
-              iconFg: cs.onPrimary,
-              trailing: const SettingsChevron(),
-              onTap: () => Navigator.pop(ctx, true),
-            ),
-          ),
+          child: PlusOpenRow(cs: cs, onTap: () => Navigator.pop(ctx, true)),
         ),
       ),
     ),
   );
   if (open == true && context.mounted) await _openPlus(context);
+}
+
+/// Плашка «Открыть с Togetherly+» на заливке primaryContainer.
+///
+/// Строка настроек красит текст в onSurface и onSurfaceVariant — цвета для
+/// фона экрана. На контейнере у рисованных тёмных тем они светлые на светлом
+/// (обращение 709, 07.12.2026), поэтому здесь текст, стрелка и всё внутри
+/// берут пару контейнера — onPrimaryContainer.
+class PlusOpenRow extends StatelessWidget {
+  const PlusOpenRow({super.key, required this.cs, required this.onTap});
+
+  final ColorScheme cs;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = cs.onPrimaryContainer;
+    final local = cs.copyWith(
+      onSurface: on,
+      onSurfaceVariant: on.withValues(alpha: 0.78),
+      outline: on.withValues(alpha: 0.7),
+    );
+    return Theme(
+      data: Theme.of(context).copyWith(colorScheme: local),
+      child: Material(
+        color: cs.primaryContainer,
+        borderRadius: BorderRadius.circular(SettingsGroup.outerRadius),
+        clipBehavior: Clip.antiAlias,
+        child: SettingsRow(
+          icon: Icons.workspace_premium_rounded,
+          title: trKey('homeLayoutPlusOpen'),
+          subtitle: trKey('homeLayoutPlusLock'),
+          iconBg: cs.primary,
+          iconFg: cs.onPrimary,
+          trailing: const SettingsChevron(),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
 }
