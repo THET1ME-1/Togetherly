@@ -132,7 +132,12 @@ class _GuideHintViewState extends State<_GuideHintView> with TickerProviderState
     const ringGap = 5.0;
     final ring = widget.target.inflate(ringGap);
     final ringRadius = widget.targetRadius == null ? ring.shortestSide / 2 : widget.targetRadius! + ringGap;
+    // Без обрезки по краю слоя: пузырь, вылезший за экран при появлении,
+    // после прокрутки к кнопке должен показаться целиком. Слой во весь экран
+    // обрезал его по краю, а прокрутка сдвигает слой вместе с уже срезанным
+    // пузырём (обращение 709, 07.12.2026). Край экрана режет сам экран.
     return Stack(
+      clipBehavior: Clip.none,
       children: [
         Positioned.fromRect(
           rect: ring,

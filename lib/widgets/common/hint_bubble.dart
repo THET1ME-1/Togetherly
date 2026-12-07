@@ -99,7 +99,10 @@ Future<void> showHintBubble(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: close,
+        // Без обрезки по краю слоя, как у облачка Ту (guide_hint.dart,
+        // обращение 709): край экрана режет сам экран.
         child: Stack(
+          clipBehavior: Clip.none,
           children: [
             Positioned(
               left: left,
