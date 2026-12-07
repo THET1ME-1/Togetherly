@@ -102,6 +102,7 @@ const Map<String, String> smallCZh = {
   'timerSaveFailed': '保存失败，请检查网络后重试',
   'editTimer': '编辑计时器',
   'timerNameLabel': '名称',
+  'timerNameRequired': '请填写计时器名称',
   'egAnniversary': '例如：纪念日',
   'targetDate': '目标日期',
   'startDate': '开始日期',

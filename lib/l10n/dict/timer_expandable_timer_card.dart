@@ -63,6 +63,17 @@ const Map<String, Map<String, String>> timerExpandableTimerCardStrings = {
     'fr': 'NOM',
     'de': 'NAME',
   },
+  // Пустое название: раньше «Сохранить» молча не срабатывал, и люди писали,
+  // что кнопка не нажимается (письмо 07.12.2026).
+  'timerNameRequired': {
+    'ru': 'Впишите название таймера',
+    'en': 'Enter a name for the timer',
+    'pt': 'Dê um nome ao cronômetro',
+    'it': 'Dai un nome al timer',
+    'es': 'Escribe un nombre para el temporizador',
+    'fr': 'Donnez un nom au minuteur',
+    'de': 'Gib dem Timer einen Namen',
+  },
   'egAnniversary': {
     'ru': 'Напр. Годовщина',
     'en': 'E.g. Anniversary',

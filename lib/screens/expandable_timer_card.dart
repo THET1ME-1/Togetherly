@@ -385,6 +385,9 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
     var symbol = SymbolCatalog.nameFromStored(initialEmoji);
     var isDefault = initialIsDefault;
     var isCountdown = initialIsCountdown;
+    // Нажали «Сохранить» с пустым названием: поле подсвечивается и говорит,
+    // чего не хватает. Раньше кнопка молча ничего не делала (письмо 07.12.2026).
+    var nameMissing = false;
 
     // Каталог нужен, чтобы нарисовать символ; грузится один раз за запуск.
     unawaited(SymbolCatalog.load());
@@ -428,7 +431,10 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
                       onPressed: () {
-                        if (titleCtrl.text.trim().isEmpty) return;
+                        if (titleCtrl.text.trim().isEmpty) {
+                          setSheet(() => nameMissing = true);
+                          return;
+                        }
                         onSave(
                           titleCtrl.text.trim(),
                           _normalizeTimerDate(pickedDate),
@@ -530,9 +536,10 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
                     TextField(
                       controller: titleCtrl,
                       textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => setSheet(() {}),
+                      onChanged: (_) => setSheet(() => nameMissing = false),
                       decoration: InputDecoration(
                         labelText: s.timerNameLabel,
+                        errorText: nameMissing ? s.timerNameRequired : null,
                         hintText: s.egAnniversary,
                         filled: true,
                         fillColor: cs.surfaceContainerHigh,

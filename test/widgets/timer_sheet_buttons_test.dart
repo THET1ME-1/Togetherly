@@ -90,4 +90,41 @@ void main() {
           reason: '«${s.saveSettings}» снова переносится внутри кнопки');
     });
   }
+
+  // Письмо 07.12.2026: «кнопка сохранить не нажималась». С пустым названием
+  // она молча ничего не делала. Теперь лист остаётся открытым и поле говорит,
+  // чего не хватает; первая же буква подсказку убирает.
+  testWidgets('пустое название: «Сохранить» подсказывает, а не молчит', (tester) async {
+    tester.view.physicalSize = const Size(360 * 3, 800 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExpandableTimerCard(
+            theme: theme,
+            timerService: TimerService(),
+            myAvatarUrl: '',
+            partnerAvatarUrl: '',
+            isPaired: true,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+
+    final s = LocaleService.current;
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.tap(find.text(s.saveSettings));
+    await tester.pumpAndSettle();
+
+    expect(find.text(s.timerNameRequired), findsOneWidget);
+    expect(find.text(s.saveSettings), findsOneWidget, reason: 'лист закрылся без названия');
+
+    await tester.enterText(find.byType(TextField).first, 'Г');
+    await tester.pumpAndSettle();
+    expect(find.text(s.timerNameRequired), findsNothing);
+  });
 }

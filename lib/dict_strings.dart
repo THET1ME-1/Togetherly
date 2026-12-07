@@ -2230,6 +2230,7 @@ abstract class DictStrings extends AppStrings {
   String get timerSaveFailed => _t('timerSaveFailed');
   @override
   String get timerNameLabel => _t('timerNameLabel');
+  String get timerNameRequired => _t('timerNameRequired');
   @override
   String get egAnniversary => _t('egAnniversary');
   @override

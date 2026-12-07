@@ -104,6 +104,7 @@ const Map<String, String> smallCUk = {
   'timerSaveFailed': 'Не вдалося зберегти. Перевірте зв’язок і спробуйте ще раз',
   'editTimer': 'Редагувати таймер',
   'timerNameLabel': 'НАЗВА',
+  'timerNameRequired': 'Впишіть назву таймера',
   'egAnniversary': 'Напр. Річниця',
   'targetDate': 'ЦІЛЬОВА ДАТА',
   'startDate': 'ДАТА ПОЧАТКУ',

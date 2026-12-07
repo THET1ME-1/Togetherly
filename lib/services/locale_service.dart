@@ -1432,6 +1432,7 @@ abstract class AppStrings {
   String get editTimer;
   String get timerSaveFailed;
   String get timerNameLabel;
+  String get timerNameRequired;
   String get egAnniversary;
   String get targetDate;
   String get startDate;
