@@ -31,7 +31,7 @@ on:
         required: false
         default: ''
       ios:
-        description: 'Мажорная версия iOS симулятора (пусто — самая новая). Обращение 725: iPhone на iOS 18.5 не видит виджетов'
+        description: 'Версия iOS симулятора, например 18.5 (пусто — самая новая). Нет на машине — скачивается. Обращение 725: iPhone на iOS 18.5 не видит виджетов'
         required: false
         default: ''
 
@@ -160,9 +160,35 @@ jobs:
       - name: Поднять симулятор и поставить приложение
         run: |
           set -euo pipefail
-          IOS_MAJOR='${{ github.event.inputs.ios }}'
+          IOS_WANT='${{ github.event.inputs.ios }}'
+          export IOS_MAJOR="${IOS_WANT%%.*}"
           echo "доступные среды iOS:"; xcrun simctl list runtimes | grep -i ios || true
-          DEVICE=$(IOS_MAJOR="$IOS_MAJOR" xcrun simctl list devices available -j | python3 -c "
+          # Нужной iOS на машине нет — скачать среду и завести iPhone на ней.
+          if [ -n "$IOS_WANT" ] && ! xcrun simctl list runtimes | grep -q "iOS $IOS_WANT"; then
+            echo "качаю среду iOS $IOS_WANT"
+            xcodebuild -downloadPlatform iOS -buildVersion "$IOS_WANT" || true
+            xcrun simctl list runtimes | grep -i ios || true
+          fi
+          if [ -n "$IOS_WANT" ]; then
+            export IOS_WANT_FULL="$IOS_WANT"
+            RT=$(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys,os
+          w=os.environ.get('IOS_WANT_FULL','')
+          for r in json.load(sys.stdin)['runtimes']:
+              if r.get('platform')=='iOS' and r['version'].startswith(w) and r.get('isAvailable'):
+                  print(r['identifier']); break
+          ")
+            echo "среда: ${RT:-нет}"
+            if [ -n "$RT" ]; then
+              TYPE=$(xcrun simctl list devicetypes -j | python3 -c "
+          import json,sys
+          ts=[t['identifier'] for t in json.load(sys.stdin)['devicetypes'] if t['name'] in ('iPhone 16','iPhone 15','iPhone 16 Pro')]
+          print(ts[0] if ts else '')
+          ")
+              xcrun simctl create "iPhone на iOS $IOS_WANT" "$TYPE" "$RT" || true
+            fi
+          fi
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys,os
           import re
           d=json.load(sys.stdin)['devices']
