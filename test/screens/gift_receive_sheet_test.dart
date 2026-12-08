@@ -127,6 +127,23 @@ void main() {
     await done(tester);
   });
 
+  // Обращение 728 (iPhone 13, 08.12.2026): «не могу принять подарки, кнопки
+  // просто нет, и это не в первый раз». У «Торта» под картинкой «Задуй свечу»
+  // выглядела кнопкой, а принимали касанием по торту. Задувают одним касанием,
+  // поэтому подпись теперь и есть кнопка.
+  testWidgets('«Задуй свечу» — кнопка, и она принимает торт', (tester) async {
+    await open(tester, GiftCatalog.byKey('cake')!);
+    final button = find.widgetWithText(FilledButton, 'Задуй свечу');
+    expect(button, findsOneWidget, reason: 'подсказка выглядит кнопкой, а нажать её нельзя');
+
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(calls, contains('POST /api/gifts/react'));
+    await tester.pump(const Duration(seconds: 2));
+    await done(tester);
+  });
+
   testWidgets('подсказка жеста кнопкой не становится: сердце принимают двойным касанием', (tester) async {
     await open(tester, GiftCatalog.byKey('heart')!);
     expect(find.byType(FilledButton), findsNothing);
