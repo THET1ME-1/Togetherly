@@ -311,6 +311,23 @@ jobs:
           xcrun simctl spawn "$DEVICE" launchctl kickstart -k system/com.apple.chronod || true
           sleep 90
 
+      - name: Запустить расширение напрямую
+        # Загрузчик сам скажет, чего расширению не хватает на этой iOS
+        # (Symbol not found / Library not loaded): chronod причину не пишет,
+        # только «purging instead because we shouldn't cache it».
+        run: |
+          set +e
+          DEV="$DEVICE"
+          [ -z "$DEV" ] && DEV=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
+          APP=$(xcrun simctl get_app_container "$DEV" com.togetherly.love 2>/dev/null)
+          BIN="$APP/PlugIns/TogetherlyWidgetExtension.appex/TogetherlyWidgetExtension"
+          echo "бинарь: $BIN"
+          ( xcrun simctl spawn "$DEV" "$BIN" > /tmp/ext_run.txt 2>&1 & echo $! > /tmp/ext_pid ); sleep 8; kill $(cat /tmp/ext_pid) 2>/dev/null
+          echo "— что сказал запуск —"; cat /tmp/ext_run.txt | head -40
+          echo "— журнал процесса расширения —"
+          xcrun simctl spawn "$DEV" log show --last 10m --style compact \
+            --predicate 'process == "TogetherlyWidgetExtension" OR (process == "dyld" AND eventMessage CONTAINS "Togetherly")' 2>/dev/null | tail -60
+
       - name: Что знает chronod — менеджер виджетов
         run: |
           set +e
