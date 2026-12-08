@@ -330,17 +330,23 @@ routerAdd("POST", "/api/coins/memory-reward", (e) => {
   // нажатие можно повторить.
   let last = 0;
   try { last = $app.findRecordById("users", e.auth.id).getInt("last_memory_reward_ms") || 0; } catch (_) {}
+  // Приложение просит награду сразу после сохранения, а воспоминание идёт на
+  // сервер через очередь отправки и может отстать на секунду-другую: ждём его
+  // до шести секунд, иначе честная награда терялась бы.
   let has = false;
   if (!(last && now - last < COOLDOWN)) {
     const since = new Date(Math.max(last, now - 24 * 60 * 60 * 1000)).toISOString();
-    try {
-      const r = $http.send({
-        url: "http://127.0.0.1:8120/internal/memory-since?uid=" + encodeURIComponent(e.auth.id) +
-          "&since=" + encodeURIComponent(since),
-        method: "GET", timeout: 5,
-      });
-      has = !!(r && r.json && r.json.has === true);
-    } catch (_) { has = false; }
+    for (let i = 0; i < 7 && !has; i++) {
+      if (i > 0) sleep(1000);
+      try {
+        const r = $http.send({
+          url: "http://127.0.0.1:8120/internal/memory-since?uid=" + encodeURIComponent(e.auth.id) +
+            "&since=" + encodeURIComponent(since),
+          method: "GET", timeout: 5,
+        });
+        has = !!(r && r.json && r.json.has === true);
+      } catch (_) { has = false; }
+    }
   }
   let out;
   try {
