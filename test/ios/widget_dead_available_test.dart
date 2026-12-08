@@ -49,4 +49,20 @@ void main() {
       expect(dead, isEmpty, reason: 'минимальная iOS $minimum');
     });
   }
+
+  test('расширение виджетов: ForEach без id по диапазону', () {
+    // `ForEach(0..<n, id: \.self)` Xcode 27 собирает через ForEach.create,
+    // которой нет в iOS 18: расширение падало, виджеты пропадали.
+    final bad = <String>[];
+    for (final f in Directory('ios/TogetherlyWidget').listSync().whereType<File>()) {
+      if (!f.path.endsWith('.swift')) continue;
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (RegExp(r'ForEach\(\s*\d+\s*\.\.<[^,)]*,\s*id:').hasMatch(lines[i])) {
+          bad.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+        }
+      }
+    }
+    expect(bad, isEmpty);
+  });
 }

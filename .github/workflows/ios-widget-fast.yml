@@ -39,7 +39,7 @@ jobs:
             -configuration Release -sdk iphonesimulator CONFIGURATION_BUILD_DIR=/tmp/extrel CODE_SIGNING_ALLOWED=NO
           APPEX=$(find /tmp/extrel -name "TogetherlyWidgetExtension.appex" -maxdepth 6 | head -1)
           /usr/libexec/PlistBuddy -c 'Print :DTXcode' "$APPEX/Info.plist"
-          if nm -um "$APPEX/TogetherlyWidgetExtension" | grep TupleContent; then
+          if nm -um "$APPEX/TogetherlyWidgetExtension" | grep -E "TupleContent|ForEachVAAE6create"; then
             echo "::error::в расширении есть TupleContent"; exit 1
           fi
           tar -C "$(dirname "$APPEX")" -czf /tmp/ext.tgz TogetherlyWidgetExtension.appex

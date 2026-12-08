@@ -78,7 +78,7 @@ jobs:
           BAD=0
           while IFS= read -r BIN; do
             file "$BIN" | grep -q "Mach-O" || continue
-            if nm -um "$BIN" 2>/dev/null | grep "TupleContent" > /tmp/tc.txt; then
+            if nm -um "$BIN" 2>/dev/null | grep -E "TupleContent|ForEachVAAE6create" > /tmp/tc.txt; then
               echo "::error::$BIN ссылается на TupleContent — на iOS ниже 26 упадёт:"
               cat /tmp/tc.txt
               BAD=1
