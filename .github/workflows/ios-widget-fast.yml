@@ -1,0 +1,117 @@
+name: iOS → виджеты, быстрая проверка расширения
+
+# Зачем (08.12.2026): ios-widget-registry каждый раз собирал весь Flutter и
+# шёл час. Здесь на Xcode 27 собирается ТОЛЬКО расширение виджетов (минуты),
+# вставляется в готовое приложение из прошлого прогона (артефакт sim-26 —
+# приложение на Xcode 26, от него виджеты не зависят), и все версии iOS
+# проверяются параллельно, каждая на своей машине.
+on:
+  workflow_dispatch:
+    inputs:
+      app_from:
+        description: 'Прогон, где лежит артефакт sim-26 (готовое приложение)'
+        required: false
+        default: '48090016729'
+
+jobs:
+  ext:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Самый свежий Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Только расширение виджетов, Release
+        run: |
+          set -euxo pipefail
+          # Generated.xcconfig проекту нужен и для цели расширения.
+          flutter pub get
+          xcodebuild build -project ios/Runner.xcodeproj -target TogetherlyWidgetExtension \
+            -configuration Release -sdk iphonesimulator CONFIGURATION_BUILD_DIR=/tmp/extrel CODE_SIGNING_ALLOWED=NO
+          APPEX=$(find /tmp/extrel -name "TogetherlyWidgetExtension.appex" -maxdepth 6 | head -1)
+          /usr/libexec/PlistBuddy -c 'Print :DTXcode' "$APPEX/Info.plist"
+          if nm -um "$APPEX/TogetherlyWidgetExtension" | grep TupleContent; then
+            echo "::error::в расширении есть TupleContent"; exit 1
+          fi
+          tar -C "$(dirname "$APPEX")" -czf /tmp/ext.tgz TogetherlyWidgetExtension.appex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ext-27
+          path: /tmp/ext.tgz
+          retention-days: 7
+
+  check:
+    needs: ext
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ['17.5', '18.5', '26.5']
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Готовое приложение и свежее расширение
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          gh run download "${{ inputs.app_from }}" --repo "${{ github.repository }}" -n sim-26 -D /tmp/app
+          tar -C /tmp/app -xzf /tmp/app/sim.tgz
+          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" -n ext-27 -D /tmp/ext
+          rm -rf /tmp/app/Runner.app/PlugIns/TogetherlyWidgetExtension.appex
+          tar -C /tmp/app/Runner.app/PlugIns -xzf /tmp/ext/ext.tgz
+          echo "приложение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' /tmp/app/Runner.app/Info.plist), расширение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' /tmp/app/Runner.app/PlugIns/TogetherlyWidgetExtension.appex/Info.plist)"
+      - name: Самый свежий Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
+          sudo xcode-select -s "$NEWEST"
+      - name: iOS ${{ matrix.ios }} — поставить и посчитать
+        run: |
+          set +e
+          IOS='${{ matrix.ios }}'
+          if ! xcrun simctl list runtimes | grep -q "iOS $IOS"; then
+            echo "качаю iOS $IOS"; xcodebuild -downloadPlatform iOS -buildVersion "$IOS"
+          fi
+          RT=$(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          for r in json.load(sys.stdin)['runtimes']:
+              if r.get('platform')=='iOS' and r['version'].startswith('$IOS') and r.get('isAvailable'):
+                  print(r['identifier']); break
+          ")
+          [ -z "$RT" ] && { echo "::error::нет среды iOS $IOS"; exit 1; }
+          TYPE=$(xcrun simctl list devicetypes -j | python3 -c "
+          import json,sys
+          ts=[t['identifier'] for t in json.load(sys.stdin)['devicetypes'] if t['name'] in ('iPhone 15','iPhone 16','iPhone 14')]
+          print(ts[0])
+          ")
+          DEV=$(xcrun simctl create "проверка $IOS" "$TYPE" "$RT")
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
+          xcrun simctl install "$DEV" /tmp/app/Runner.app
+          xcrun simctl launch "$DEV" com.togetherly.love
+          sleep 60
+          DATA="$HOME/Library/Developer/CoreSimulator/Devices/$DEV/data"
+          for try in 1 2 3 4; do
+            xcrun simctl spawn "$DEV" launchctl kickstart -k system/com.apple.chronod
+            sleep 90
+            GOT=$(python3 tool/chrono_verdict.py "$DATA" | grep "система знает" | grep -oE "[0-9]+" | head -1)
+            echo "попытка $try: система знает ${GOT:-0}"
+            [ "${GOT:-0}" -gt 0 ] && break
+          done
+          xcrun simctl spawn "$DEV" log show --last 15m --style compact 2>/dev/null > /tmp/log.txt
+          python3 tool/chrono_verdict.py "$DATA" /tmp/log.txt | tee /tmp/verdict.txt
+          echo "— падения расширения —"
+          grep -E "symbolic reference|missing weak|SIGABRT|watchdogged" /tmp/log.txt | grep -i togetherly | cut -c1-400 | head -10
+          GOT=$(grep "система знает" /tmp/verdict.txt | grep -oE "[0-9]+" | head -1)
+          WANT=$(grep "объявлено в исходниках" /tmp/verdict.txt | grep -oE "[0-9]+" | head -1)
+          echo "::notice::iOS $IOS: $GOT из $WANT"
+          [ "$GOT" = "$WANT" ]
