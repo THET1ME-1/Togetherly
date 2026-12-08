@@ -260,7 +260,8 @@ jobs:
           BIN="$EXT/TogetherlyWidgetExtension"
           vtool -show-build "$BIN"
           MINOS=$(vtool -show-build "$BIN" | awk '/minos/{print $2; exit}')
-          PLAT=$(vtool -show-build "$BIN" | awk '/platform/{print $2; exit}')
+          # vtool пишет IOSSIMULATOR, а принимает iossim
+          PLAT=$(vtool -show-build "$BIN" | awk '/platform/{print $2; exit}' | sed 's/^IOSSIMULATOR$/iossim/; s/^IOS$/ios/')
           vtool -set-build-version "$PLAT" "$MINOS" 26.5 -replace -output "$BIN.new" "$BIN"
           mv "$BIN.new" "$BIN"
           vtool -show-build "$BIN"
