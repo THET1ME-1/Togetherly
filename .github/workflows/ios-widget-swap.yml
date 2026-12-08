@@ -1,0 +1,213 @@
+name: iOS → виджеты на старых iOS, обмен частей расширения
+
+# Зачем (08.12.2026): 1.46 собрана на Xcode 27.2, и на iOS 17 и 18 виджеты
+# Togetherly пропали из галереи. Та же 1.46 на Xcode 26.6 даёт 26 из 26, на
+# Xcode 27 — 0, и виновато именно расширение (ios-widget-registry, ext_only).
+# Каждый прогон той проверки пересобирал Flutter и отвечал на один вопрос за
+# час. Здесь обе сборки делаются один раз, а на симуляторе по очереди ставятся
+# варианты расширения, каждый на чистом iPhone:
+#
+#   a26     — расширение Xcode 26 как есть (контроль: обязан дать 26 из 26,
+#             иначе сломан сам путь подмены и подписи);
+#   a27     — расширение Xcode 27 как есть (обязан дать 0);
+#   w26b27  — оболочка Xcode 26 (Info.plist, Assets.car, lproj), бинарь Xcode 27;
+#   w27b26  — оболочка Xcode 27, бинарь Xcode 26.
+#
+# Приложение во всех вариантах одно — собранное на Xcode 26. Журнал системы
+# пишется целиком (`log stream --level debug`) с момента установки, отдельно
+# на каждый вариант, и уходит артефактом. Ничего не публикует.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Коммит или тег (пусто — как в ветке)'
+        required: false
+        default: 'v1.46.0+279'
+      ios:
+        description: 'Версии iOS через пробел; нет на машине — скачиваются'
+        required: false
+        default: '18.5 17.5'
+      variants:
+        description: 'Варианты через пробел: a26 a27 w26b27 w27b26'
+        required: false
+        default: 'a26 a27 w26b27 w27b26'
+      sim_from:
+        description: 'Пропустить сборки и взять артефакты sim-26/sim-27 из этого прогона'
+        required: false
+        default: ''
+
+jobs:
+  build:
+    if: ${{ github.event.inputs.sim_from == '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            tag: '26'
+          - runner: xcode-27
+            tag: '27'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Взять указанный коммит
+        if: ${{ inputs.ref != '' }}
+        run: git checkout --detach "${{ inputs.ref }}" && git log -1 --format='собираем %h %s'
+      - name: Самый свежий Xcode
+        run: |
+          set -euo pipefail
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Зависимости
+        run: |
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
+          pod repo update --silent || true
+      - name: Сборка под симулятор, расширение с -O
+        run: |
+          set -euxo pipefail
+          flutter build ios --simulator --debug --no-tree-shake-icons --dart-define=STORE=github
+          xcodebuild build -project ios/Runner.xcodeproj -target TogetherlyWidgetExtension \
+            -configuration Release -sdk iphonesimulator CONFIGURATION_BUILD_DIR=/tmp/extrel CODE_SIGNING_ALLOWED=NO
+          APPEX=$(find /tmp/extrel -name "TogetherlyWidgetExtension.appex" -maxdepth 6 | head -1)
+          DEST=build/ios/iphonesimulator/Runner.app/PlugIns
+          rm -rf "$DEST/TogetherlyWidgetExtension.appex"
+          cp -R "$APPEX" "$DEST/"
+          /usr/libexec/PlistBuddy -c 'Print :DTXcode' "$DEST/TogetherlyWidgetExtension.appex/Info.plist"
+          tar -C build/ios/iphonesimulator -czf /tmp/sim.tgz Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-${{ matrix.tag }}
+          path: /tmp/sim.tgz
+          retention-days: 7
+
+  swap:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Разборщики под рукой
+        run: |
+          mkdir -p /tmp/verdict
+          cp tool/chrono_verdict.py /tmp/verdict/
+          cp -R ios /tmp/verdict/ios
+      - name: Самый свежий Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+      - name: Сборки из этого прогона
+        if: ${{ inputs.sim_from == '' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sim-*
+          path: /tmp/sims
+      - name: Сборки из прогона ${{ inputs.sim_from }}
+        if: ${{ inputs.sim_from != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ inputs.sim_from }}" --repo "${{ github.repository }}" -n sim-26 -D /tmp/sims/sim-26
+          gh run download "${{ inputs.sim_from }}" --repo "${{ github.repository }}" -n sim-27 -D /tmp/sims/sim-27
+      - name: Разложить сборки
+        run: |
+          set -euxo pipefail
+          for t in 26 27; do
+            mkdir -p /tmp/b$t
+            tar -C /tmp/b$t -xzf /tmp/sims/sim-$t/sim.tgz
+            plutil -p /tmp/b$t/Runner.app/PlugIns/TogetherlyWidgetExtension.appex/Info.plist | grep -E "DTXcode\b|DTSDKName"
+          done
+          echo "— чем отличаются оболочки расширений (без бинаря) —"
+          diff -rq /tmp/b26/Runner.app/PlugIns/TogetherlyWidgetExtension.appex /tmp/b27/Runner.app/PlugIns/TogetherlyWidgetExtension.appex || true
+      - name: Варианты по очереди
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/out
+          E=PlugIns/TogetherlyWidgetExtension.appex
+          BIN=TogetherlyWidgetExtension
+          build_variant() {
+            local v=$1 dst=/tmp/var/$1/Runner.app
+            rm -rf /tmp/var/$v; mkdir -p /tmp/var/$v
+            cp -R /tmp/b26/Runner.app "$dst"
+            rm -rf "$dst/$E"
+            case $v in
+              a26)    cp -R /tmp/b26/Runner.app/$E "$dst/$E" ;;
+              a27)    cp -R /tmp/b27/Runner.app/$E "$dst/$E" ;;
+              w26b27) cp -R /tmp/b26/Runner.app/$E "$dst/$E"; cp /tmp/b27/Runner.app/$E/$BIN "$dst/$E/$BIN" ;;
+              w27b26) cp -R /tmp/b27/Runner.app/$E "$dst/$E"; cp /tmp/b26/Runner.app/$E/$BIN "$dst/$E/$BIN" ;;
+              *) echo "неизвестный вариант $v"; return 1 ;;
+            esac
+            # Подпись у всех вариантов одинаковая: без этого контроль a26 не
+            # доказывал бы, что сама подмена ничего не ломает.
+            rm -rf "$dst/$E/_CodeSignature"
+            codesign -f -s - "$dst/$E"
+            codesign -f -s - "$dst"
+          }
+          for IOS in ${{ inputs.ios }}; do
+            if ! xcrun simctl list runtimes | grep -q "iOS $IOS"; then
+              echo "качаю среду iOS $IOS"
+              xcodebuild -downloadPlatform iOS -buildVersion "$IOS" || true
+            fi
+            RT=$(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          w='$IOS'
+          for r in json.load(sys.stdin)['runtimes']:
+              if r.get('platform')=='iOS' and r['version'].startswith(w) and r.get('isAvailable'):
+                  print(r['identifier']); break
+          ")
+            if [ -z "$RT" ]; then echo "ИТОГ iOS $IOS: среды нет, пропуск" | tee -a /tmp/out/summary.txt; continue; fi
+            TYPE=$(xcrun simctl list devicetypes -j | python3 -c "
+          import json,sys
+          ts=[t['identifier'] for t in json.load(sys.stdin)['devicetypes'] if t['name'] in ('iPhone 15','iPhone 14','iPhone 16')]
+          print(ts[0] if ts else '')
+          ")
+            for v in ${{ inputs.variants }}; do
+              echo "::group::iOS $IOS — $v"
+              build_variant $v || { echo "ИТОГ iOS $IOS $v: не собрать вариант" | tee -a /tmp/out/summary.txt; echo "::endgroup::"; continue; }
+              DEV=$(xcrun simctl create "v-$v-$IOS" "$TYPE" "$RT")
+              xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
+              LOG=/tmp/out/log-$IOS-$v.txt
+              xcrun simctl spawn "$DEV" log stream --level debug --style compact \
+                --predicate 'process IN {"chronod","pkd","installd","lsd","runningboardd","TogetherlyWidgetExtension","SpringBoard"} OR eventMessage CONTAINS[c] "togetherly"' \
+                > "$LOG" 2>&1 &
+              LP=$!
+              sleep 3
+              xcrun simctl install "$DEV" /tmp/var/$v/Runner.app
+              xcrun simctl launch "$DEV" com.togetherly.love || true
+              sleep 60
+              xcrun simctl spawn "$DEV" launchctl kickstart -k system/com.apple.chronod || true
+              sleep 75
+              kill $LP 2>/dev/null; wait $LP 2>/dev/null
+              DATA="$HOME/Library/Developer/CoreSimulator/Devices/$DEV/data"
+              (cd /tmp/verdict && python3 chrono_verdict.py "$DATA" "$LOG") > /tmp/out/verdict-$IOS-$v.txt 2>&1
+              GOT=$(grep -E "система знает" /tmp/out/verdict-$IOS-$v.txt | grep -oE "[0-9]+" | head -1)
+              WANT=$(grep -E "объявлено в исходниках" /tmp/out/verdict-$IOS-$v.txt | grep -oE "[0-9]+" | head -1)
+              echo "ИТОГ iOS $IOS $v: ${GOT:-?} из ${WANT:-?}" | tee -a /tmp/out/summary.txt
+              echo "— chronod о нас —"
+              grep -iE "togetherly" "$LOG" | grep -iE "chronod" | cut -c1-400 | head -40
+              xcrun simctl shutdown "$DEV" || true
+              xcrun simctl delete "$DEV" || true
+              echo "::endgroup::"
+            done
+          done
+          echo "=============================================================="
+          cat /tmp/out/summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swap-logs
+          path: /tmp/out
+          retention-days: 7
