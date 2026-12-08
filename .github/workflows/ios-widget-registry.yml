@@ -34,13 +34,70 @@ on:
         description: 'Машина: macos-latest (Xcode 26) или xcode-27 (как релиз с 30.11.2026)'
         required: false
         default: 'macos-latest'
+      build_on:
+        description: 'Собрать на другой машине (например xcode-27, как релиз), а проверить здесь: на xcode-27 нет iOS 18'
+        required: false
+        default: ''
       ios:
         description: 'Версия iOS симулятора, например 18.5 (пусто — самая новая). Нет на машине — скачивается. Обращение 725: iPhone на iOS 18.5 не видит виджетов'
         required: false
         default: ''
 
 jobs:
+  # Сборка на другой машине: релиз с 30.11.2026 собирается на Xcode 27, а там
+  # нельзя скачать iOS 18 («iOS 18.5 is not available for download»). Собираем
+  # тут, проверяем в registry на машине, где iOS 18 есть.
+  build:
+    if: ${{ github.event.inputs.build_on != '' }}
+    runs-on: ${{ github.event.inputs.build_on }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Взять указанный коммит
+        if: ${{ inputs.ref != '' }}
+        run: |
+          git checkout --detach "${{ inputs.ref }}"
+          git log -1 --format='собираем %h %s'
+      - name: Самый свежий Xcode
+        run: |
+          set -euo pipefail
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Зависимости
+        run: |
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
+          pod repo update --silent || true
+      - name: Сборка под симулятор и расширение с -O
+        run: |
+          set -euxo pipefail
+          flutter build ios --simulator --debug --no-tree-shake-icons --dart-define=STORE=github
+          xcodebuild build -project ios/Runner.xcodeproj -target TogetherlyWidgetExtension \
+            -configuration Release -sdk iphonesimulator CONFIGURATION_BUILD_DIR=/tmp/extrel CODE_SIGNING_ALLOWED=NO
+          APPEX=$(find /tmp/extrel -name "TogetherlyWidgetExtension.appex" -maxdepth 6 | head -1)
+          DEST=build/ios/iphonesimulator/Runner.app/PlugIns
+          rm -rf "$DEST/TogetherlyWidgetExtension.appex"
+          cp -R "$APPEX" "$DEST/"
+          /usr/libexec/PlistBuddy -c 'Print :DTXcode' "$DEST/TogetherlyWidgetExtension.appex/Info.plist" || true
+          tar -C build/ios/iphonesimulator -czf /tmp/sim-app.tgz Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-app
+          path: /tmp/sim-app.tgz
+          retention-days: 3
+
   registry:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
     runs-on: ${{ github.event.inputs.runner || 'macos-latest' }}
     timeout-minutes: 120
     steps:
@@ -127,7 +184,23 @@ jobs:
           set -euxo pipefail
           python3 tool/plain_widget_style.py "${{ inputs.plain }}"
 
+      - name: Взять сборку с другой машины
+        if: ${{ inputs.build_on != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: sim-app
+          path: /tmp/simapp
+
+      - name: Разложить сборку с другой машины
+        if: ${{ inputs.build_on != '' }}
+        run: |
+          set -euxo pipefail
+          mkdir -p build/ios/iphonesimulator
+          tar -C build/ios/iphonesimulator -xzf /tmp/simapp/sim-app.tgz
+          /usr/libexec/PlistBuddy -c 'Print :DTXcode' build/ios/iphonesimulator/Runner.app/PlugIns/TogetherlyWidgetExtension.appex/Info.plist || true
+
       - name: Сборка под симулятор
+        if: ${{ inputs.build_on == '' }}
         run: |
           set -euo pipefail
           # Debug: нам нужна регистрация расширения, а не скорость работы.
@@ -137,7 +210,7 @@ jobs:
           ls -la build/ios/iphonesimulator/Runner.app/PlugIns/ || echo "PlugIns НЕТ ВОВСЕ"
 
       - name: Расширение с -O вместо debug
-        if: ${{ inputs.ext_release == 'true' }}
+        if: ${{ inputs.ext_release == 'true' && inputs.build_on == '' }}
         # Людям уезжает Release: `SWIFT_OPTIMIZATION_LEVEL = -O`, символы
         # вырезаны, бинарь втрое меньше debug-овского. Прошлая проверка гоняла
         # debug и потому объявила фикс рабочим, хотя на телефонах ничего не
