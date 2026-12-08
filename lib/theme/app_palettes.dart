@@ -487,7 +487,10 @@ AppTheme buildAppTheme(
   // Стережёт test/theme/custom_theme_applies_test.dart.
   final own = isCustomPaletteIndex(p.index);
   final legacy = own ? null : AppThemes.byIndex(p.index);
-  if (legacy != null && legacy.brightness == brightness && !amoled) {
+  // AMOLED красит только тёмную: в светлом режиме он ничего не меняет, а с
+  // ним тема уходила в формулу и теряла снег «Нового года» (письмо 08.12.2026).
+  final blackout = amoled && brightness == Brightness.dark;
+  if (legacy != null && legacy.brightness == brightness && !blackout) {
     return _juiced(legacy, flavor, p);
   }
   // Тёмная версия, тоже нарисованная руками («Уютная осень»): в списке тем на
@@ -496,6 +499,9 @@ AppTheme buildAppTheme(
   if (pair != null && brightness == Brightness.dark && !amoled) {
     return _juiced(pair, flavor, p);
   }
+  // Снег, листопад и узор нарисованы у темы руками поверх цветов. Формула их
+  // не знает, поэтому берём у ручной темы той же яркости, иначе у любой.
+  final decor = brightness == Brightness.dark ? (pair ?? legacy) : legacy;
 
   // Сид считаем от акцента ручной темы, а не от цели палитры: так тёмная
   // вишнёвая остаётся роднёй светлой вишнёвой, а не отдельным цветом. У своей
@@ -559,6 +565,9 @@ AppTheme buildAppTheme(
       s.surfaceContainerHigh,
     ),
     bgGradient: [bg1, bg2],
+    bgPattern: decor?.bgPattern,
+    bgLeaves: decor?.bgLeaves,
+    bgSnow: decor?.bgSnow,
     // Hero — крупная заливка, ей нужен цвет темы, а не тон надписи.
     heroGradient: [_lighten(fill, 0.04), _darken(fill, 0.18)],
     heroGlassOpacity: 0.20,
