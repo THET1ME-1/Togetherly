@@ -89,12 +89,19 @@ jobs:
                   print(r['identifier']); break
           ")
           [ -z "$RT" ] && { echo "::error::нет среды iOS $IOS"; exit 1; }
-          TYPE=$(xcrun simctl list devicetypes -j | python3 -c "
+          # Модель — из тех, что эта iOS поддерживает: iPhone 16 на iOS 17
+          # не создаётся («Unable to create a device», прогон 48140961250).
+          TYPE=$(xcrun simctl list runtimes -j | python3 -c "
           import json,sys
-          ts=[t['identifier'] for t in json.load(sys.stdin)['devicetypes'] if t['name'] in ('iPhone 15','iPhone 16','iPhone 14')]
-          print(ts[0])
+          for r in json.load(sys.stdin)['runtimes']:
+              if r['identifier']=='$RT':
+                  ts=[t for t in r.get('supportedDeviceTypes',[]) if t['name'].startswith('iPhone') and 'SE' not in t['name']]
+                  print(ts[-1]['identifier'] if ts else '')
           ")
+          echo "модель: $TYPE"
+          [ -z "$TYPE" ] && { echo "::error::нет модели iPhone для iOS $IOS"; exit 1; }
           DEV=$(xcrun simctl create "проверка $IOS" "$TYPE" "$RT")
+          [ -z "$DEV" ] && { echo "::error::симулятор не создан"; exit 1; }
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
           xcrun simctl install "$DEV" /tmp/app/Runner.app
           xcrun simctl launch "$DEV" com.togetherly.love
