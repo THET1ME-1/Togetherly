@@ -322,14 +322,37 @@ routerAdd("POST", "/api/coins/plus-monthly", (e) => {
 // ── Награда за воспоминание (1, кулдаун 20ч) ──────────────────────────────────
 routerAdd("POST", "/api/coins/memory-reward", (e) => {
   const COOLDOWN = 20 * 60 * 60 * 1000;
+  const now = Date.now();
+  // Монета — за своё воспоминание, добавленное после прошлой награды (и не
+  // старше суток). До 08.12.2026 её давали нажатием, без записи (письмо
+  // Herobi). Воспоминания живут в Postgres: спрашиваем hotpath до транзакции,
+  // чтобы сетевой запрос не держал запись базы. Не ответил — монеты нет,
+  // нажатие можно повторить.
+  let last = 0;
+  try { last = $app.findRecordById("users", e.auth.id).getInt("last_memory_reward_ms") || 0; } catch (_) {}
+  let has = false;
+  if (!(last && now - last < COOLDOWN)) {
+    const since = new Date(Math.max(last, now - 24 * 60 * 60 * 1000)).toISOString();
+    try {
+      const r = $http.send({
+        url: "http://127.0.0.1:8120/internal/memory-since?uid=" + encodeURIComponent(e.auth.id) +
+          "&since=" + encodeURIComponent(since),
+        method: "GET", timeout: 5,
+      });
+      has = !!(r && r.json && r.json.has === true);
+    } catch (_) { has = false; }
+  }
   let out;
   try {
     $app.runInTransaction((txApp) => {
       const rec = txApp.findRecordById("users", e.auth.id);
-      const now = Date.now();
-      const last = rec.getInt("last_memory_reward_ms") || 0;
-      if (last && now - last < COOLDOWN) {
+      const lastNow = rec.getInt("last_memory_reward_ms") || 0;
+      if (lastNow && now - lastNow < COOLDOWN) {
         out = { s: 200, b: { ok: false, cooldown: true, coins: rec.getInt("coins") || 0 } };
+        return;
+      }
+      if (!has) {
+        out = { s: 200, b: { ok: false, needMemory: true, coins: rec.getInt("coins") || 0 } };
         return;
       }
       const coins = (rec.getInt("coins") || 0) + 1;

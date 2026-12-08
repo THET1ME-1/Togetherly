@@ -3922,6 +3922,45 @@ async def internal_count(col: str, group_id: str = "", mode: str = ""):
     return {"n": n}
 
 
+def _pg_text_ts(iso: str):
+    """Время ISO (как его даёт JS) → вид `created_at` в Postgres.
+
+    Колонки времени текстовые («2026-12-08 10:25:12.860709Z») и сравниваются строкой;
+    «T» из ISO больше пробела, поэтому без перевода сравнение врёт.
+    None — строку не разобрать.
+    """
+    from datetime import datetime, timezone
+    try:
+        t = datetime.fromisoformat(str(iso).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%fZ")
+
+
+@app.get("/internal/memory-since")
+async def internal_memory_since(request: Request, uid: str = "", since: str = ""):
+    """Есть ли у человека своё живое воспоминание, добавленное после `since`.
+
+    Нужно награде «Добавь воспоминание» (coins.pb.js): до 08.12.2026 монету
+    давали нажатием, без воспоминания (письмо Herobi). Смотрим `added_at` —
+    когда запись пришла на сервер; `created_at` — дата, которую человек
+    выбрал воспоминанию, она бывает и в прошлом, и в будущем. Индекса по
+    `added_at` нет, проход ~80 мс; зовут раз в сутки на человека.
+    """
+    if (request.client.host if request.client else "") not in ("127.0.0.1", "::1"):
+        return _err(404, "The requested resource wasn't found.")
+    с = _pg_text_ts(since)
+    if not uid or с is None:
+        return ORJSONResponse({"ok": False, "error": "bad params"}, status_code=400)
+    async with pg.acquire() as c:
+        есть = await c.fetchval(
+            "SELECT EXISTS(SELECT 1 FROM memories WHERE added_at >= $1 "
+            "AND author_uid = $2 AND NOT deleted)", с, uid)
+    return ORJSONResponse({"ok": True, "has": bool(есть)})
+
+
 # Локальное время автора отметки: UTC + пояс из `tz` (пустой пояс у легаси
 # означает «в строке уже часы автора» — сдвиг не нужен). Повтор moodLocal
 # из couple_stats.pb.js на диалекте Postgres.
