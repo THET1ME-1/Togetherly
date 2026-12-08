@@ -464,11 +464,6 @@ struct LoveWidget: Widget {
 private extension View {
     @ViewBuilder
     func loveContainerBackground() -> some View {
-        if #available(iOS 17.0, *) {
-            self.tgContainerBackground(Color.white)
-        } else {
-            ZStack { Color.white; self }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
+        self.tgContainerBackground(Color.white)
     }
 }

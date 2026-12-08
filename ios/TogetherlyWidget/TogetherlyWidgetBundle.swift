@@ -164,14 +164,7 @@ extension View {
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
-        if #available(iOS 17.0, *) {
-            self.modifier(TgWidgetCardBackground(gradient: gradient))
-        } else {
-            ZStack {
-                gradient
-                self
-            }
-        }
+        self.modifier(TgWidgetCardBackground(gradient: gradient))
     }
 }
 

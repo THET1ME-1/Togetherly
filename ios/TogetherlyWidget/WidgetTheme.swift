@@ -67,28 +67,14 @@ extension View {
     /// режимах фон не рисуем вовсе — подложку даёт система.
     @ViewBuilder
     func tgContainerBackground(_ color: Color) -> some View {
-        if #available(iOS 17.0, *) {
-            self.modifier(TgContainerBackground(color: color))
-        } else {
-            ZStack {
-                color
-                self
-            }
-        }
+        self.modifier(TgContainerBackground(color: color))
     }
 
     /// То же, но фоном служит целая вьюха — градиент, свечение, узор. В
     /// тонированном режиме её так же заменяет системная подложка.
     @ViewBuilder
     func tgContainerBackground<B: View>(@ViewBuilder _ background: () -> B) -> some View {
-        if #available(iOS 17.0, *) {
-            self.modifier(TgContainerBackgroundView(background: background()))
-        } else {
-            ZStack {
-                background()
-                self
-            }
-        }
+        self.modifier(TgContainerBackgroundView(background: background()))
     }
 
     /// Капсула-плашка с текстом (дата, стадия, имя). В полном цвете — сплошная
@@ -97,11 +83,7 @@ extension View {
     /// пропадала (обращение 724, 07.12.2026, виджет «Чем заняты»).
     @ViewBuilder
     func tgCapsule(_ color: Color) -> some View {
-        if #available(iOS 16.0, *) {
-            self.modifier(TgCapsule(color: color))
-        } else {
-            self.background(Capsule().fill(color))
-        }
+        self.modifier(TgCapsule(color: color))
     }
 
     /// Приподнятая плашка внутри виджета (числа, чипы, ячейки).
@@ -110,28 +92,13 @@ extension View {
     /// остаётся только контур.
     @ViewBuilder
     func tgBlock(_ color: Color, radius: CGFloat) -> some View {
-        if #available(iOS 16.0, *) {
-            self.modifier(TgBlock(color: color, radius: radius))
-        } else {
-            self.background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(color)
-            )
-        }
+        self.modifier(TgBlock(color: color, radius: radius))
     }
 
     /// То же для градиентной плашки.
     @ViewBuilder
     func tgGradientBlock(colors: [Color], radius: CGFloat) -> some View {
-        if #available(iOS 16.0, *) {
-            self.modifier(TgGradientBlock(colors: colors, radius: radius))
-        } else {
-            self.background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: colors,
-                                         startPoint: .topLeading,
-                                         endPoint: .bottomTrailing))
-            )
-        }
+        self.modifier(TgGradientBlock(colors: colors, radius: radius))
     }
 
 }

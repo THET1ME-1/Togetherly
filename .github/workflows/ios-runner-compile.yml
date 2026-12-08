@@ -63,6 +63,30 @@ jobs:
       - name: Релизная сборка без подписи
         run: flutter build ios --release --no-codesign --no-tree-shake-icons --dart-define=STORE=github
 
+      # Xcode 27 добавил ViewBuilder.buildBlock, который собирает несколько
+      # вьюх в TupleContent — тип есть только с iOS 26. Обычно компилятор его
+      # не даёт, но в ветке `else` у всегда истинного `if #available` (iOS 17
+      # при минимальной 17) проверка не идёт, и TupleContent попадает в тип
+      # виджета. На iOS 17–18 расширение тогда падает на списке виджетов
+      # («Failed to look up symbolic reference … missing weak symbol»), и из
+      # галереи пропадают все виджеты — так вышло с 1.46 (279), 08.12.2026.
+      # Сверяем все бинарники релизной сборки: ни одной ссылки на TupleContent.
+      - name: Нет TupleContent (iOS 26+) в бинарниках
+        run: |
+          set -euo pipefail
+          APP=build/ios/iphoneos/Runner.app
+          BAD=0
+          while IFS= read -r BIN; do
+            file "$BIN" | grep -q "Mach-O" || continue
+            if nm -um "$BIN" 2>/dev/null | grep "TupleContent" > /tmp/tc.txt; then
+              echo "::error::$BIN ссылается на TupleContent — на iOS ниже 26 упадёт:"
+              cat /tmp/tc.txt
+              BAD=1
+            fi
+          done < <(find "$APP" -type f \( -perm -u+x -o -name "*.dylib" \))
+          [ "$BAD" = 0 ] && echo "TupleContent нигде нет"
+          exit $BAD
+
       # DeclaredAgeRange (возраст из App Store) есть только с iOS 26, а
       # приложение ставится с 15. Сильная связь с фреймворком роняла бы запуск
       # на старых iOS, поэтому он подключён слабо (-weak_framework в

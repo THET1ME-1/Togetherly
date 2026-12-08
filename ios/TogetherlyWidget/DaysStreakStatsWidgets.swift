@@ -324,31 +324,17 @@ private extension View {
     /// Белая карточка с розовой рамкой 3pt (Days, widget_bg_pink_border).
     @ViewBuilder
     func pinkBorderCard() -> some View {
-        if #available(iOS 17.0, *) {
-            self
-                .tgContainerBackground(Color.white)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color(hex: 0xFFD1DC), lineWidth: 3)
-                )
-        } else {
-            ZStack { Color.white; self }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color(hex: 0xFFD1DC), lineWidth: 3)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
+        self
+            .tgContainerBackground(Color.white)
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Color(hex: 0xFFD1DC), lineWidth: 3)
+            )
     }
 
     /// Белый фон со скруглением 20pt (Stats, stats_widget_bg).
     @ViewBuilder
     func statsContainerBackground() -> some View {
-        if #available(iOS 17.0, *) {
-            self.tgContainerBackground(Color.white)
-        } else {
-            ZStack { Color.white; self }
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
+        self.tgContainerBackground(Color.white)
     }
 }

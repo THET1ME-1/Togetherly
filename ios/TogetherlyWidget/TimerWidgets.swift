@@ -162,34 +162,18 @@ extension View {
     /// красит своим цветом поверх цифр, поэтому там остаётся только обводка.
     @ViewBuilder
     func androidCard(gradient: LinearGradient, stroke: Color, corner: CGFloat) -> some View {
-        if #available(iOS 17.0, *) {
-            self
-                .modifier(TgCardBackground(gradient: gradient))
-                .overlay(
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(stroke, lineWidth: 1)
-                )
-        } else {
-            ZStack {
-                gradient
-                self
-            }
+        self
+            .modifier(TgCardBackground(gradient: gradient))
             .overlay(
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .strokeBorder(stroke, lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-        }
     }
 
     /// Прозрачный фон для лепесткового виджета (циферблат «парит»).
     @ViewBuilder
     func petalContainerBackground() -> some View {
-        if #available(iOS 17.0, *) {
-            self.containerBackground(.clear, for: .widget)
-        } else {
-            self
-        }
+        self.containerBackground(.clear, for: .widget)
     }
 }
 

@@ -132,12 +132,8 @@ private struct PhotoPlaceholder: View {
 private struct PhotoWidgetContainer<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
-        if #available(iOS 17.0, *) {
-            content()
-                .tgContainerBackground(PhotoStyle.placeholderBg)
-        } else {
-            content()
-        }
+        content()
+            .tgContainerBackground(PhotoStyle.placeholderBg)
     }
 }
 

@@ -338,11 +338,7 @@ struct PetalDial: View {
     let fg: Color
 
     var body: some View {
-        if #available(iOS 15.0, *) {
-            dialCanvas
-        } else {
-            PetalDialFallback(petals: petals, bg: bg, fg: fg)
-        }
+        dialCanvas
     }
 
     @available(iOS 15.0, *)
