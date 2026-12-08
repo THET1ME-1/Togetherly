@@ -38,6 +38,10 @@ on:
         description: 'Собрать на другой машине (например xcode-27, как релиз), а проверить здесь: на xcode-27 нет iOS 18'
         required: false
         default: ''
+      ext_fake_sdk:
+        description: 'Опыт: в расширении переписать пометку SDK (бинарь и Info.plist) на 26.5 перед установкой'
+        required: false
+        default: 'false'
       ext_only:
         description: 'С build_on: брать с той машины ТОЛЬКО расширение виджетов, приложение собрать здесь (разделить вину приложения и расширения)'
         required: false
@@ -247,6 +251,25 @@ jobs:
           rm -rf "$DEST/TogetherlyWidgetExtension.appex"
           cp -R /tmp/other/Runner.app/PlugIns/TogetherlyWidgetExtension.appex "$DEST/"
           echo "приложение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' build/ios/iphonesimulator/Runner.app/Info.plist), расширение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' $DEST/TogetherlyWidgetExtension.appex/Info.plist)"
+
+      - name: Опыт — пометка SDK расширения 26.5
+        if: ${{ inputs.ext_fake_sdk == 'true' }}
+        run: |
+          set -euxo pipefail
+          EXT=build/ios/iphonesimulator/Runner.app/PlugIns/TogetherlyWidgetExtension.appex
+          BIN="$EXT/TogetherlyWidgetExtension"
+          vtool -show-build "$BIN"
+          MINOS=$(vtool -show-build "$BIN" | awk '/minos/{print $2; exit}')
+          PLAT=$(vtool -show-build "$BIN" | awk '/platform/{print $2; exit}')
+          vtool -set-build-version "$PLAT" "$MINOS" 26.5 -replace -output "$BIN.new" "$BIN"
+          mv "$BIN.new" "$BIN"
+          vtool -show-build "$BIN"
+          for k in DTSDKName:iphonesimulator26.5 DTPlatformVersion:26.5 DTSDKBuild:23F81a DTPlatformBuild:23F81a DTXcode:2660 DTXcodeBuild:17F113; do
+            /usr/libexec/PlistBuddy -c "Set :${k%%:*} ${k#*:}" "$EXT/Info.plist" || true
+          done
+          plutil -p "$EXT/Info.plist" | grep -E "DT"
+          codesign -f -s - --preserve-metadata=entitlements "$EXT"
+          codesign -f -s - --preserve-metadata=entitlements build/ios/iphonesimulator/Runner.app
 
       - name: Поднять симулятор и поставить приложение
         run: |
