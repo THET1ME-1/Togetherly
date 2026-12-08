@@ -30,6 +30,10 @@ on:
         description: 'Отключить стилевую конструкцию: image | block | container | all'
         required: false
         default: ''
+      runner:
+        description: 'Машина: macos-latest (Xcode 26) или xcode-27 (как релиз с 30.11.2026)'
+        required: false
+        default: 'macos-latest'
       ios:
         description: 'Версия iOS симулятора, например 18.5 (пусто — самая новая). Нет на машине — скачивается. Обращение 725: iPhone на iOS 18.5 не видит виджетов'
         required: false
@@ -37,7 +41,7 @@ on:
 
 jobs:
   registry:
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.runner || 'macos-latest' }}
     timeout-minutes: 120
     steps:
       - name: Checkout
