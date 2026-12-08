@@ -566,15 +566,11 @@ jobs:
   publish-ios:
     needs: check-ios
     if: needs.check-ios.outputs.enabled == 'true'
-    # Xcode 26 (SDK 26.5), НЕ Xcode 27. 1.46 (279) собрана на Xcode 27.2, и на
-    # iOS 18 виджеты пропали из галереи у всех: менеджер виджетов iOS 18
-    # выбрасывает расширение, собранное с SDK 27 («purging instead because we
-    # shouldn't cache it», 0 из 26 виджетов). Та же 1.46 на Xcode 26.6 — 26 из
-    # 26 (ios-widget-registry, прогоны 47928799567 и 48041824652, 08.12.2026).
-    # Письмо App Store ITMS-90725: с апреля 2027 нужен SDK 27 — до тех пор
-    # найти обход для iOS 18 и проверить его ios-widget-registry с
-    # build_on=xcode-27 и ios=18.5, только потом переходить.
-    runs-on: macos-latest
+    # Xcode 27 (iOS 27 SDK): письмо App Store 30.11.2026, ITMS-90725 — с
+    # апреля 2027 принимаются только сборки на iOS 27 SDK. На macos-latest
+    # самый свежий Xcode — 26.6 (SDK 26.5), Xcode 27 есть только в образе
+    # `xcode-27` (у GitHub пока «предпросмотр»).
+    runs-on: xcode-27
     outputs:
       build_number: ${{ steps.ipa.outputs.build_number }}
       version: ${{ steps.ipa.outputs.version }}
@@ -599,7 +595,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Установленные Xcode:"; ls -d /Applications/Xcode*.app
-          NEWEST=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)  # только Xcode 26: на 27 виджеты не видны на iOS 18 (1.46)
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
           [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
           sudo xcode-select -s "$NEWEST"
           echo "Выбран: $NEWEST"
