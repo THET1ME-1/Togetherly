@@ -38,6 +38,10 @@ on:
         description: 'Собрать на другой машине (например xcode-27, как релиз), а проверить здесь: на xcode-27 нет iOS 18'
         required: false
         default: ''
+      ext_only:
+        description: 'С build_on: брать с той машины ТОЛЬКО расширение виджетов, приложение собрать здесь (разделить вину приложения и расширения)'
+        required: false
+        default: 'false'
       ios:
         description: 'Версия iOS симулятора, например 18.5 (пусто — самая новая). Нет на машине — скачивается. Обращение 725: iPhone на iOS 18.5 не видит виджетов'
         required: false
@@ -192,7 +196,7 @@ jobs:
           path: /tmp/simapp
 
       - name: Разложить сборку с другой машины
-        if: ${{ inputs.build_on != '' }}
+        if: ${{ inputs.build_on != '' && inputs.ext_only != 'true' }}
         run: |
           set -euxo pipefail
           mkdir -p build/ios/iphonesimulator
@@ -200,7 +204,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :DTXcode' build/ios/iphonesimulator/Runner.app/PlugIns/TogetherlyWidgetExtension.appex/Info.plist || true
 
       - name: Сборка под симулятор
-        if: ${{ inputs.build_on == '' }}
+        if: ${{ inputs.build_on == '' || inputs.ext_only == 'true' }}
         run: |
           set -euo pipefail
           # Debug: нам нужна регистрация расширения, а не скорость работы.
@@ -233,6 +237,16 @@ jobs:
           cp -R "$APPEX" "$DEST/"
           echo "— размер бинаря (debug был бы ~2 МБ, release ~0,7 МБ) —"
           ls -la "$DEST/TogetherlyWidgetExtension.appex/TogetherlyWidgetExtension"
+
+      - name: Подменить расширение сборкой с другой машины
+        if: ${{ inputs.build_on != '' && inputs.ext_only == 'true' }}
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/other && tar -C /tmp/other -xzf /tmp/simapp/sim-app.tgz
+          DEST=build/ios/iphonesimulator/Runner.app/PlugIns
+          rm -rf "$DEST/TogetherlyWidgetExtension.appex"
+          cp -R /tmp/other/Runner.app/PlugIns/TogetherlyWidgetExtension.appex "$DEST/"
+          echo "приложение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' build/ios/iphonesimulator/Runner.app/Info.plist), расширение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' $DEST/TogetherlyWidgetExtension.appex/Info.plist)"
 
       - name: Поднять симулятор и поставить приложение
         run: |
