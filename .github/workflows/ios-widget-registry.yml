@@ -334,6 +334,17 @@ jobs:
           # спросить у расширений, что они умеют.
           xcrun simctl spawn "$DEVICE" launchctl kickstart -k system/com.apple.chronod || true
           sleep 90
+          # Нагруженный симулятор не дожидается запуска расширений: chronod
+          # пишет «already watchdogged», и пусто даже у виджетов Apple
+          # (прогон 48112696493). Тогда перезапускаем и ждём ещё, до трёх раз.
+          DATA="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE/data"
+          for try in 1 2 3; do
+            GOT=$(python3 /tmp/verdict/chrono_verdict.py "$DATA" 2>/dev/null | grep "система знает" | grep -oE "[0-9]+" | head -1)
+            echo "попытка $try: система знает ${GOT:-0}"
+            [ "${GOT:-0}" -gt 0 ] && break
+            xcrun simctl spawn "$DEVICE" launchctl kickstart -k system/com.apple.chronod || true
+            sleep 120
+          done
 
       - name: Запустить расширение напрямую
         # Загрузчик сам скажет, чего расширению не хватает на этой iOS
