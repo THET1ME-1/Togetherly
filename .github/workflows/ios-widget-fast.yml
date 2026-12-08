@@ -55,6 +55,12 @@ jobs:
       fail-fast: false
       matrix:
         ios: ['17.5', '18.5', '26.5']
+        ext: ['27']
+        include:
+          # Контроль: расширение Xcode 26 из готового приложения обязано дать
+          # 26 из 26 — иначе сломан стенд, а не расширение.
+          - ios: '18.5'
+            ext: '26'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -66,9 +72,11 @@ jobs:
           set -euxo pipefail
           gh run download "${{ inputs.app_from }}" --repo "${{ github.repository }}" -n sim-26 -D /tmp/app
           tar -C /tmp/app -xzf /tmp/app/sim.tgz
-          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" -n ext-27 -D /tmp/ext
-          rm -rf /tmp/app/Runner.app/PlugIns/TogetherlyWidgetExtension.appex
-          tar -C /tmp/app/Runner.app/PlugIns -xzf /tmp/ext/ext.tgz
+          if [ "${{ matrix.ext }}" = 27 ]; then
+            gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" -n ext-27 -D /tmp/ext
+            rm -rf /tmp/app/Runner.app/PlugIns/TogetherlyWidgetExtension.appex
+            tar -C /tmp/app/Runner.app/PlugIns -xzf /tmp/ext/ext.tgz
+          fi
           echo "приложение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' /tmp/app/Runner.app/Info.plist), расширение: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' /tmp/app/Runner.app/PlugIns/TogetherlyWidgetExtension.appex/Info.plist)"
       - name: Самый свежий Xcode
         run: |
@@ -114,11 +122,24 @@ jobs:
             echo "попытка $try: система знает ${GOT:-0}"
             [ "${GOT:-0}" -gt 0 ] && break
           done
-          xcrun simctl spawn "$DEV" log show --last 15m --style compact 2>/dev/null > /tmp/log.txt
+          xcrun simctl spawn "$DEV" log show --last 15m --info --debug --style compact 2>/dev/null > /tmp/log.txt
           python3 tool/chrono_verdict.py "$DATA" /tmp/log.txt | tee /tmp/verdict.txt
           echo "— падения расширения —"
           grep -E "symbolic reference|missing weak|SIGABRT|watchdogged" /tmp/log.txt | grep -i togetherly | cut -c1-400 | head -10
           GOT=$(grep "система знает" /tmp/verdict.txt | grep -oE "[0-9]+" | head -1)
           WANT=$(grep "объявлено в исходниках" /tmp/verdict.txt | grep -oE "[0-9]+" | head -1)
-          echo "::notice::iOS $IOS: $GOT из $WANT"
+          echo "— chronod о нашем расширении —"
+          grep -i "TogetherlyWidget" /tmp/log.txt | grep -iE "chronod|runningboard" | grep -vE "stateCapture|Acquiring assertion|Assertion .* will be|Calculated state|Received state" | cut -c1-500 | tail -40
+          echo "— сам процесс расширения —"
+          grep "TogetherlyWidgetExtension\[" /tmp/log.txt | grep -vE "User Defaults|CFPrefs|coreservicesstore" | cut -c1-500 | tail -30
+          cp /tmp/log.txt /tmp/verdict.txt "$RUNNER_TEMP/" 2>/dev/null || true
+          echo "::notice::iOS $IOS (расширение Xcode ${{ matrix.ext }}): $GOT из $WANT"
           [ "$GOT" = "$WANT" ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-${{ matrix.ios }}-x${{ matrix.ext }}
+          path: |
+            ${{ runner.temp }}/log.txt
+            ${{ runner.temp }}/verdict.txt
+          retention-days: 5
