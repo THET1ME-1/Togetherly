@@ -25,8 +25,9 @@ on:
 
 jobs:
   compile:
-    # сверяет сборку тем же Xcode 27, что релиз (release-apk.yml, publish-ios)
-    runs-on: xcode-27
+    # тот же Xcode 26, что у сборки для App Store (release-apk.yml, publish-ios):
+    # на Xcode 27 виджеты не видны на iOS 18, см. там
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +35,7 @@ jobs:
       - name: Самый свежий Xcode
         run: |
           set -euo pipefail
-          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          NEWEST=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)  # только Xcode 26: на 27 виджеты не видны на iOS 18 (1.46)
           [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
           sudo xcode-select -s "$NEWEST"
           xcodebuild -version
