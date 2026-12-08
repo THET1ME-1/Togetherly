@@ -134,6 +134,9 @@ jobs:
           diff -rq /tmp/b26/Runner.app/PlugIns/TogetherlyWidgetExtension.appex /tmp/b27/Runner.app/PlugIns/TogetherlyWidgetExtension.appex || true
       - name: Варианты по очереди
         run: |
+          # GitHub запускает шаг с -e: код 143 от остановки журнала (kill)
+          # прерывал весь перебор на первом варианте (прогон 48090016729).
+          set +e
           set -uo pipefail
           mkdir -p /tmp/out
           E=PlugIns/TogetherlyWidgetExtension.appex
@@ -188,9 +191,10 @@ jobs:
               xcrun simctl install "$DEV" /tmp/var/$v/Runner.app
               xcrun simctl launch "$DEV" com.togetherly.love || true
               sleep 60
-              xcrun simctl spawn "$DEV" launchctl kickstart -k system/com.apple.chronod || true
+              xcrun simctl spawn "$DEV" launchctl kickstart -k user/foreground/com.apple.chronod 2>/dev/null \
+                || xcrun simctl spawn "$DEV" launchctl kickstart -k system/com.apple.chronod || true
               sleep 75
-              kill $LP 2>/dev/null; wait $LP 2>/dev/null
+              kill $LP 2>/dev/null || true; wait $LP 2>/dev/null || true
               DATA="$HOME/Library/Developer/CoreSimulator/Devices/$DEV/data"
               (cd /tmp/verdict && python3 chrono_verdict.py "$DATA" "$LOG") > /tmp/out/verdict-$IOS-$v.txt 2>&1
               GOT=$(grep -E "система знает" /tmp/out/verdict-$IOS-$v.txt | grep -oE "[0-9]+" | head -1)
