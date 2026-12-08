@@ -202,6 +202,15 @@ jobs:
               echo "ИТОГ iOS $IOS $v: ${GOT:-?} из ${WANT:-?}" | tee -a /tmp/out/summary.txt
               echo "— chronod о нас —"
               grep -iE "togetherly" "$LOG" | grep -iE "chronod" | cut -c1-400 | head -40
+              # Отчёты о падениях симулятор кладёт хосту; берём все свежие,
+              # не только с «Togetherly» в имени (dyld-падение Runner так не ловилось).
+              mkdir -p /tmp/out/crash-$IOS-$v
+              find "$HOME/Library/Logs/DiagnosticReports" "$DATA/Library/Logs/CrashReporter" -type f -newer /tmp/var/$v/Runner.app 2>/dev/null \
+                -exec cp {} /tmp/out/crash-$IOS-$v/ \; || true
+              echo "— отчёты о падениях: —"; ls /tmp/out/crash-$IOS-$v
+              grep -l "TogetherlyWidgetExtension" /tmp/out/crash-$IOS-$v/* 2>/dev/null | while read f; do
+                echo "== $f"; grep -E '"exception"|"termination"|"faultingThread"|symbol' "$f" | head -40
+              done
               xcrun simctl shutdown "$DEV" || true
               xcrun simctl delete "$DEV" || true
               echo "::endgroup::"
