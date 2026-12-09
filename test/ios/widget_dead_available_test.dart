@@ -50,12 +50,11 @@ void main() {
     });
   }
 
-  test('расширения: ForEach не по диапазону', () {
-    // Любой `ForEach` по `Range<Int>` — и `ForEach(0..<n)`, и с `id: \.self` —
-    // Xcode 27 собирает через ForEach.create, которой нет до iOS 26: на iOS
-    // 17–18 виджет с ним падает. Правка f0fce14a убрала только `id:`, и
-    // create остался в бинаре (сборка 09.12.2026). Перебирать — массивом:
-    // `ForEach(Array(0..<n), id: \.self)`.
+  test('расширения: без ForEach', () {
+    // Любой `ForEach` — по диапазону, по массиву, с `id:` и без — Xcode 27
+    // собирает через ForEach.create, которой нет до iOS 26 (сборки 09.12.2026:
+    // f0fce14a убрала только `id:`, массив дал create(_:id:content:)). Повтор
+    // — явными вьюхами, много одинаковых фигур — Canvas.
     final bad = <String>[];
     for (final folder in [
       'TogetherlyWidget',
@@ -66,7 +65,8 @@ void main() {
         if (!f.path.endsWith('.swift')) continue;
         final lines = f.readAsLinesSync();
         for (var i = 0; i < lines.length; i++) {
-          if (RegExp(r'ForEach\(\s*\(?[\w.]+\s*\.\.[.<]').hasMatch(lines[i])) {
+          final code = lines[i].split('//').first;
+          if (RegExp(r'\bForEach\s*[({]').hasMatch(code)) {
             bad.add('${f.path}:${i + 1}: ${lines[i].trim()}');
           }
         }

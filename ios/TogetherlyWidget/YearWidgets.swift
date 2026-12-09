@@ -548,17 +548,20 @@ private struct MonthsGrid: View {
                 (geo.size.width - CGFloat(columns - 1) * gap) / CGFloat(columns),
                 (geo.size.height - CGFloat(rows - 1) * gap) / CGFloat(rows)
             )
-            VStack(spacing: gap) {
-                // Массив, а не диапазон: ForEach по Range<Int> Xcode 27
-                // собирает через ForEach.create, которой нет до iOS 26.
-                ForEach(Array(0..<rows), id: \.self) { row in
-                    HStack(spacing: gap) {
-                        ForEach(Array(0..<columns), id: \.self) { column in
-                            let index = row * columns + column
-                            Circle()
-                                .fill(color(for: index))
-                                .frame(width: max(dot, 2), height: max(dot, 2))
-                        }
+            let size = max(dot, 2)
+            let rowCount = rows
+            // Точки рисует Canvas, а не ForEach: любой ForEach Xcode 27
+            // собирает через ForEach.create, которой нет до iOS 26.
+            Canvas { context, _ in
+                for row in 0..<rowCount {
+                    for column in 0..<columns {
+                        let place = CGRect(
+                            x: CGFloat(column) * (size + gap),
+                            y: CGFloat(row) * (size + gap),
+                            width: size,
+                            height: size
+                        )
+                        context.fill(Path(ellipseIn: place), with: .color(color(for: row * columns + column)))
                     }
                 }
             }

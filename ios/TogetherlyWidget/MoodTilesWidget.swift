@@ -131,26 +131,16 @@ private struct MoodTilesMediumView: View {
                 }
             }
 
+            // Семь дней явными столбцами, без ForEach: любой ForEach Xcode 27
+            // собирает через ForEach.create, которой нет до iOS 26.
             HStack(alignment: .bottom, spacing: 8) {
-                // Массив, а не диапазон: ForEach по Range<Int> Xcode 27
-                // собирает через ForEach.create, которой нет до iOS 26.
-                ForEach(Array(0..<7), id: \.self) { index in
-                    VStack(spacing: 4) {
-                        ZStack(alignment: .bottom) {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(t.surfaceContainer)
-                            HStack(alignment: .bottom, spacing: 2) {
-                                bar(percent: value(index)?.mine ?? -1, color: t.primary)
-                                bar(percent: value(index)?.partner ?? -1, color: t.avatarPartner)
-                            }
-                            .padding(3)
-                        }
-                        .frame(height: 52)
-                        Text(dayNames[index])
-                            .font(.system(size: 8, weight: .semibold))
-                            .foregroundColor(t.outline)
-                    }
-                }
+                dayColumn(0)
+                dayColumn(1)
+                dayColumn(2)
+                dayColumn(3)
+                dayColumn(4)
+                dayColumn(5)
+                dayColumn(6)
             }
 
             Spacer(minLength: 0)
@@ -168,6 +158,25 @@ private struct MoodTilesMediumView: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tgContainerBackground(t.surface)
+    }
+
+    /// Столбик дня: две полоски (я и партнёр) и подпись дня недели.
+    private func dayColumn(_ index: Int) -> some View {
+        VStack(spacing: 4) {
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(t.surfaceContainer)
+                HStack(alignment: .bottom, spacing: 2) {
+                    bar(percent: value(index)?.mine ?? -1, color: t.primary)
+                    bar(percent: value(index)?.partner ?? -1, color: t.avatarPartner)
+                }
+                .padding(3)
+            }
+            .frame(height: 52)
+            Text(dayNames[index])
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundColor(t.outline)
+        }
     }
 
     private func pick(id: String, symbol: String, label: String) -> some View {
