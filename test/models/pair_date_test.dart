@@ -145,5 +145,47 @@ void main() {
       expect(hers.subjectName, 'Лиза');
       expect(hers.nextFrom(DateTime(2026, 11, 28))!.day, DateTime(2027, 1, 17));
     });
+
+    // Письмо Lio 09.12.2026: день рождения 29 февраля, а «Наши даты»
+    // показывали ближайший только в 2028. В обычный год такой день рождения
+    // приходится на 1 марта — как в напоминаниях и счётчиках годовщины.
+    group('29 февраля', () {
+      final leapBirthday = autoDates(
+        start: null,
+        birthdays: {'me': DateTime(2000, 2, 29)},
+        myUid: 'me',
+        names: const {},
+      ).single;
+
+      test('день рождения в обычный год — 1 марта', () {
+        expect(leapBirthday.nextFrom(DateTime(2026, 12, 9))!.day, DateTime(2027, 3, 1));
+      });
+
+      test('в високосный год — 29 февраля', () {
+        expect(leapBirthday.nextFrom(DateTime(2027, 3, 2))!.day, DateTime(2028, 2, 29));
+      });
+
+      test('каждый год в окне, возраст считается', () {
+        final occs = leapBirthday.occurrencesBetween(DateTime(2026, 1, 1), DateTime(2028, 12, 31));
+        expect(occs.map((o) => o.day), [DateTime(2026, 3, 1), DateTime(2027, 3, 1), DateTime(2028, 2, 29)]);
+        expect(leapBirthday.yearsAt(occs[1].day), 27);
+      });
+
+      test('годовщина с 29 февраля — тоже каждый год, сам день начала не годовщина', () {
+        final anniversary = autoDates(
+          start: DateTime(2024, 2, 29),
+          birthdays: const {},
+          myUid: 'me',
+          names: const {},
+        ).single;
+        final occs = anniversary.occurrencesBetween(DateTime(2024, 1, 1), DateTime(2026, 12, 31));
+        expect(occs.map((o) => o.day), [DateTime(2025, 3, 1), DateTime(2026, 3, 1)]);
+      });
+
+      test('своя дата с 29 февраля повторяется по RRULE, как в календаре телефона', () {
+        final own = _date({'day': '2024-02-29'});
+        expect(own.nextFrom(DateTime(2024, 3, 1))!.day, DateTime(2028, 2, 29));
+      });
+    });
   });
 }

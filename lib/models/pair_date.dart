@@ -185,6 +185,22 @@ class PairDate {
   /// день рождения — возраст.
   int yearsAt(DateTime occurrenceDay) => occurrenceDay.year - (day?.year ?? occurrenceDay.year);
 
+  /// Дни повтора начиная с [from], по порядку.
+  ///
+  /// Готовые даты (годовщина, день рождения) идут каждый год, и 29 февраля в
+  /// обычный год приходится на 1 марта — так же считают их напоминания
+  /// (`CelebrationNotificationService`) и счётчик годовщины
+  /// (`daysToNextAnniversary`). RRULE такой день в обычный год пропускает
+  /// (письмо Lio 09.12.2026: день рождения показывался раз в четыре года).
+  /// Свои даты людей остаются на RRULE: их правило уходит в календарь
+  /// телефона и в напоминания сервера, и все трое должны совпадать.
+  Iterable<DateTime> _daysFrom(DateTime start, DateTime from) {
+    if (!isAuto) {
+      return occurrencesAfter(start: start, rrule: rrule, exdates: exdates, from: from);
+    }
+    return _everyYearFrom(start, from).where((d) => !exdates.contains(dayKey(d)));
+  }
+
   /// Повторы в окне [from, to] по дням телефона.
   List<DateOccurrence> occurrencesBetween(DateTime from, DateTime to) {
     final start = day;
@@ -193,19 +209,14 @@ class PairDate {
     final hi = _dateOnly(to);
     if (allDay) {
       return [
-        for (final d in occurrencesOf(start: start, rrule: rrule, exdates: exdates, from: lo, to: hi))
+        for (final d in _daysFrom(start, lo).takeWhile((d) => !d.isAfter(hi)))
           DateOccurrence(this, d, null),
       ];
     }
     // День автора и день телефона расходятся не больше чем на сутки.
     final out = <DateOccurrence>[];
-    for (final d in occurrencesOf(
-      start: start,
-      rrule: rrule,
-      exdates: exdates,
-      from: calendarDay(lo, -1),
-      to: calendarDay(hi, 1),
-    )) {
+    final lastDay = calendarDay(hi, 1);
+    for (final d in _daysFrom(start, calendarDay(lo, -1)).takeWhile((d) => !d.isAfter(lastDay))) {
       final at = _moment(d);
       final localDay = _dateOnly(at);
       if (localDay.isBefore(lo) || localDay.isAfter(hi)) continue;
@@ -221,14 +232,13 @@ class PairDate {
     if (start == null) return null;
     final today = _dateOnly(now);
     if (allDay) {
-      for (final d in occurrencesAfter(start: start, rrule: rrule, exdates: exdates, from: today)) {
+      for (final d in _daysFrom(start, today)) {
         return DateOccurrence(this, d, null);
       }
       return null;
     }
     var looked = 0;
-    for (final d in occurrencesAfter(
-        start: start, rrule: rrule, exdates: exdates, from: calendarDay(today, -1))) {
+    for (final d in _daysFrom(start, calendarDay(today, -1))) {
       final at = _moment(d);
       if (!at.isBefore(now)) return DateOccurrence(this, _dateOnly(at), at);
       if (++looked > 400) return null;
@@ -303,6 +313,20 @@ List<PairDate> autoDates({
 }
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// Тот же день месяца каждый год, начиная с [from], не раньше [start].
+/// `DateTime(год, 2, 29)` в обычный год сам становится 1 марта.
+Iterable<DateTime> _everyYearFrom(DateTime start, DateTime from) sync* {
+  final first = _dateOnly(start);
+  final lo = _dateOnly(from);
+  // Год назад: 29 февраля прошлого года могло стать 1 марта этого.
+  var year = lo.year - 1 < first.year ? first.year : lo.year - 1;
+  while (true) {
+    final d = DateTime(year, first.month, first.day);
+    if (!d.isBefore(lo)) yield d;
+    year++;
+  }
+}
 
 DateTime? _parseDay(String text) {
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
