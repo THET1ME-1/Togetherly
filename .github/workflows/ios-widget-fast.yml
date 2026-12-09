@@ -39,9 +39,21 @@ jobs:
             -configuration Release -sdk iphonesimulator CONFIGURATION_BUILD_DIR=/tmp/extrel CODE_SIGNING_ALLOWED=NO
           APPEX=$(find /tmp/extrel -name "TogetherlyWidgetExtension.appex" -maxdepth 6 | head -1)
           /usr/libexec/PlistBuddy -c 'Print :DTXcode' "$APPEX/Info.plist"
-          if nm -um "$APPEX/TogetherlyWidgetExtension" | grep -E "TupleContent|ForEachVAAE6create"; then
+          BIN="$APPEX/TogetherlyWidgetExtension"
+          if nm -um "$BIN" | grep -E "TupleContent"; then
             echo "::error::в расширении есть TupleContent"; exit 1
           fi
+          # Слабые импорты SwiftUI и WidgetKit, кроме проверенных (как в
+          # ios-runner-compile.yml): шаблон «ForEachVAAE6create» настоящих
+          # имён create не ловил (09.12.2026).
+          nm -um "$BIN" | grep "weak external" \
+            | grep -E "\(from (SwiftUI|SwiftUICore|WidgetKit)\)" \
+            | grep -vE "AccentedRenderingMode|TimelineProviderP(AAE)?9relevance" > /tmp/weak.txt || true
+          if [ -s /tmp/weak.txt ]; then
+            echo "::error::слабые импорты SwiftUI/WidgetKit — на iOS ниже их версии упадёт:"
+            cat /tmp/weak.txt; exit 1
+          fi
+          echo "новых слабых импортов нет"
           tar -C "$(dirname "$APPEX")" -czf /tmp/ext.tgz TogetherlyWidgetExtension.appex
       - uses: actions/upload-artifact@v4
         with:
