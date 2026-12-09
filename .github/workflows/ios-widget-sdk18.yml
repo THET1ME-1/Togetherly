@@ -1,10 +1,11 @@
-name: iOS → расширение против списков iOS 18 SDK
+name: iOS → расширение против списков iOS SDK
 
 # Зачем (09.12.2026): симулятор iOS 18.5 перестал отличать рабочую сборку от
 # сломанной, а каждый прогон галереи шёл час. Виджеты на старой iOS ломаются
 # одним способом: расширение зовёт символ SwiftUI или WidgetKit, которого в
-# этой iOS нет (TupleContent в 1.46). Список всего, что есть в iOS 18, лежит в
-# .tbd SDK Xcode 16 — сверяем с ним каждое обращение расширения. Минуты.
+# этой iOS нет (TupleContent в 1.46). Список всего, что есть в каждой iOS,
+# лежит в .tbd её SDK — сверяем с ним каждое обращение расширения. Минуты.
+# Машины: macos-14 — SDK iOS 17, macos-15 — все iOS 18.x, macos-26 — iOS 26.
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +15,17 @@ on:
 
 jobs:
   check:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            sdk: 'iPhoneOS17*'
+          - runner: macos-15
+            sdk: 'iPhoneOS18*'
+          - runner: macos-26
+            sdk: 'iPhoneOS26*'
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -23,18 +34,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          SDK=$(ls -d /Applications/Xcode_16*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18*.sdk | sort -V | tail -1)
-          echo "SDK: $SDK"
-          FAIL=0
           for PAIR in ${{ inputs.builds }}; do
             RUN=${PAIR%%:*}; NAME=${PAIR#*:}
             D=/tmp/b/$RUN; mkdir -p $D
             gh run download "$RUN" --repo "${{ github.repository }}" -n "$NAME" -D $D
             for T in $D/*.tgz; do tar -C $D -xzf "$T"; done
-            BIN=$(find $D -path "*TogetherlyWidgetExtension.appex/TogetherlyWidgetExtension" -type f | head -1)
-            echo "=================== $PAIR"
-            echo "DTXcode: $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' "$(dirname "$BIN")/Info.plist")"
-            nm -um "$BIN" > /tmp/und.txt
-            if ! python3 tool/sdk_symbols_check.py /tmp/und.txt "$SDK"; then FAIL=1; echo "ИТОГ $PAIR: НЕ ЗАПУСТИТСЯ на iOS 18"; else echo "ИТОГ $PAIR: всё есть в iOS 18"; fi
           done
-          exit 0
+          # Каждая версия SDK один раз, даже если она есть в двух Xcode.
+          declare -A SEEN
+          for SDK in $(ls -d /Applications/Xcode*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/${{ matrix.sdk }}.sdk 2>/dev/null | sort -V); do
+            V=$(basename "$SDK")
+            [ -n "${SEEN[$V]:-}" ] && continue; SEEN[$V]=1
+            for PAIR in ${{ inputs.builds }}; do
+              RUN=${PAIR%%:*}
+              BIN=$(find /tmp/b/$RUN -path "*TogetherlyWidgetExtension.appex/TogetherlyWidgetExtension" -type f | head -1)
+              echo "=================== $V · $PAIR (DTXcode $(/usr/libexec/PlistBuddy -c 'Print :DTXcode' "$(dirname "$BIN")/Info.plist"))"
+              nm -um "$BIN" > /tmp/und.txt
+              if python3 tool/sdk_symbols_check.py /tmp/und.txt "$SDK"; then
+                echo "ИТОГ $V · $PAIR: всё есть"
+              else
+                echo "ИТОГ $V · $PAIR: НЕ ХВАТАЕТ"
+              fi
+            done
+          done
