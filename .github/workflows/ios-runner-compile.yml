@@ -87,6 +87,34 @@ jobs:
           [ "$BAD" = 0 ] && echo "TupleContent нигде нет"
           exit $BAD
 
+      # Слабый импорт из SwiftUI или WidgetKit — функция новее минимальной iOS
+      # расширения: на старой iOS её адрес пустой, и виджет падает при вызове.
+      # Шаблон «ForEachVAAE6create» выше не ловил настоящее имя
+      # (ForEachVAASnySiGRszSiRs_rlE6create…), и ForEach.create прошёл в
+      # сборку 09.12.2026. Поэтому здесь — все слабые импорты этих
+      # фреймворков, кроме проверенных: каждый новый разбирать глазами.
+      #   widgetAccentedRenderingMode — только под #available(iOS 18.0, *)
+      #   (tgFullColorImage); relevance — необязательный метод протокола,
+      #   WidgetKit зовёт его сам только на iOS 26.
+      - name: Нет новых слабых импортов SwiftUI и WidgetKit в расширениях
+        run: |
+          set -euo pipefail
+          APP=build/ios/iphoneos/Runner.app
+          BAD=0
+          for BIN in "$APP"/PlugIns/*.appex/*; do
+            [ -f "$BIN" ] && file "$BIN" | grep -q "Mach-O" || continue
+            nm -um "$BIN" | grep "weak external" \
+              | grep -E "\(from (SwiftUI|SwiftUICore|WidgetKit)\)" \
+              | grep -vE "AccentedRenderingMode|TimelineProviderP(AAE)?9relevance" > /tmp/weak.txt || true
+            if [ -s /tmp/weak.txt ]; then
+              echo "::error::$BIN: слабые импорты SwiftUI/WidgetKit — на iOS ниже их версии упадёт:"
+              cat /tmp/weak.txt
+              BAD=1
+            fi
+          done
+          [ "$BAD" = 0 ] && echo "новых слабых импортов нет"
+          exit $BAD
+
       # DeclaredAgeRange (возраст из App Store) есть только с iOS 26, а
       # приложение ставится с 15. Сильная связь с фреймворком роняла бы запуск
       # на старых iOS, поэтому он подключён слабо (-weak_framework в

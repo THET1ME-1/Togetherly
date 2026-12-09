@@ -549,11 +549,11 @@ private struct MonthsGrid: View {
                 (geo.size.height - CGFloat(rows - 1) * gap) / CGFloat(rows)
             )
             VStack(spacing: gap) {
-                // Без `id:` — с ним Xcode 27 зовёт ForEach.create, которого
-                // нет в iOS 18 (виджеты пропадали, 08.12.2026).
-                ForEach(0..<rows) { row in
+                // Массив, а не диапазон: ForEach по Range<Int> Xcode 27
+                // собирает через ForEach.create, которой нет до iOS 26.
+                ForEach(Array(0..<rows), id: \.self) { row in
                     HStack(spacing: gap) {
-                        ForEach(0..<columns) { column in
+                        ForEach(Array(0..<columns), id: \.self) { column in
                             let index = row * columns + column
                             Circle()
                                 .fill(color(for: index))

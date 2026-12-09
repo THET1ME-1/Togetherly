@@ -50,16 +50,25 @@ void main() {
     });
   }
 
-  test('расширение виджетов: ForEach без id по диапазону', () {
-    // `ForEach(0..<n, id: \.self)` Xcode 27 собирает через ForEach.create,
-    // которой нет в iOS 18: расширение падало, виджеты пропадали.
+  test('расширения: ForEach не по диапазону', () {
+    // Любой `ForEach` по `Range<Int>` — и `ForEach(0..<n)`, и с `id: \.self` —
+    // Xcode 27 собирает через ForEach.create, которой нет до iOS 26: на iOS
+    // 17–18 виджет с ним падает. Правка f0fce14a убрала только `id:`, и
+    // create остался в бинаре (сборка 09.12.2026). Перебирать — массивом:
+    // `ForEach(Array(0..<n), id: \.self)`.
     final bad = <String>[];
-    for (final f in Directory('ios/TogetherlyWidget').listSync().whereType<File>()) {
-      if (!f.path.endsWith('.swift')) continue;
-      final lines = f.readAsLinesSync();
-      for (var i = 0; i < lines.length; i++) {
-        if (RegExp(r'ForEach\(\s*\d+\s*\.\.<[^,)]*,\s*id:').hasMatch(lines[i])) {
-          bad.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+    for (final folder in [
+      'TogetherlyWidget',
+      'TogetherlyNotificationService',
+      'TogetherlyNotificationContent',
+    ]) {
+      for (final f in Directory('ios/$folder').listSync(recursive: true).whereType<File>()) {
+        if (!f.path.endsWith('.swift')) continue;
+        final lines = f.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          if (RegExp(r'ForEach\(\s*\(?[\w.]+\s*\.\.[.<]').hasMatch(lines[i])) {
+            bad.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+          }
         }
       }
     }

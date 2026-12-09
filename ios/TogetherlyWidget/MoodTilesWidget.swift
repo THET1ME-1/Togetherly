@@ -132,9 +132,9 @@ private struct MoodTilesMediumView: View {
             }
 
             HStack(alignment: .bottom, spacing: 8) {
-                // Без `id:` — с ним Xcode 27 зовёт ForEach.create, которого
-                // нет в iOS 18 (виджеты пропадали, 08.12.2026).
-                ForEach(0..<7) { index in
+                // Массив, а не диапазон: ForEach по Range<Int> Xcode 27
+                // собирает через ForEach.create, которой нет до iOS 26.
+                ForEach(Array(0..<7), id: \.self) { index in
                     VStack(spacing: 4) {
                         ZStack(alignment: .bottom) {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
