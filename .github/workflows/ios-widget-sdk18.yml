@@ -41,10 +41,11 @@ jobs:
             for T in $D/*.tgz; do tar -C $D -xzf "$T"; done
           done
           # Каждая версия SDK один раз, даже если она есть в двух Xcode.
-          declare -A SEEN
+          SEEN=" "
           for SDK in $(ls -d /Applications/Xcode*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/${{ matrix.sdk }}.sdk 2>/dev/null | sort -V); do
             V=$(basename "$SDK")
-            [ -n "${SEEN[$V]:-}" ] && continue; SEEN[$V]=1
+            case "$SEEN" in *" $V "*) continue ;; esac
+            SEEN="$SEEN$V "
             for PAIR in ${{ inputs.builds }}; do
               RUN=${PAIR%%:*}
               BIN=$(find /tmp/b/$RUN -path "*TogetherlyWidgetExtension.appex/TogetherlyWidgetExtension" -type f | head -1)
