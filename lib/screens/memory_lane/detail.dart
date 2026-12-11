@@ -3298,25 +3298,15 @@ class _CommentsSectionState extends State<_CommentsSection> {
     if (text.isEmpty) return;
     setState(() => _sending = true);
     try {
-      // Rate-limit раньше жил внутри FirebaseService.addComment; репозиторий PB
-      // его не делает, поэтому проверяем здесь (бросает RateLimitException ниже).
-      await RateLimiterService().checkAndRecordComment();
+      // Предела «30 комментариев в час» больше нет (11.12.2026, владелец по
+      // скрину живой переписки в комментариях): он жил только в телефоне,
+      // остался со времён Firestore и обрывал разговор пары на полуслове.
       await MemoryRepository().addComment(
         groupId: widget.groupId,
         memoryId: widget.memoryId,
         text: text,
       );
       _ctrl.clear();
-    } on RateLimitException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e.message),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.orange,
-          duration: const Duration(seconds: 4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ));
-      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
