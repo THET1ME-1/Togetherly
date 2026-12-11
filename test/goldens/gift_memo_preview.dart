@@ -190,8 +190,8 @@ void main() {
                   scheme: cs,
                   ru: true,
                   strings: LocaleService.current,
-                  onHide: (m, {required allFromSender}) async => {m.id},
-                  allFromCount: (_) => 14,
+                  onHide: (ids) async => ids,
+                  idsFromSender: (_) => List.generate(14, (i) => 'x$i'),
                 ),
               ),
               phone(
@@ -231,5 +231,80 @@ void main() {
       File('${dir.path}/gift_memo_own.png')
           .writeAsBytesSync(data!.buffer.asUint8List());
     });
+  });
+
+  // Окно «Сколько убрать?» для дублей, 393 и 320 со шрифтом 1,3.
+  // Картинка — `build/qr-preview/gift_count.png`.
+  testWidgets('выбор числа дублей', (tester) async {
+    LocaleService.instance.setLanguage(AppLanguage.ru);
+    tester.view.physicalSize = const Size(1600, 1400);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    final cs = ProfileTheme.schemeFor(AppThemes.pink);
+    final key = GlobalKey();
+    const gift = Gift(
+        key: 'hug', price: 15, engine: GiftEngine.response,
+        titleRu: 'Обнимашка', titleEn: 'Hug');
+    final opened = <BuildContext>[];
+
+    Widget phone(double w, double scale) => Container(
+          width: w,
+          height: 640,
+          margin: const EdgeInsets.all(12),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(28)),
+          child: MediaQuery(
+            data: MediaQueryData(
+                size: Size(w, 640), textScaler: TextScaler.linear(scale)),
+            child: Navigator(
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (ctx) {
+                  opened.add(ctx);
+                  return Material(color: cs.surface);
+                },
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ProfileTheme.data(cs),
+        home: ColoredBox(
+          color: const Color(0xFF171210),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [phone(393, 1), phone(320, 1.3)],
+          ),
+        ),
+      ),
+    ));
+    for (final ctx in opened) {
+      showGiftCountSheet(ctx, gift: gift, total: 27, scheme: cs);
+    }
+    await tester.runAsync(() async {
+      await precacheImage(
+          const AssetImage('assets/images/gifts/hug.webp'), key.currentContext!);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('gift-count-plus')).first);
+    await tester.pump();
+
+    await tester.runAsync(() async {
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 1.5);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      final dir = Directory('build/qr-preview')..createSync(recursive: true);
+      File('${dir.path}/gift_count.png')
+          .writeAsBytesSync(data!.buffer.asUint8List());
+    });
+    expect(tester.takeException(), isNull);
   });
 }

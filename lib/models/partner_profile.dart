@@ -176,6 +176,27 @@ List<Map<String, dynamic>> shownGiftRecords(
 List<GiftMemo> hiddenGiftMemos(List<Map<String, dynamic>> records) =>
     _newestFirst(records.where(isHiddenGift).map(_memoOf).toList());
 
+/// Какие [count] дублей убрать, когда человек выбрал только число: сперва
+/// подарки без единого слова (они друг от друга не отличаются), среди них и
+/// потом среди остальных — самые старые, без даты — первыми. Записки и
+/// снимки уходят последними.
+List<String> giftsToHide(List<GiftMemo> memos, int count) {
+  if (count <= 0) return const [];
+  int age(GiftMemo a, GiftMemo b) {
+    final ad = a.sentAt, bd = b.sentAt;
+    if (ad == null && bd == null) return 0;
+    if (ad == null) return -1;
+    if (bd == null) return 1;
+    return ad.compareTo(bd);
+  }
+
+  final order = [...memos]..sort((a, b) {
+      if (a.hasText != b.hasText) return a.hasText ? 1 : -1;
+      return age(a, b);
+    });
+  return [for (final m in order.take(count)) m.id];
+}
+
 /// Номера всех подарков на полке от одного дарителя: «убрать все подарки
 /// от него» одним нажатием, а не по одному виду.
 List<String> shownGiftIdsFrom(

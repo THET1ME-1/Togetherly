@@ -1,5 +1,6 @@
 // Убрать подарок со своей полки и вернуть его (11.12.2026, письмо Nesso:
-// «в профиле подарок от бывшего партнёра, не желаю его видеть»).
+// «в профиле подарок от бывшего партнёра, не желаю его видеть»). Дубли можно
+// убирать числом: «Убрать несколько таких» (владелец, тот же вечер).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/gift.dart';
@@ -28,13 +29,20 @@ List<GiftMemo> _memos() => [
       GiftMemo(id: 'b', giftKey: 'hug', sentAt: DateTime(2025, 8, 3), senderUid: 'chest'),
     ];
 
+/// Шесть одинаковых «Обнимашек»: одна с запиской, пять без слов.
+List<GiftMemo> _dupes() => [
+      GiftMemo(id: 'd0', giftKey: 'hug', sentAt: DateTime(2025, 1, 6), senderUid: 'ex', note: 'С запиской'),
+      for (var i = 1; i <= 5; i++)
+        GiftMemo(id: 'd$i', giftKey: 'hug', sentAt: DateTime(2025, 1, i), senderUid: 'ex'),
+    ];
+
 void main() {
   setUp(() => LocaleService.instance.setLanguage(AppLanguage.ru));
 
   Future<void> pumpSheet(
     WidgetTester tester, {
     required GiftHideRequest? onHide,
-    int Function(String uid)? allFromCount,
+    List<String> Function(String uid)? idsFromSender,
     List<GiftMemo>? memos,
     VoidCallback? onEmpty,
     Size size = const Size(390, 844),
@@ -57,7 +65,7 @@ void main() {
             ru: true,
             strings: LocaleService.current,
             onHide: onHide,
-            allFromCount: allFromCount,
+            idsFromSender: idsFromSender,
             onEmpty: onEmpty,
           ),
         ),
@@ -66,37 +74,42 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> openMenu(WidgetTester tester, String id) async {
+    await tester.tap(find.byKey(ValueKey('gift-memo-more-$id')));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('на чужой полке убрать нечего', (tester) async {
     await pumpSheet(tester, onHide: null);
     expect(find.byKey(const ValueKey('gift-memo-more-a')), findsNothing);
   });
 
   testWidgets('свой подарок убирается после подтверждения', (tester) async {
-    final asked = <String>[];
-    await pumpSheet(tester, onHide: (memo, {required allFromSender}) async {
-      asked.add('${memo.id}:$allFromSender');
-      return {memo.id};
+    final asked = <Set<String>>[];
+    await pumpSheet(tester, onHide: (ids) async {
+      asked.add(ids);
+      return ids;
     });
-    await tester.tap(find.byKey(const ValueKey('gift-memo-more-a')));
-    await tester.pumpAndSettle();
+    await openMenu(tester, 'a');
     await tester.tap(find.text('Убрать с полки'));
     await tester.pumpAndSettle();
     expect(find.text('Убрать подарок с полки?'), findsOneWidget);
     await tester.tap(find.text('Убрать'));
     await tester.pumpAndSettle();
-    expect(asked, ['a:false']);
+    expect(asked, [
+      {'a'}
+    ]);
     expect(find.text('Держи обнимашку'), findsNothing);
     expect(find.byKey(const ValueKey('gift-memo-more-b')), findsOneWidget);
   });
 
   testWidgets('отказ в подтверждении ничего не убирает', (tester) async {
     var calls = 0;
-    await pumpSheet(tester, onHide: (memo, {required allFromSender}) async {
+    await pumpSheet(tester, onHide: (ids) async {
       calls++;
-      return {memo.id};
+      return ids;
     });
-    await tester.tap(find.byKey(const ValueKey('gift-memo-more-a')));
-    await tester.pumpAndSettle();
+    await openMenu(tester, 'a');
     await tester.tap(find.text('Убрать с полки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Отмена'));
@@ -106,17 +119,17 @@ void main() {
   });
 
   testWidgets('все подарки человека — одним пунктом, с числом', (tester) async {
-    final asked = <String>[];
+    final asked = <Set<String>>[];
     await pumpSheet(
       tester,
-      allFromCount: (uid) => uid == 'ex' ? 7 : 0,
-      onHide: (memo, {required allFromSender}) async {
-        asked.add('${memo.id}:$allFromSender');
-        return {memo.id};
+      idsFromSender: (uid) =>
+          uid == 'ex' ? ['a', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6'] : const [],
+      onHide: (ids) async {
+        asked.add(ids);
+        return ids;
       },
     );
-    await tester.tap(find.byKey(const ValueKey('gift-memo-more-a')));
-    await tester.pumpAndSettle();
+    await openMenu(tester, 'a');
     expect(find.text('Убрать все подарки этого человека'), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
     await tester.tap(find.text('Убрать все подарки этого человека'));
@@ -124,26 +137,24 @@ void main() {
     expect(find.textContaining('С полки уйдёт подарков: 7'), findsOneWidget);
     await tester.tap(find.text('Убрать'));
     await tester.pumpAndSettle();
-    expect(asked, ['a:true']);
+    expect(asked.single.length, 7);
   });
 
   testWidgets('у подарка из сундука пункта «все этого человека» нет',
       (tester) async {
     await pumpSheet(
       tester,
-      allFromCount: (_) => 9,
-      onHide: (memo, {required allFromSender}) async => {memo.id},
+      idsFromSender: (_) => List.generate(9, (i) => 'z$i'),
+      onHide: (ids) async => ids,
     );
-    await tester.tap(find.byKey(const ValueKey('gift-memo-more-b')));
-    await tester.pumpAndSettle();
+    await openMenu(tester, 'b');
     expect(find.text('Убрать с полки'), findsOneWidget);
     expect(find.text('Убрать все подарки этого человека'), findsNothing);
   });
 
   testWidgets('сервер не принял — карточка остаётся', (tester) async {
-    await pumpSheet(tester, onHide: (memo, {required allFromSender}) async => null);
-    await tester.tap(find.byKey(const ValueKey('gift-memo-more-a')));
-    await tester.pumpAndSettle();
+    await pumpSheet(tester, onHide: (ids) async => null);
+    await openMenu(tester, 'a');
     await tester.tap(find.text('Убрать с полки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Убрать'));
@@ -157,15 +168,92 @@ void main() {
       tester,
       memos: [_memos().first],
       onEmpty: () => empty++,
-      onHide: (memo, {required allFromSender}) async => {memo.id},
+      onHide: (ids) async => ids,
     );
-    await tester.tap(find.byKey(const ValueKey('gift-memo-more-a')));
-    await tester.pumpAndSettle();
+    await openMenu(tester, 'a');
     await tester.tap(find.text('Убрать с полки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Убрать'));
     await tester.pumpAndSettle();
     expect(empty, 1);
+  });
+
+  group('Несколько дублей числом', () {
+    testWidgets('у одиночного подарка пункта нет', (tester) async {
+      await pumpSheet(tester, memos: [_memos().first], onHide: (ids) async => ids);
+      await openMenu(tester, 'a');
+      expect(find.text('Убрать несколько таких'), findsNothing);
+    });
+
+    testWidgets('выбрали три — уходят три без слов, самые старые',
+        (tester) async {
+      final asked = <Set<String>>[];
+      await pumpSheet(tester, memos: _dupes(), onHide: (ids) async {
+        asked.add(ids);
+        return ids;
+      });
+      await openMenu(tester, 'd0');
+      expect(find.text('Убрать несколько таких'), findsOneWidget);
+      await tester.tap(find.text('Убрать несколько таких'));
+      await tester.pumpAndSettle();
+      expect(find.text('Сколько убрать?'), findsOneWidget);
+      // Начинаем с одного, два нажатия «+» — три.
+      expect(find.text('1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('gift-count-plus')));
+      await tester.tap(find.byKey(const ValueKey('gift-count-plus')));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      await tester.tap(find.text('Убрать 3'));
+      await tester.pumpAndSettle();
+      expect(asked, [
+        {'d1', 'd2', 'd3'}
+      ]);
+      expect(find.byKey(const ValueKey('gift-memo-more-d1')), findsNothing);
+      expect(find.byKey(const ValueKey('gift-memo-more-d0')), findsOneWidget);
+    });
+
+    testWidgets('число не уходит ниже одного и выше всех', (tester) async {
+      await pumpSheet(tester, memos: _dupes(), onHide: (ids) async => ids);
+      await openMenu(tester, 'd0');
+      await tester.tap(find.text('Убрать несколько таких'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('gift-count-minus')));
+      await tester.pump();
+      expect(find.text('Убрать 1'), findsOneWidget);
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(find.byKey(const ValueKey('gift-count-plus')));
+      }
+      await tester.pump();
+      expect(find.text('Убрать 6'), findsOneWidget);
+    });
+
+    testWidgets('передумал — ничего не уходит', (tester) async {
+      var calls = 0;
+      await pumpSheet(tester, memos: _dupes(), onHide: (ids) async {
+        calls++;
+        return ids;
+      });
+      await openMenu(tester, 'd0');
+      await tester.tap(find.text('Убрать несколько таких'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Отмена'));
+      await tester.pumpAndSettle();
+      expect(calls, 0);
+      expect(find.byKey(const ValueKey('gift-memo-more-d5')), findsOneWidget);
+    });
+
+    testWidgets('выбор числа: 320 dp и шрифт 1.3 без переполнений',
+        (tester) async {
+      await pumpSheet(tester,
+          memos: _dupes(),
+          onHide: (ids) async => ids,
+          size: const Size(320, 640),
+          scale: 1.3);
+      await openMenu(tester, 'd0');
+      await tester.tap(find.text('Убрать несколько таких'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('Скрытые подарки', () {
@@ -253,13 +341,13 @@ void main() {
   testWidgets('лист с кнопкой: 320 dp и шрифт 1.3 без переполнений',
       (tester) async {
     await pumpSheet(tester,
-        onHide: (memo, {required allFromSender}) async => {memo.id},
-        allFromCount: (_) => 120,
+        onHide: (ids) async => ids,
+        idsFromSender: (_) => List.generate(120, (i) => 'z$i'),
+        memos: _dupes(),
         size: const Size(320, 640),
         scale: 1.3);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const ValueKey('gift-memo-more-a')));
-    await tester.pumpAndSettle();
+    await openMenu(tester, 'd1');
     expect(tester.takeException(), isNull);
   });
 }

@@ -38,7 +38,7 @@ Future<void> showGiftMemoSheet(
   String counterpartUid = '',
   String shelfOwnerUid = '',
   GiftHideRequest? onHide,
-  int Function(String senderUid)? allFromCount,
+  List<String> Function(String senderUid)? idsFromSender,
 }) {
   // Тему и строки снимаем ДО открытия листа: он переживает экран, и обращение
   // к мёртвому состоянию уже стоило проекту сотен падений.
@@ -73,7 +73,7 @@ Future<void> showGiftMemoSheet(
             ru: ru,
             strings: s,
             onHide: onHide,
-            allFromCount: allFromCount,
+            idsFromSender: idsFromSender,
             onEmpty: () => Navigator.of(sheetContext).pop(),
           ),
         ),
@@ -82,11 +82,21 @@ Future<void> showGiftMemoSheet(
   );
 }
 
-/// Убрать подарок со своей полки. [allFromSender] — вместе с ним все
-/// подарки того же дарителя. Ответ — номера убранных записей, null — сервер
-/// не принял (полку трогать нельзя).
-typedef GiftHideRequest =
-    Future<Set<String>?> Function(GiftMemo memo, {required bool allFromSender});
+/// Убрать подарки с номерами [ids] со своей полки. Ответ — номера убранных
+/// записей, null — сервер не принял (полку трогать нельзя).
+typedef GiftHideRequest = Future<Set<String>?> Function(Set<String> ids);
+
+/// Пункт меню карточки на своей полке.
+enum GiftHideChoice {
+  /// Этот подарок.
+  one,
+
+  /// Несколько таких же — числом (дубли).
+  some,
+
+  /// Все подарки того же человека, любого вида.
+  allFromSender,
+}
 
 /// Лист подарка, из которого на своей полке подарок можно убрать (11.12.2026,
 /// письмо Nesso: «в профиле подарок от бывшего партнёра, не желаю его
@@ -106,7 +116,7 @@ class GiftMemoSheetBody extends StatefulWidget {
     required this.ru,
     required this.strings,
     this.onHide,
-    this.allFromCount,
+    this.idsFromSender,
     this.onEmpty,
   });
 
@@ -122,9 +132,9 @@ class GiftMemoSheetBody extends StatefulWidget {
   final AppStrings strings;
   final GiftHideRequest? onHide;
 
-  /// Сколько подарков этого дарителя стоит на полке: больше одного — в меню
-  /// карточки появляется «убрать все подарки этого человека».
-  final int Function(String senderUid)? allFromCount;
+  /// Номера всех подарков этого дарителя на полке (любого вида): больше
+  /// одного — в меню карточки есть «убрать все подарки этого человека».
+  final List<String> Function(String senderUid)? idsFromSender;
 
   /// Убран последний подарок листа — листу больше нечего показывать.
   final VoidCallback? onEmpty;
@@ -137,23 +147,54 @@ class _GiftMemoSheetBodyState extends State<GiftMemoSheetBody> {
   late List<GiftMemo> _memos = List.of(widget.memos);
   bool _busy = false;
 
-  Future<void> _hide(GiftMemo memo, bool all) async {
+  /// Номера, которые человек решил убрать, или null — передумал.
+  Future<Set<String>?> _pick(GiftMemo memo, GiftHideChoice choice) async {
+    switch (choice) {
+      case GiftHideChoice.one:
+        final ok = await AppDialog.confirm(
+          context,
+          icon: Icons.visibility_off_rounded,
+          title: trKey('gs.confirmOneTitle'),
+          message: trKey('gs.confirmOneBody'),
+          confirmLabel: trKey('gs.confirmAction'),
+          destructive: true,
+        );
+        return ok ? {memo.id} : null;
+      case GiftHideChoice.some:
+        // Само окно выбора числа и есть подтверждение: в нём кнопка
+        // «Убрать N» и отмена.
+        final count = await showGiftCountSheet(
+          context,
+          gift: widget.gift,
+          total: _memos.length,
+          scheme: widget.scheme,
+        );
+        if (count == null) return null;
+        return giftsToHide(_memos, count).toSet();
+      case GiftHideChoice.allFromSender:
+        final ids = widget.idsFromSender?.call(memo.senderUid) ?? const [];
+        if (ids.isEmpty) return null;
+        final ok = await AppDialog.confirm(
+          context,
+          icon: Icons.visibility_off_rounded,
+          title: trKey('gs.confirmAllTitle'),
+          message: trKey(
+            'gs.confirmAllBody',
+          ).replaceAll('{count}', '${ids.length}'),
+          confirmLabel: trKey('gs.confirmAction'),
+          destructive: true,
+        );
+        return ok ? ids.toSet() : null;
+    }
+  }
+
+  Future<void> _hide(GiftMemo memo, GiftHideChoice choice) async {
     final request = widget.onHide;
     if (request == null || _busy) return;
-    final count = all ? (widget.allFromCount?.call(memo.senderUid) ?? 0) : 1;
-    final ok = await AppDialog.confirm(
-      context,
-      icon: Icons.visibility_off_rounded,
-      title: trKey(all ? 'gs.confirmAllTitle' : 'gs.confirmOneTitle'),
-      message: all
-          ? trKey('gs.confirmAllBody').replaceAll('{count}', '$count')
-          : trKey('gs.confirmOneBody'),
-      confirmLabel: trKey('gs.confirmAction'),
-      destructive: true,
-    );
-    if (!ok || !mounted) return;
+    final ids = await _pick(memo, choice);
+    if (ids == null || ids.isEmpty || !mounted) return;
     setState(() => _busy = true);
-    final gone = await request(memo, allFromSender: all);
+    final gone = await request(ids);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -177,8 +218,202 @@ class _GiftMemoSheetBodyState extends State<GiftMemoSheetBody> {
     ru: widget.ru,
     strings: widget.strings,
     onHide: widget.onHide == null ? null : _hide,
-    allFromCount: widget.allFromCount,
+    allFromCount: (uid) => widget.idsFromSender?.call(uid).length ?? 0,
   );
+}
+
+/// Окно «Сколько убрать?» для дублей: число от 1 до [total] кнопками −/+
+/// и ползунком. Ответ — выбранное число или null, если человек передумал.
+Future<int?> showGiftCountSheet(
+  BuildContext context, {
+  required Gift gift,
+  required int total,
+  required ColorScheme scheme,
+}) {
+  return showAppSheet<int>(
+    context,
+    background: scheme.surfaceContainerLow,
+    builder: (sheetContext) => Theme(
+      data: ProfileTheme.data(scheme),
+      child: SheetScaffold(
+        child: _GiftCountPicker(
+          gift: gift,
+          total: total,
+          scheme: scheme,
+          onDone: (n) => Navigator.of(sheetContext).pop(n),
+        ),
+      ),
+    ),
+  );
+}
+
+class _GiftCountPicker extends StatefulWidget {
+  const _GiftCountPicker({
+    required this.gift,
+    required this.total,
+    required this.scheme,
+    required this.onDone,
+  });
+
+  final Gift gift;
+  final int total;
+  final ColorScheme scheme;
+  final void Function(int? count) onDone;
+
+  @override
+  State<_GiftCountPicker> createState() => _GiftCountPickerState();
+}
+
+class _GiftCountPickerState extends State<_GiftCountPicker> {
+  int _count = 1;
+
+  void _set(int n) => setState(() => _count = n.clamp(1, widget.total));
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = widget.scheme;
+    final stepStyle = IconButton.styleFrom(
+      backgroundColor: scheme.secondaryContainer,
+      foregroundColor: scheme.onSecondaryContainer,
+      disabledBackgroundColor: scheme.surfaceContainerHigh,
+      minimumSize: const Size(52, 52),
+    );
+    // Прокрутка — на низком экране (телефон лёжа, крупный шрифт) окно
+    // иначе обрезалось бы снизу вместе с кнопками.
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CookieClip(
+                size: 56,
+                child: ColoredBox(
+                  color: scheme.primaryContainer,
+                  child: Center(child: GiftImage(widget.gift.key, side: 36)),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      trKey('gs.countTitle'),
+                      style: AppFonts.unbounded(
+                        size: 20,
+                        weight: 800,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    // Название и число — двумя строками: подпись числа
+                    // начинается с заглавной, после точки она смотрелась бы
+                    // чужой.
+                    for (final line in [
+                      widget.gift.title,
+                      trKey('gs.countTotal')
+                          .replaceAll('{count}', '${widget.total}'),
+                    ])
+                      Text(
+                        line,
+                        style: AppFonts.onest(
+                          size: 14,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              IconButton(
+                key: const ValueKey('gift-count-minus'),
+                style: stepStyle,
+                onPressed: _count > 1 ? () => _set(_count - 1) : null,
+                icon: const Icon(Icons.remove_rounded),
+              ),
+              Expanded(
+                child: Text(
+                  '$_count',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.unbounded(
+                    size: 40,
+                    weight: 800,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('gift-count-plus'),
+                style: stepStyle,
+                onPressed: _count < widget.total
+                    ? () => _set(_count + 1)
+                    : null,
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
+          ),
+          // Ползунок — для больших чисел: тридцать дублей кнопкой «+»
+          // не набрать.
+          if (widget.total > 2)
+            Slider(
+              value: _count.toDouble(),
+              min: 1,
+              max: widget.total.toDouble(),
+              divisions: widget.total - 1,
+              onChanged: (v) => _set(v.round()),
+            ),
+          const SizedBox(height: 4),
+          Text(
+            trKey('gs.countHint'),
+            style: AppFonts.onest(
+              size: 14,
+              height: 1.4,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: () => widget.onDone(null),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    foregroundColor: scheme.onSurface,
+                  ),
+                  child: Text(LocaleService.current.cancel),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => widget.onDone(_count),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    backgroundColor: scheme.errorContainer,
+                    foregroundColor: scheme.onErrorContainer,
+                  ),
+                  child: Text(
+                    trKey('gs.countAction').replaceAll('{count}', '$_count'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Лист «Скрытые подарки»: всё, что человек убрал со своей полки, с кнопкой
@@ -541,9 +776,9 @@ class GiftMemoList extends StatelessWidget {
 
   final Gift gift;
 
-  /// Убрать подарок с полки: второй аргумент — вместе со всеми подарками
-  /// того же дарителя. null — полка чужая, меню у карточек нет.
-  final void Function(GiftMemo memo, bool allFromSender)? onHide;
+  /// Пункт меню «убрать с полки» у карточки. null — полка чужая, меню у
+  /// карточек нет.
+  final void Function(GiftMemo memo, GiftHideChoice choice)? onHide;
 
   /// Сколько подарков этого дарителя на полке — для пункта «убрать все».
   final int Function(String senderUid)? allFromCount;
@@ -709,8 +944,9 @@ class GiftMemoList extends StatelessWidget {
                     replyIsMine: _replyIsMine,
                     onHide: onHide == null
                         ? null
-                        : (all) => onHide!(memos[i], all),
+                        : (choice) => onHide!(memos[i], choice),
                     allFromCount: _allFrom(memos[i], who),
+                    sameKindCount: memos.length,
                   );
                 },
               ),
@@ -734,16 +970,21 @@ class _MemoCard extends StatelessWidget {
     this.counterpartName,
     this.onHide,
     this.allFromCount = 0,
+    this.sameKindCount = 0,
   });
 
   final GiftMemo memo;
   final String? counterpartName;
 
-  /// Убрать с полки: true — все подарки этого дарителя. null — меню нет.
-  final void Function(bool allFromSender)? onHide;
+  /// Пункт меню «убрать с полки». null — полка чужая, меню нет.
+  final void Function(GiftHideChoice choice)? onHide;
 
   /// Больше одного — в меню есть «убрать все подарки этого человека».
   final int allFromCount;
+
+  /// Сколько таких же подарков в листе: больше одного — в меню есть
+  /// «убрать несколько таких».
+  final int sameKindCount;
   final ColorScheme scheme;
   final bool ru;
   final AppStrings strings;
@@ -778,7 +1019,7 @@ class _MemoCard extends StatelessWidget {
     return SizedBox(
       width: 32,
       height: 32,
-      child: PopupMenuButton<bool>(
+      child: PopupMenuButton<GiftHideChoice>(
         key: ValueKey('gift-memo-more-${memo.id}'),
         padding: EdgeInsets.zero,
         iconSize: 20,
@@ -788,15 +1029,24 @@ class _MemoCard extends StatelessWidget {
         color: scheme.surfaceContainerHighest,
         position: PopupMenuPosition.under,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        onSelected: (all) => onHide?.call(all),
+        onSelected: (choice) => onHide?.call(choice),
         itemBuilder: (_) => [
           PopupMenuItem(
-            value: false,
+            value: GiftHideChoice.one,
             child: item(Icons.visibility_off_rounded, trKey('gs.hide')),
           ),
+          if (sameKindCount > 1)
+            PopupMenuItem(
+              value: GiftHideChoice.some,
+              child: item(
+                Icons.filter_none_rounded,
+                trKey('gs.hideSome'),
+                count: '$sameKindCount',
+              ),
+            ),
           if (allFromCount > 1)
             PopupMenuItem(
-              value: true,
+              value: GiftHideChoice.allFromSender,
               child: item(
                 Icons.person_off_rounded,
                 trKey('gs.hideAllFrom'),

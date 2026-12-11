@@ -2,6 +2,11 @@
 
 const Map<String, String> giftShelfZh = {
   'gs.hide': '从礼物架移除',
+  'gs.hideSome': '移除几件相同的',
+  'gs.countTitle': '要移除几件？',
+  'gs.countTotal': '礼物架上：{count} 件',
+  'gs.countHint': '先移除没有留言的礼物，再移除最早的。可以在礼物架下方的“已隐藏”里找回。',
+  'gs.countAction': '移除 {count} 件',
   'gs.hideAllFrom': '移除此人送的全部礼物',
   'gs.confirmOneTitle': '从礼物架移除这件礼物？',
   'gs.confirmOneBody': '你和伴侣都不会再看到它。可以在礼物架下方的“已隐藏”里找回。',

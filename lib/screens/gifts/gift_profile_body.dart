@@ -110,8 +110,10 @@ class GiftProfileBodyState extends State<GiftProfileBody> {
       groupId: widget.isSelf ? '' : widget.groupId,
       uid: widget.uid,
     );
-    final miss =
-        await data.fetchMissYouFor(groupId: widget.groupId, uid: widget.uid);
+    final miss = await data.fetchMissYouFor(
+      groupId: widget.groupId,
+      uid: widget.uid,
+    );
     if (!mounted) return;
     setState(() {
       _setRecords(gifts);
@@ -131,8 +133,7 @@ class GiftProfileBodyState extends State<GiftProfileBody> {
   }
 
   /// Есть ли у подарков этого вида слова — по этому полка ставит метку.
-  bool _hasTextOf(String key) =>
-      memosOfKey(_gifts, key).any((m) => m.hasText);
+  bool _hasTextOf(String key) => memosOfKey(_gifts, key).any((m) => m.hasText);
 
   /// Убрать подарки с полки или вернуть их. Полка меняется сразу после
   /// ответа сервера, без перечитывания.
@@ -152,23 +153,23 @@ class GiftProfileBodyState extends State<GiftProfileBody> {
       AppSnack.error(context, trKey('gs.failed'));
       return;
     }
-    AppSnack.success(context, message,
-        actionLabel: undo == null ? null : trKey('gs.restore'), onAction: undo);
+    AppSnack.success(
+      context,
+      message,
+      actionLabel: undo == null ? null : trKey('gs.restore'),
+      onAction: undo,
+    );
   }
 
-  Future<Set<String>?> _hideFromSheet(GiftMemo memo,
-      {required bool allFromSender}) async {
-    final ids = allFromSender
-        ? shownGiftIdsFrom(_gifts, memo.senderUid).toSet()
-        : {memo.id};
+  Future<Set<String>?> _hideFromSheet(Set<String> ids) async {
     final ok = await _setHidden(ids, hidden: true);
     _say(
       ok,
       ids.length == 1
           ? trKey('gs.removed')
           : trKey('gs.removedMany').replaceAll('{count}', '${ids.length}'),
-      undo: () async => _say(
-          await _setHidden(ids, hidden: false), trKey('gs.restored')),
+      undo: () async =>
+          _say(await _setHidden(ids, hidden: false), trKey('gs.restored')),
     );
     return ok ? ids : null;
   }
@@ -186,8 +187,7 @@ class GiftProfileBodyState extends State<GiftProfileBody> {
       counterpartUid: widget.counterpartUid,
       // Убрать можно только со своей полки: подарки партнёра — его.
       onHide: own ? _hideFromSheet : null,
-      allFromCount:
-          own ? (uid) => shownGiftIdsFrom(_gifts, uid).length : null,
+      idsFromSender: own ? (uid) => shownGiftIdsFrom(_gifts, uid) : null,
     );
   }
 
@@ -234,8 +234,9 @@ class GiftProfileBodyState extends State<GiftProfileBody> {
             padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
           icon: const Icon(Icons.visibility_off_rounded, size: 18),
-          label: Text(trKey('gs.hiddenButton')
-              .replaceAll('{count}', '${_hidden.length}')),
+          label: Text(
+            trKey('gs.hiddenButton').replaceAll('{count}', '${_hidden.length}'),
+          ),
         ),
       ],
     );
@@ -350,15 +351,20 @@ class _Hero extends StatelessWidget {
         children: [
           avatar,
           const SizedBox(height: 10),
-          Text(name,
-              style: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                  color: theme.textPrimary)),
+          Text(
+            name,
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              color: theme.textPrimary,
+            ),
+          ),
           if (daysTogether != null) ...[
             const SizedBox(height: 2),
-            Text(s.partnerDaysTogether(daysTogether!),
-                style: TextStyle(fontSize: 13.5, color: theme.textSecondary)),
+            Text(
+              s.partnerDaysTogether(daysTogether!),
+              style: TextStyle(fontSize: 13.5, color: theme.textSecondary),
+            ),
           ],
           const SizedBox(height: 14),
           Wrap(
@@ -367,9 +373,10 @@ class _Hero extends StatelessWidget {
             alignment: WrapAlignment.center,
             children: [
               _Chip(
-                  theme: theme,
-                  icon: Icons.card_giftcard_rounded,
-                  text: giftsChip),
+                theme: theme,
+                icon: Icons.card_giftcard_rounded,
+                text: giftsChip,
+              ),
               _Chip(theme: theme, icon: Icons.mail_rounded, text: missChip),
             ],
           ),
@@ -402,11 +409,14 @@ class _Chip extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: theme.primary),
           const SizedBox(width: 6),
-          Text(text,
-              style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: theme.textPrimary)),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: theme.textPrimary,
+            ),
+          ),
         ],
       ),
     );
@@ -442,20 +452,26 @@ class _Block extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(title,
-                    style: TextStyle(
-                        fontFamily: ProfileTheme.bodyFont,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface)),
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: ProfileTheme.bodyFont,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
+                  ),
+                ),
               ),
               if (trailing != null)
-                Text(trailing!,
-                    style: TextStyle(
-                        fontFamily: ProfileTheme.displayFont,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: cs.primary)),
+                Text(
+                  trailing!,
+                  style: TextStyle(
+                    fontFamily: ProfileTheme.displayFont,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: cs.primary,
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 14),
@@ -505,9 +521,7 @@ class _Shelf extends StatelessWidget {
                   child: SizedBox(
                     width: 76,
                     height: 76,
-                    child: Center(
-                      child: GiftImage(t.gift.key, side: 46),
-                    ),
+                    child: Center(child: GiftImage(t.gift.key, side: 46)),
                   ),
                 ),
               ),
@@ -532,18 +546,23 @@ class _Shelf extends StatelessWidget {
                   right: -3,
                   top: -3,
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: cs.primary,
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: Text('${t.count}',
-                        style: TextStyle(
-                            fontFamily: ProfileTheme.displayFont,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: cs.onPrimary)),
+                    child: Text(
+                      '${t.count}',
+                      style: TextStyle(
+                        fontFamily: ProfileTheme.displayFont,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onPrimary,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -565,11 +584,14 @@ class _Empty extends StatelessWidget {
     final cs = ProfileTheme.themeFor(theme).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Text(text,
-          style: TextStyle(
-              fontFamily: ProfileTheme.bodyFont,
-              fontSize: 13.5,
-              color: cs.onSurfaceVariant)),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: ProfileTheme.bodyFont,
+          fontSize: 13.5,
+          color: cs.onSurfaceVariant,
+        ),
+      ),
     );
   }
 }

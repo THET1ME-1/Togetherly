@@ -58,6 +58,20 @@ void main() {
     expect(shownGiftIdsFrom(records, ''), isEmpty);
   });
 
+  test('Дубли уходят сначала без слов, потом самые старые', () {
+    final memos = [
+      GiftMemo(id: 'new_note', giftKey: 'hug', sentAt: DateTime(2026, 5, 1), note: 'Люблю'),
+      GiftMemo(id: 'new_bare', giftKey: 'hug', sentAt: DateTime(2026, 4, 1)),
+      GiftMemo(id: 'old_note', giftKey: 'hug', sentAt: DateTime(2025, 1, 1), note: 'Привет'),
+      GiftMemo(id: 'old_bare', giftKey: 'hug', sentAt: DateTime(2025, 2, 1)),
+      const GiftMemo(id: 'no_date', giftKey: 'hug'),
+    ];
+    expect(giftsToHide(memos, 2), ['no_date', 'old_bare']);
+    expect(giftsToHide(memos, 4), ['no_date', 'old_bare', 'new_bare', 'old_note']);
+    expect(giftsToHide(memos, 99).length, 5);
+    expect(giftsToHide(memos, 0), isEmpty);
+  });
+
   test('Убрать из списка по номерам, не трогая остальное', () {
     final after = withHiddenFlag(records, {'a', 'c'}, hidden: true);
     expect(shownGiftRecords(after).map((r) => r['id']), ['e']);

@@ -7,7 +7,13 @@ import 'package:love_app/l10n/zh/gift_shelf.dart';
 /// `{count}` не потерялась ни в одном переводе.
 void main() {
   const langs = ['ru', 'en', 'pt', 'it', 'es', 'fr', 'de'];
-  const withCount = ['gs.confirmAllBody', 'gs.hiddenButton', 'gs.removedMany'];
+  const withCount = [
+    'gs.confirmAllBody',
+    'gs.hiddenButton',
+    'gs.removedMany',
+    'gs.countTotal',
+    'gs.countAction',
+  ];
 
   test('каждая строка есть на семи языках словаря', () {
     final gaps = [
