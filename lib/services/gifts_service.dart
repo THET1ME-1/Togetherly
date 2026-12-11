@@ -20,6 +20,10 @@ import 'pocketbase_service.dart';
 /// Двойное списание закрыто идентификатором: `giftId` генерит клиент, он же
 /// становится `id` записи на сервере. Повтор после обрыва связи возвращает
 /// прежний баланс с пометкой [GiftResult.repeated].
+/// Сколько номеров принимает `/api/gifts/hide` за раз (`MAX_IDS` в
+/// `pb_hooks/gift_hide.js`).
+const int kGiftHideBatch = 500;
+
 class GiftsService {
   GiftsService._();
 
@@ -102,18 +106,26 @@ class GiftsService {
   /// Убрать подарки со своей полки ([hidden] = true) или вернуть их.
   ///
   /// Запись остаётся на сервере, скрытую видит только получатель
-  /// (`pb_hooks/gift_hide.pb.js`). Неотвеченный подарок сервер при этом
-  /// проводит как отказ: дарителю возвращается цена. true — сервер принял.
+  /// (`pb_hooks/gift_hide.pb.js`); меняется одна отметка, состояние и монеты
+  /// не трогаются. true — сервер принял все номера.
+  ///
+  /// Сервер берёт не больше [kGiftHideBatch] номеров за запрос и лишние молча
+  /// отбрасывает, поэтому «все подарки человека» уходят пачками: иначе полка
+  /// пометила бы скрытыми и те, что сервер не тронул.
   Future<bool> setHidden(Iterable<String> ids, {required bool hidden}) async {
     final list = ids.where((id) => id.isNotEmpty).toSet().toList();
     if (list.isEmpty) return false;
     try {
-      final res = await PocketBaseService().pb.send(
-        '/api/gifts/hide',
-        method: 'POST',
-        body: {'ids': list.join(','), 'hidden': hidden},
-      );
-      return res is Map && res['ok'] == true;
+      for (var i = 0; i < list.length; i += kGiftHideBatch) {
+        final batch = list.skip(i).take(kGiftHideBatch);
+        final res = await PocketBaseService().pb.send(
+          '/api/gifts/hide',
+          method: 'POST',
+          body: {'ids': batch.join(','), 'hidden': hidden},
+        );
+        if (res is! Map || res['ok'] != true) return false;
+      }
+      return true;
     } catch (e, st) {
       GiftTelemetry.failure(e, st,
           giftId: list.first,

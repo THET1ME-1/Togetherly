@@ -3727,8 +3727,11 @@ class PbDataService {
       final res = await _pb.collection('gifts').getList(
             perPage: 20,
             // deliver_at отсекает письмо, которое ещё летит, и завтрак до утра
+            // Убранный с полки неотвеченный подарок листом получения больше
+            // не всплывает: человек сам решил его не видеть.
             filter: 'group_id = "$groupId" && recipient_uid = "$uid" && '
-                'state = "sent" && deliver_at <= ${DateTime.now().millisecondsSinceEpoch}',
+                'state = "sent" && hidden != true && '
+                'deliver_at <= ${DateTime.now().millisecondsSinceEpoch}',
             sort: '-created',
           );
       return res.items

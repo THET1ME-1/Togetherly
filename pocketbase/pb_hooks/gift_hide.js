@@ -7,14 +7,16 @@
 // только сам получатель (правило чтения коллекции и hotpath), приложение
 // держит её в списке «Скрытые», откуда её можно вернуть.
 //
+// Скрытие меняет ТОЛЬКО отметку: ни состояние, ни монеты. Проводить
+// неотвеченный подарок как отказ с возвратом нельзя: «убрать» и «вернуть»
+// подряд дали бы дарителю всю цену, а подарок остался бы на полке.
+// Спрятанный неотвеченный подарок доживает свой срок как проигнорированный.
+//
 // Маршрут — gift_hide.pb.js, здесь только правила.
 
 // Сколько номеров за один запрос: «убрать все подарки от человека» у давней
-// пары — сотни записей.
+// пары — сотни записей. Приложение шлёт пачками этого размера.
 const MAX_IDS = 500;
-
-// Отправитель подарков из сундука (chest.pb.js): монет за них никто не платил.
-const CHEST_SENDER = "chest";
 
 // Номера из строки через запятую: только номера PocketBase, без повторов.
 function parseIds(raw) {
@@ -30,13 +32,9 @@ function parseIds(raw) {
   return out;
 }
 
-// Что поменять в записях `gifts`. Записи — простые объекты с полями
-// id, recipient_uid, sender_uid, state, price, hidden.
-//
-// Чужое не трогается (`foreign` — сколько таких). Повтор запроса ничего не
-// меняет. Неотвеченный подарок (`state = sent`) несёт монеты дарителя:
-// убрать его — то же, что отказаться, вся цена уходит дарителю, как в
-// /api/gifts/decline.
+// Каким записям `gifts` поменять отметку. Записи — простые объекты с полями
+// id, recipient_uid, hidden. Чужое не трогается (`foreign` — сколько таких),
+// повтор запроса ничего не меняет.
 function plan(gifts, uid, hidden) {
   const changes = [];
   let foreign = 0;
@@ -47,20 +45,9 @@ function plan(gifts, uid, hidden) {
       continue;
     }
     if (Boolean(g.hidden) === hidden) continue;
-    const decline = hidden && g.state === "sent";
-    const price = decline ? Math.max(0, Number(g.price) || 0) : 0;
-    const payer = decline && price > 0 && g.sender_uid && g.sender_uid !== CHEST_SENDER
-      ? g.sender_uid
-      : "";
-    changes.push({
-      id: g.id,
-      hidden: hidden,
-      decline: decline,
-      refund: payer ? price : 0,
-      refundTo: payer,
-    });
+    changes.push({ id: g.id, hidden: hidden });
   }
   return { changes: changes, foreign: foreign };
 }
 
-module.exports = { MAX_IDS, CHEST_SENDER, parseIds, plan };
+module.exports = { MAX_IDS, parseIds, plan };

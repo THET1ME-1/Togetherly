@@ -30,9 +30,6 @@ routerAdd("POST", "/api/gifts/hide", (e) => {
         return {
           id: r.id,
           recipient_uid: r.getString("recipient_uid"),
-          sender_uid: r.getString("sender_uid"),
-          state: r.getString("state"),
-          price: r.getInt("price"),
           hidden: r.getBool("hidden"),
         };
       });
@@ -41,23 +38,11 @@ routerAdd("POST", "/api/gifts/hide", (e) => {
         out = { s: 403, b: { ok: false, error: "not_recipient" } };
         return;
       }
-      const now = Date.now();
+      // Только отметка: состояние и монеты не трогаются (почему — gift_hide.js).
       for (const c of p.changes) {
         const rec = byId[c.id];
         rec.set("hidden", c.hidden);
-        if (c.decline) {
-          rec.set("state", "declined");
-          rec.set("reacted_at", now);
-          rec.set("refund", c.refund);
-        }
         txApp.save(rec);
-        if (c.refundTo && c.refund > 0) {
-          try {
-            const sender = txApp.findRecordById("users", c.refundTo);
-            sender.set("coins", (sender.getInt("coins") || 0) + c.refund);
-            txApp.save(sender);
-          } catch (_) {}
-        }
       }
       out = { s: 200, b: { ok: true, changed: p.changes.length, foreign: p.foreign } };
     });

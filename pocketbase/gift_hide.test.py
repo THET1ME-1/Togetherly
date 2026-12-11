@@ -6,7 +6,7 @@
 из SQLite), и правило PocketBase:
   - чужой подарок убрать нельзя;
   - скрытое видит только получатель, партнёр не видит ни в списке, ни по номеру;
-  - неотвеченный подарок при скрытии проходит как отказ;
+  - скрытие меняет только отметку: неотвеченный подарок остаётся `sent`;
   - повтор запроса ничего не меняет;
   - «вернуть» показывает подарок партнёру снова.
 
@@ -98,8 +98,12 @@ def main():
     _, items, _ = gifts(tb, f'recipient_uid = "{ub}" && id = "{gift_id}"')
     check("получатель видит своё скрытое",
           len(items) == 1 and items[0].get("hidden") is True, json.dumps(items)[:200])
-    check("неотвеченный подарок стал отказом",
-          items and items[0].get("state") == "declined", json.dumps(items)[:200])
+    check("неотвеченный подарок остался неотвеченным (без возврата монет)",
+          items and items[0].get("state") == "sent", json.dumps(items)[:200])
+    q = urllib.parse.urlencode({"filter": f'group_id = "{group}" && recipient_uid = "{ub}" && '
+                                          f'state = "sent" && hidden != true && id = "{gift_id}"'})
+    _, res = api(f"/api/collections/gifts/records?{q}", token=tb)
+    check("листом получения не всплывает", res.get("items") == [], json.dumps(res)[:200])
 
     _, items, _ = gifts(tb, f'recipient_uid = "{ub}" && hidden != true && id = "{gift_id}"')
     check("фильтр «не скрытые» его отсекает", items == [], json.dumps(items)[:200])

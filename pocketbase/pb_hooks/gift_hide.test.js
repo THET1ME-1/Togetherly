@@ -20,7 +20,7 @@ const gift = (id, over) => Object.assign(
 
 // Своё прячется, чужое не трогается.
 let plan = H.plan([gift('a'), gift('b', { recipient_uid: 'partner' })], 'me', true);
-assert.deepStrictEqual(plan.changes, [{ id: 'a', hidden: true, decline: false, refund: 0, refundTo: '' }]);
+assert.deepStrictEqual(plan.changes, [{ id: 'a', hidden: true }]);
 assert.strictEqual(plan.foreign, 1);
 
 // Повтор ничего не меняет: запрос можно слать снова после обрыва связи.
@@ -28,20 +28,15 @@ plan = H.plan([gift('a', { hidden: true })], 'me', true);
 assert.deepStrictEqual(plan.changes, []);
 assert.strictEqual(plan.foreign, 0);
 
-// Неотвеченный подарок несёт монеты дарителя: убрать его — то же, что
-// отказаться, вся цена уходит дарителю.
+// Неотвеченный подарок прячется так же — только отметкой. Отказ с возвратом
+// здесь дал бы петлю: «убрать» и «вернуть» подряд отдали бы дарителю всю
+// цену, а подарок остался бы на полке.
 plan = H.plan([gift('s', { state: 'sent', price: 40 })], 'me', true);
-assert.deepStrictEqual(plan.changes, [{ id: 's', hidden: true, decline: true, refund: 40, refundTo: 'ex' }]);
+assert.deepStrictEqual(plan.changes, [{ id: 's', hidden: true }]);
 
-// Подарок из сундука и подарок за ролик: возвращать некому и нечего.
-plan = H.plan([gift('c', { state: 'sent', sender_uid: 'chest', price: 0 })], 'me', true);
-assert.deepStrictEqual(plan.changes, [{ id: 'c', hidden: true, decline: true, refund: 0, refundTo: '' }]);
-plan = H.plan([gift('d', { state: 'sent', price: 0 })], 'me', true);
-assert.deepStrictEqual(plan.changes, [{ id: 'd', hidden: true, decline: true, refund: 0, refundTo: '' }]);
-
-// Вернуть на полку: только снять отметку, состояние не трогается.
+// Вернуть на полку: только снять отметку.
 plan = H.plan([gift('a', { hidden: true }), gift('b')], 'me', false);
-assert.deepStrictEqual(plan.changes, [{ id: 'a', hidden: false, decline: false, refund: 0, refundTo: '' }]);
+assert.deepStrictEqual(plan.changes, [{ id: 'a', hidden: false }]);
 
 // Без входа ничего не меняется.
 plan = H.plan([gift('a')], '', true);
