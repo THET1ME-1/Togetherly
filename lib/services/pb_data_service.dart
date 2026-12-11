@@ -3685,7 +3685,12 @@ class PbDataService {
             filter: filter,
             sort: '-created',
           );
-      return items.map((r) => Map<String, dynamic>.from(r.data)).toList();
+      // Номер записи нужен своей полке: по нему подарок убирают и возвращают.
+      // Убранные (`hidden`) приходят только своему получателю, полка
+      // откладывает их в «Скрытые».
+      return items
+          .map((r) => {'id': r.id, ...Map<String, dynamic>.from(r.data)})
+          .toList();
     } catch (e) {
       debugPrint('PbData.fetchGiftsFor failed: $e');
       return const [];
@@ -3702,7 +3707,8 @@ class PbDataService {
       final res = await _pb.collection('gifts').getList(
             page: 1,
             perPage: 1,
-            filter: 'recipient_uid = "$uid"',
+            // Убранные с полки не в счёт: плитка показывает то же, что полка.
+            filter: 'recipient_uid = "$uid" && hidden != true',
           );
       return res.totalItems;
     } catch (e) {

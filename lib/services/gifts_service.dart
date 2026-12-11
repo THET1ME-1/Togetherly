@@ -99,6 +99,31 @@ class GiftsService {
     );
   }
 
+  /// Убрать подарки со своей полки ([hidden] = true) или вернуть их.
+  ///
+  /// Запись остаётся на сервере, скрытую видит только получатель
+  /// (`pb_hooks/gift_hide.pb.js`). Неотвеченный подарок сервер при этом
+  /// проводит как отказ: дарителю возвращается цена. true — сервер принял.
+  Future<bool> setHidden(Iterable<String> ids, {required bool hidden}) async {
+    final list = ids.where((id) => id.isNotEmpty).toSet().toList();
+    if (list.isEmpty) return false;
+    try {
+      final res = await PocketBaseService().pb.send(
+        '/api/gifts/hide',
+        method: 'POST',
+        body: {'ids': list.join(','), 'hidden': hidden},
+      );
+      return res is Map && res['ok'] == true;
+    } catch (e, st) {
+      GiftTelemetry.failure(e, st,
+          giftId: list.first,
+          giftKey: '',
+          step: hidden ? 'hide' : 'unhide',
+          code: GiftError.network);
+      return false;
+    }
+  }
+
   /// Общий вызов роута.
   ///
   /// PocketBase SDK бросает [ClientException] на любой не-2xx ответ, поэтому

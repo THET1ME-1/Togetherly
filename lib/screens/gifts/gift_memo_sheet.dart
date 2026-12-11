@@ -1,6 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-import '../../dict_strings.dart' show trEnglish;
+import '../../dict_strings.dart' show trEnglish, trKey;
 import '../../models/gift.dart';
 import '../../models/partner_profile.dart';
 import '../../services/locale_service.dart';
@@ -11,6 +13,7 @@ import '../../theme/fonts.dart';
 import '../../theme/profile_theme.dart';
 import '../../widgets/app_sheet.dart';
 import '../../widgets/avatar_widget.dart';
+import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/gift_image.dart';
 import '../../widgets/connect_expressive.dart';
 import '../../widgets/gifts/gift_photo_card.dart';
@@ -34,6 +37,8 @@ Future<void> showGiftMemoSheet(
   String? counterpartName,
   String counterpartUid = '',
   String shelfOwnerUid = '',
+  GiftHideRequest? onHide,
+  int Function(String senderUid)? allFromCount,
 }) {
   // Тему и строки снимаем ДО открытия листа: он переживает экран, и обращение
   // к мёртвому состоянию уже стоило проекту сотен падений.
@@ -42,19 +47,21 @@ Future<void> showGiftMemoSheet(
   final s = LocaleService.current;
   // Имена дарителей из других пар: лист открывается сразу, имя встаёт, когда
   // карточка человека приехала, а до тех пор подпись обезличенная.
-  final names = _senderNamesOf(memos,
-      skip: {myUid, shelfOwnerUid, counterpartUid, kChestSenderUid});
+  final names = _senderNamesOf(
+    memos,
+    skip: {myUid, shelfOwnerUid, counterpartUid, kChestSenderUid},
+  );
 
   return showAppSheet<void>(
     context,
     background: scheme.surfaceContainerLow,
-    builder: (_) => Theme(
+    builder: (sheetContext) => Theme(
       data: ProfileTheme.data(scheme),
       child: SheetScaffold(
         child: FutureBuilder<Map<String, String>>(
           future: names,
           initialData: const {},
-          builder: (_, snap) => GiftMemoList(
+          builder: (_, snap) => GiftMemoSheetBody(
             gift: gift,
             memos: memos,
             myUid: myUid,
@@ -65,11 +72,401 @@ Future<void> showGiftMemoSheet(
             scheme: scheme,
             ru: ru,
             strings: s,
+            onHide: onHide,
+            allFromCount: allFromCount,
+            onEmpty: () => Navigator.of(sheetContext).pop(),
           ),
         ),
       ),
     ),
   );
+}
+
+/// Убрать подарок со своей полки. [allFromSender] — вместе с ним все
+/// подарки того же дарителя. Ответ — номера убранных записей, null — сервер
+/// не принял (полку трогать нельзя).
+typedef GiftHideRequest =
+    Future<Set<String>?> Function(GiftMemo memo, {required bool allFromSender});
+
+/// Лист подарка, из которого на своей полке подарок можно убрать (11.12.2026,
+/// письмо Nesso: «в профиле подарок от бывшего партнёра, не желаю его
+/// видеть»). Без [onHide] — прежний лист только для чтения: так открывается
+/// полка партнёра.
+class GiftMemoSheetBody extends StatefulWidget {
+  const GiftMemoSheetBody({
+    super.key,
+    required this.gift,
+    required this.memos,
+    required this.myUid,
+    this.shelfOwnerUid = '',
+    required this.counterpartName,
+    this.counterpartUid = '',
+    this.senderNames = const {},
+    required this.scheme,
+    required this.ru,
+    required this.strings,
+    this.onHide,
+    this.allFromCount,
+    this.onEmpty,
+  });
+
+  final Gift gift;
+  final List<GiftMemo> memos;
+  final String myUid;
+  final String shelfOwnerUid;
+  final String? counterpartName;
+  final String counterpartUid;
+  final Map<String, String> senderNames;
+  final ColorScheme scheme;
+  final bool ru;
+  final AppStrings strings;
+  final GiftHideRequest? onHide;
+
+  /// Сколько подарков этого дарителя стоит на полке: больше одного — в меню
+  /// карточки появляется «убрать все подарки этого человека».
+  final int Function(String senderUid)? allFromCount;
+
+  /// Убран последний подарок листа — листу больше нечего показывать.
+  final VoidCallback? onEmpty;
+
+  @override
+  State<GiftMemoSheetBody> createState() => _GiftMemoSheetBodyState();
+}
+
+class _GiftMemoSheetBodyState extends State<GiftMemoSheetBody> {
+  late List<GiftMemo> _memos = List.of(widget.memos);
+  bool _busy = false;
+
+  Future<void> _hide(GiftMemo memo, bool all) async {
+    final request = widget.onHide;
+    if (request == null || _busy) return;
+    final count = all ? (widget.allFromCount?.call(memo.senderUid) ?? 0) : 1;
+    final ok = await AppDialog.confirm(
+      context,
+      icon: Icons.visibility_off_rounded,
+      title: trKey(all ? 'gs.confirmAllTitle' : 'gs.confirmOneTitle'),
+      message: all
+          ? trKey('gs.confirmAllBody').replaceAll('{count}', '$count')
+          : trKey('gs.confirmOneBody'),
+      confirmLabel: trKey('gs.confirmAction'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    final gone = await request(memo, allFromSender: all);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (gone != null) {
+        _memos = _memos.where((m) => !gone.contains(m.id)).toList();
+      }
+    });
+    if (gone != null && _memos.isEmpty) widget.onEmpty?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => GiftMemoList(
+    gift: widget.gift,
+    memos: _memos,
+    myUid: widget.myUid,
+    shelfOwnerUid: widget.shelfOwnerUid,
+    counterpartName: widget.counterpartName,
+    counterpartUid: widget.counterpartUid,
+    senderNames: widget.senderNames,
+    scheme: widget.scheme,
+    ru: widget.ru,
+    strings: widget.strings,
+    onHide: widget.onHide == null ? null : _hide,
+    allFromCount: widget.allFromCount,
+  );
+}
+
+/// Лист «Скрытые подарки»: всё, что человек убрал со своей полки, с кнопкой
+/// «Вернуть» у каждого. Скрытые видит только он сам.
+Future<void> showHiddenGiftsSheet(
+  BuildContext context, {
+  required AppTheme theme,
+  required List<GiftMemo> memos,
+  required String myUid,
+  required Future<bool> Function(GiftMemo memo) onRestore,
+  String? counterpartName,
+  String counterpartUid = '',
+  String shelfOwnerUid = '',
+}) {
+  final scheme = ProfileTheme.themeFor(theme).colorScheme;
+  final ru = LocaleService.instance.isRussian;
+  final s = LocaleService.current;
+  final names = _senderNamesOf(
+    memos,
+    skip: {myUid, shelfOwnerUid, counterpartUid, kChestSenderUid},
+  );
+  return showAppSheet<void>(
+    context,
+    background: scheme.surfaceContainerLow,
+    builder: (sheetContext) => Theme(
+      data: ProfileTheme.data(scheme),
+      child: SheetScaffold(
+        child: FutureBuilder<Map<String, String>>(
+          future: names,
+          initialData: const {},
+          builder: (_, snap) => HiddenGiftsList(
+            memos: memos,
+            myUid: myUid,
+            shelfOwnerUid: shelfOwnerUid,
+            counterpartName: counterpartName,
+            counterpartUid: counterpartUid,
+            senderNames: snap.data ?? const {},
+            scheme: scheme,
+            ru: ru,
+            strings: s,
+            onRestore: onRestore,
+            onEmpty: () => Navigator.of(sheetContext).pop(),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class HiddenGiftsList extends StatefulWidget {
+  const HiddenGiftsList({
+    super.key,
+    required this.memos,
+    required this.myUid,
+    this.shelfOwnerUid = '',
+    this.counterpartName,
+    this.counterpartUid = '',
+    this.senderNames = const {},
+    required this.scheme,
+    required this.ru,
+    required this.strings,
+    required this.onRestore,
+    this.onEmpty,
+  });
+
+  final List<GiftMemo> memos;
+  final String myUid;
+  final String shelfOwnerUid;
+  final String? counterpartName;
+  final String counterpartUid;
+  final Map<String, String> senderNames;
+  final ColorScheme scheme;
+  final bool ru;
+  final AppStrings strings;
+
+  /// Вернуть подарок на полку. true — сервер принял.
+  final Future<bool> Function(GiftMemo memo) onRestore;
+
+  /// Вернули последний — листу больше нечего показывать.
+  final VoidCallback? onEmpty;
+
+  @override
+  State<HiddenGiftsList> createState() => _HiddenGiftsListState();
+}
+
+class _HiddenGiftsListState extends State<HiddenGiftsList> {
+  late List<GiftMemo> _memos = List.of(widget.memos);
+  final Set<String> _busy = {};
+
+  GiftMemoLabels get _labels => GiftMemoLabels(
+    myUid: widget.myUid,
+    shelfOwnerUid: widget.shelfOwnerUid,
+    counterpartName: widget.counterpartName,
+    counterpartUid: widget.counterpartUid,
+    senderNames: widget.senderNames,
+    ru: widget.ru,
+    strings: widget.strings,
+  );
+
+  Future<void> _restore(GiftMemo memo) async {
+    if (_busy.contains(memo.id)) return;
+    setState(() => _busy.add(memo.id));
+    final ok = await widget.onRestore(memo);
+    if (!mounted) return;
+    setState(() {
+      _busy.remove(memo.id);
+      if (ok) _memos = _memos.where((m) => m.id != memo.id).toList();
+    });
+    if (ok && _memos.isEmpty) widget.onEmpty?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = widget.scheme;
+    final labels = _labels;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            trKey('gs.hiddenTitle'),
+            style: AppFonts.unbounded(
+              size: 22,
+              weight: 800,
+              color: scheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            trKey('gs.hiddenNote'),
+            style: AppFonts.onest(size: 14, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 14),
+          Flexible(
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: _memos.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (_, i) {
+                final memo = _memos[i];
+                final gift = GiftCatalog.byKey(memo.giftKey);
+                final who = labels.senderOf(memo.senderUid);
+                final busy = _busy.contains(memo.id);
+                return Container(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(
+                    children: [
+                      CookieClip(
+                        size: 46,
+                        child: ColoredBox(
+                          color: scheme.surfaceContainerHighest,
+                          child: Center(
+                            child: GiftImage(memo.giftKey, side: 30),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              gift?.title ?? memo.giftKey,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppFonts.onest(
+                                size: 15,
+                                weight: 700,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            for (final line in [
+                              labels.senderLabel(who, memo.senderUid),
+                              labels.dateLabel(memo.sentAt),
+                            ])
+                              Text(
+                                line,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppFonts.onest(
+                                  size: 13,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Компактная кнопка: большая из темы листа (56 точек)
+                      // сжимала подпись «от кого» до одного слова.
+                      FilledButton.tonal(
+                        key: ValueKey('hidden-gift-restore-${memo.id}'),
+                        onPressed: busy ? null : () => _restore(memo),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          backgroundColor: scheme.secondaryContainer,
+                          foregroundColor: scheme.onSecondaryContainer,
+                          textStyle: AppFonts.onest(size: 14, weight: 700),
+                        ),
+                        child: Text(trKey('gs.restore')),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Подписи карточки подарка: от кого и когда. Общие для листа подарка и
+/// листа скрытых.
+class GiftMemoLabels {
+  const GiftMemoLabels({
+    required this.myUid,
+    this.shelfOwnerUid = '',
+    this.counterpartName,
+    this.counterpartUid = '',
+    this.senderNames = const {},
+    required this.ru,
+    required this.strings,
+  });
+
+  final String myUid;
+  final String shelfOwnerUid;
+  final String? counterpartName;
+  final String counterpartUid;
+  final Map<String, String> senderNames;
+  final bool ru;
+  final AppStrings strings;
+
+  String _tr(String r, String e) => ru ? r : trEnglish(e);
+
+  bool get _zh => LocaleService.instance.language == AppLanguage.zh;
+  bool get _uk => LocaleService.instance.language == AppLanguage.uk;
+
+  /// «14 июля» для этого года и «14 июля 2025» для прошлых: без года две
+  /// годовщины подряд читаются как одна.
+  String dateLabel(DateTime? date) {
+    if (date == null) return _tr('дата потерялась', 'date lost');
+    final day = strings.dayLogDate(date);
+    if (date.year == DateTime.now().year) return day;
+    return _zh ? '${date.year}年$day' : '$day ${date.year}';
+  }
+
+  GiftSender senderOf(String uid) =>
+      giftSenderOf(senderUid: uid, myUid: myUid, shelfOwnerUid: shelfOwnerUid);
+
+  String? nameOf(String uid) => giftSenderName(
+    senderUid: uid,
+    counterpartUid: counterpartUid,
+    counterpartName: counterpartName,
+    known: senderNames,
+  );
+
+  String senderLabel(GiftSender who, String uid) {
+    switch (who) {
+      case GiftSender.me:
+        return _tr('от вас', 'from you');
+      case GiftSender.counterpart:
+        final name = nameOf(uid);
+        if (name != null && name.isNotEmpty) {
+          if (_zh) return '来自 $name';
+          if (_uk) return 'від $name';
+          // Имя ставится после перевода: строку с подставленным именем
+          // таблица по образцу не находит.
+          if (ru) return 'от $name';
+          return trEnglish('from {0}').replaceAll('{0}', name);
+        }
+        return _tr('от партнёра', 'from your partner');
+      case GiftSender.unknown:
+        return _tr('от партнёра', 'from your partner');
+      case GiftSender.chest:
+        return _tr('из сундука', 'from the chest');
+    }
+  }
 }
 
 /// Имена дарителей на полке за сеанс: лист открывают снова и снова, а
@@ -80,8 +477,10 @@ final Map<String, String> _senderNameCache = {};
 /// иначе имя из карточки. Карточку сервер отдаёт только тому, с кем у
 /// человека есть общая пара, — другим имени не будет, подпись останется
 /// «от партнёра».
-Future<Map<String, String>> _senderNamesOf(List<GiftMemo> memos,
-    {required Set<String> skip}) async {
+Future<Map<String, String>> _senderNamesOf(
+  List<GiftMemo> memos, {
+  required Set<String> skip,
+}) async {
   final uids = {
     for (final m in memos)
       if (m.senderUid.isNotEmpty && !skip.contains(m.senderUid)) m.senderUid,
@@ -109,7 +508,11 @@ String giftTimesLabel(int n, {required bool ru}) {
   return switch (LocaleService.instance.language) {
     AppLanguage.zh => '$n 次',
     AppLanguage.uk =>
-      '$n ${m10 == 1 && m100 != 11 ? 'раз' : few ? 'рази' : 'разів'}',
+      '$n ${m10 == 1 && m100 != 11
+          ? 'раз'
+          : few
+          ? 'рази'
+          : 'разів'}',
     AppLanguage.pt => one ? 'uma vez' : '$n vezes',
     AppLanguage.de => one ? 'einmal' : '$n-mal',
     AppLanguage.fr => one ? 'une fois' : '$n fois',
@@ -132,9 +535,18 @@ class GiftMemoList extends StatelessWidget {
     required this.scheme,
     required this.ru,
     required this.strings,
+    this.onHide,
+    this.allFromCount,
   });
 
   final Gift gift;
+
+  /// Убрать подарок с полки: второй аргумент — вместе со всеми подарками
+  /// того же дарителя. null — полка чужая, меню у карточек нет.
+  final void Function(GiftMemo memo, bool allFromSender)? onHide;
+
+  /// Сколько подарков этого дарителя на полке — для пункта «убрать все».
+  final int Function(String senderUid)? allFromCount;
 
   /// Номер партнёра открытой пары: его имя ставится только на его подарки.
   final String counterpartUid;
@@ -158,45 +570,31 @@ class GiftMemoList extends StatelessWidget {
   bool get _zh => LocaleService.instance.language == AppLanguage.zh;
   bool get _uk => LocaleService.instance.language == AppLanguage.uk;
 
-  /// «14 июля» для этого года и «14 июля 2025» для прошлых: без года две
-  /// годовщины подряд читаются как одна.
-  String _dateLabel(DateTime? date) {
-    if (date == null) return _tr('дата потерялась', 'date lost');
-    final day = strings.dayLogDate(date);
-    if (date.year == DateTime.now().year) return day;
-    return _zh ? '${date.year}年$day' : '$day ${date.year}';
-  }
+  GiftMemoLabels get _labels => GiftMemoLabels(
+    myUid: myUid,
+    shelfOwnerUid: shelfOwnerUid,
+    counterpartName: counterpartName,
+    counterpartUid: counterpartUid,
+    senderNames: senderNames,
+    ru: ru,
+    strings: strings,
+  );
 
-  GiftSender _senderOf(String uid) =>
-      giftSenderOf(senderUid: uid, myUid: myUid, shelfOwnerUid: shelfOwnerUid);
+  String _dateLabel(DateTime? date) => _labels.dateLabel(date);
 
-  String? _nameOf(String uid) => giftSenderName(
-        senderUid: uid,
-        counterpartUid: counterpartUid,
-        counterpartName: counterpartName,
-        known: senderNames,
-      );
+  GiftSender _senderOf(String uid) => _labels.senderOf(uid);
 
-  String _senderLabel(GiftSender who, String uid) {
-    switch (who) {
-      case GiftSender.me:
-        return _tr('от вас', 'from you');
-      case GiftSender.counterpart:
-        final name = _nameOf(uid);
-        if (name != null && name.isNotEmpty) {
-          if (_zh) return '来自 $name';
-          if (_uk) return 'від $name';
-          // Имя ставится после перевода: строку с подставленным именем
-          // таблица по образцу не находит.
-          if (ru) return 'от $name';
-          return trEnglish('from {0}').replaceAll('{0}', name);
-        }
-        return _tr('от партнёра', 'from your partner');
-      case GiftSender.unknown:
-        return _tr('от партнёра', 'from your partner');
-      case GiftSender.chest:
-        return _tr('из сундука', 'from the chest');
-    }
+  String? _nameOf(String uid) => _labels.nameOf(uid);
+
+  String _senderLabel(GiftSender who, String uid) =>
+      _labels.senderLabel(who, uid);
+
+  /// Сколько подарков дарителя можно убрать разом. Только у человека: себя
+  /// и сундук «всеми подарками этого человека» не убирают.
+  int _allFrom(GiftMemo memo, GiftSender who) {
+    if (who != GiftSender.counterpart && who != GiftSender.unknown) return 0;
+    if (memo.senderUid.isEmpty) return 0;
+    return allFromCount?.call(memo.senderUid) ?? 0;
   }
 
   /// Ответ пишет хозяин полки. Своя полка — «Ваш ответ», чужая — просто
@@ -245,13 +643,18 @@ class GiftMemoList extends StatelessWidget {
                     Text(
                       gift.title,
                       style: AppFonts.unbounded(
-                          size: 22, weight: 800, color: scheme.onSurface),
+                        size: 22,
+                        weight: 800,
+                        color: scheme.onSurface,
+                      ),
                     ),
                     if (memos.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 11, vertical: 5),
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: scheme.secondaryContainer,
                           borderRadius: BorderRadius.circular(999),
@@ -259,9 +662,10 @@ class GiftMemoList extends StatelessWidget {
                         child: Text(
                           summary,
                           style: AppFonts.onest(
-                              size: 12.5,
-                              weight: 700,
-                              color: scheme.onSecondaryContainer),
+                            size: 12.5,
+                            weight: 700,
+                            color: scheme.onSecondaryContainer,
+                          ),
                         ),
                       ),
                     ],
@@ -275,8 +679,10 @@ class GiftMemoList extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                _tr('Этого подарка на полке ещё нет.',
-                    'This gift is not on the shelf yet.'),
+                _tr(
+                  'Этого подарка на полке ещё нет.',
+                  'This gift is not on the shelf yet.',
+                ),
                 style: AppFonts.onest(size: 15, color: scheme.onSurfaceVariant),
               ),
             )
@@ -301,6 +707,10 @@ class GiftMemoList extends StatelessWidget {
                     counterpartName: _nameOf(memos[i].senderUid),
                     sender: who,
                     replyIsMine: _replyIsMine,
+                    onHide: onHide == null
+                        ? null
+                        : (all) => onHide!(memos[i], all),
+                    allFromCount: _allFrom(memos[i], who),
                   );
                 },
               ),
@@ -322,10 +732,18 @@ class _MemoCard extends StatelessWidget {
     required this.sender,
     required this.replyIsMine,
     this.counterpartName,
+    this.onHide,
+    this.allFromCount = 0,
   });
 
   final GiftMemo memo;
   final String? counterpartName;
+
+  /// Убрать с полки: true — все подарки этого дарителя. null — меню нет.
+  final void Function(bool allFromSender)? onHide;
+
+  /// Больше одного — в меню есть «убрать все подарки этого человека».
+  final int allFromCount;
   final ColorScheme scheme;
   final bool ru;
   final AppStrings strings;
@@ -335,6 +753,60 @@ class _MemoCard extends StatelessWidget {
   final bool replyIsMine;
 
   String _tr(String r, String e) => ru ? r : trEnglish(e);
+
+  /// Меню карточки на своей полке: убрать этот подарок или все подарки
+  /// того же человека.
+  Widget _menu() {
+    Widget item(IconData icon, String label, {String? count}) => Row(
+      children: [
+        Icon(icon, size: 20, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 12),
+        Expanded(child: Text(label)),
+        if (count != null) ...[
+          const SizedBox(width: 12),
+          Text(
+            count,
+            style: AppFonts.onest(
+              size: 14,
+              weight: 700,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: PopupMenuButton<bool>(
+        key: ValueKey('gift-memo-more-${memo.id}'),
+        padding: EdgeInsets.zero,
+        iconSize: 20,
+        icon: Icon(Icons.more_vert_rounded, color: scheme.onSurfaceVariant),
+        // Без тени, как всё в приложении: меню отделяет от листа тон.
+        elevation: 0,
+        color: scheme.surfaceContainerHighest,
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        onSelected: (all) => onHide?.call(all),
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: false,
+            child: item(Icons.visibility_off_rounded, trKey('gs.hide')),
+          ),
+          if (allFromCount > 1)
+            PopupMenuItem(
+              value: true,
+              child: item(
+                Icons.person_off_rounded,
+                trKey('gs.hideAllFrom'),
+                count: '$allFromCount',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -355,8 +827,11 @@ class _MemoCard extends StatelessWidget {
               color: scheme.tertiaryContainer,
               shape: BoxShape.circle,
             ),
-            child: Icon(Icons.redeem_rounded,
-                size: 15, color: scheme.onTertiaryContainer),
+            child: Icon(
+              Icons.redeem_rounded,
+              size: 15,
+              color: scheme.onTertiaryContainer,
+            ),
           )
         : AvatarWidget(
             uid: memo.senderUid,
@@ -376,26 +851,52 @@ class _MemoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              who,
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  senderLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.onest(
-                      size: 13.5, weight: 700, color: scheme.onSurface),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                dateLabel,
-                style: AppFonts.onest(
-                    size: 13, weight: 600, color: scheme.onSurfaceVariant),
-              ),
-            ],
+          // Дате — сколько ей нужно, но подписи «от кого» остаётся хотя бы
+          // 48 точек: на 320 точках со шрифтом 1,3 и кнопкой меню «3 августа
+          // 2025» иначе вылезала за карточку, теперь чуть уменьшается.
+          LayoutBuilder(
+            builder: (_, box) {
+              final dateRoom = math.max(
+                0.0,
+                box.maxWidth - 26 - 8 - 8 - 48 - (onHide != null ? 32 : 0),
+              );
+              return Row(
+                children: [
+                  who,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      senderLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.onest(
+                        size: 13.5,
+                        weight: 700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: dateRoom),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        dateLabel,
+                        maxLines: 1,
+                        style: AppFonts.onest(
+                          size: 13,
+                          weight: 600,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (onHide != null) _menu(),
+                ],
+              );
+            },
           ),
           if (memo.photo.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -411,7 +912,10 @@ class _MemoCard extends StatelessWidget {
             Text(
               memo.note,
               style: AppFonts.onest(
-                  size: 16, height: 1.45, color: scheme.onSurface),
+                size: 16,
+                height: 1.45,
+                color: scheme.onSurface,
+              ),
             ),
           ],
           if (memo.reply.isNotEmpty) ...[
@@ -437,13 +941,19 @@ class _MemoCard extends StatelessWidget {
                               ? _tr('Ваш ответ', 'Your reply')
                               : _tr('Ответ', 'Reply'),
                           style: AppFonts.onest(
-                              size: 11.5, weight: 700, color: scheme.primary),
+                            size: 11.5,
+                            weight: 700,
+                            color: scheme.primary,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           memo.reply,
                           style: AppFonts.onest(
-                              size: 14.5, height: 1.4, color: scheme.onSurface),
+                            size: 14.5,
+                            height: 1.4,
+                            color: scheme.onSurface,
+                          ),
                         ),
                       ],
                     ),
@@ -465,16 +975,20 @@ class _MemoCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.place_rounded,
-                      size: 17, color: scheme.onTertiaryContainer),
+                  Icon(
+                    Icons.place_rounded,
+                    size: 17,
+                    color: scheme.onTertiaryContainer,
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       meeting,
                       style: AppFonts.onest(
-                          size: 13,
-                          weight: 700,
-                          color: scheme.onTertiaryContainer),
+                        size: 13,
+                        weight: 700,
+                        color: scheme.onTertiaryContainer,
+                      ),
                     ),
                   ),
                 ],

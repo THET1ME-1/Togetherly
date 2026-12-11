@@ -126,4 +126,110 @@ void main() {
           .writeAsBytesSync(data!.buffer.asUint8List());
     });
   });
+
+  // Своя полка (11.12.2026): у карточки меню «убрать с полки», рядом лист
+  // «Скрытые подарки». Картинка — `build/qr-preview/gift_memo_own.png`.
+  testWidgets('своя полка: меню и скрытые', (tester) async {
+    LocaleService.instance.setLanguage(AppLanguage.ru);
+    tester.view.physicalSize = const Size(1600, 1500);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    final cs = ProfileTheme.schemeFor(AppThemes.pink);
+    final key = GlobalKey();
+    const gift = Gift(
+        key: 'hug', price: 15, engine: GiftEngine.response,
+        titleRu: 'Обнимашка', titleEn: 'Hug');
+    final memos = [
+      GiftMemo(
+          id: 'a',
+          giftKey: 'hug',
+          sentAt: DateTime(2025, 9, 12),
+          senderUid: 'ex',
+          note: 'Держи обнимашку на весь день.'),
+      GiftMemo(id: 'b', giftKey: 'hug', sentAt: DateTime(2025, 12, 31), senderUid: 'chest'),
+    ];
+    final hidden = [
+      GiftMemo(id: 'h1', giftKey: 'heart', sentAt: DateTime(2025, 2, 14), senderUid: 'ex', hidden: true),
+      GiftMemo(id: 'h2', giftKey: 'bouquet', sentAt: DateTime(2025, 3, 8), senderUid: 'ex', hidden: true),
+      GiftMemo(id: 'h3', giftKey: 'cake', sentAt: DateTime(2025, 6, 1), senderUid: 'ex', hidden: true),
+    ];
+
+    Widget phone(double w, Widget child) => Container(
+          width: w,
+          height: 700,
+          margin: const EdgeInsets.all(12),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(28)),
+          child: Material(
+            color: cs.surfaceContainerLow,
+            child: SheetScaffold(child: child),
+          ),
+        );
+
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ProfileTheme.data(cs),
+        home: ColoredBox(
+          color: const Color(0xFF171210),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              phone(
+                393,
+                GiftMemoSheetBody(
+                  gift: gift,
+                  memos: memos,
+                  myUid: 'me',
+                  shelfOwnerUid: 'me',
+                  counterpartName: null,
+                  scheme: cs,
+                  ru: true,
+                  strings: LocaleService.current,
+                  onHide: (m, {required allFromSender}) async => {m.id},
+                  allFromCount: (_) => 14,
+                ),
+              ),
+              phone(
+                320,
+                HiddenGiftsList(
+                  memos: hidden,
+                  myUid: 'me',
+                  shelfOwnerUid: 'me',
+                  scheme: cs,
+                  ru: true,
+                  strings: LocaleService.current,
+                  onRestore: (_) async => true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.runAsync(() async {
+      for (final k in ['hug', 'heart', 'bouquet', 'cake']) {
+        await precacheImage(
+            AssetImage('assets/images/gifts/$k.webp'), key.currentContext!);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const ValueKey('gift-memo-more-a')));
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(() async {
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 1.5);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      final dir = Directory('build/qr-preview')..createSync(recursive: true);
+      File('${dir.path}/gift_memo_own.png')
+          .writeAsBytesSync(data!.buffer.asUint8List());
+    });
+  });
 }

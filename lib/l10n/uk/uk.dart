@@ -39,9 +39,11 @@ import 'settings_hub.dart';
 import 'storage.dart';
 import 'evening_reminder.dart';
 import 'chat_pins.dart';
+import 'gift_shelf.dart';
 
 const Map<String, String> kUkStrings = {
   ...dateHelpersUk,
+  ...giftShelfUk,
   ...hourRanksUk,
   ...loginMethodsUk,
   ...feedbackUk,

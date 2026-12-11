@@ -163,6 +163,39 @@ def serialize(row, names: list, fields: dict, collection_id: str, name: str) -> 
     return out
 
 
+def _hide_from_others(fields: dict, uid: str, where: list, args: list):
+    """Убранный с полки подарок (`hidden`) видит только его получатель.
+
+    То же правило стоит в listRule и viewRule коллекции `gifts` у PocketBase.
+    У коллекции без такого поля ничего не меняется.
+    """
+    if "hidden" not in fields or "recipient_uid" not in fields:
+        return
+    where.append("(IFNULL(hidden, 0) = 0 OR recipient_uid = ?)")
+    args.append(uid)
+
+
+def build_get(table: str, fields: dict, rid: str, groups: frozenset, scope: str,
+              uid: str = ""):
+    """SELECT одной записи по номеру с теми же правилами, что у списка.
+
+    None — запись человеку не видна при любом номере (без пары, чужой профиль).
+    """
+    if scope == "public":
+        return f"SELECT * FROM {table} WHERE id = ?", [rid]
+    if scope == "self":
+        if not uid or rid != uid:
+            return None
+        return f"SELECT * FROM {table} WHERE id = ?", [rid]
+    if not groups:
+        return None
+    marks = ", ".join("?" for _ in groups)
+    where = ["id = ?", f"group_id IN ({marks})"]
+    args = [rid, *sorted(groups)]
+    _hide_from_others(fields, uid, where, args)
+    return f"SELECT * FROM {table} WHERE {' AND '.join(where)}", args
+
+
 def build_list(table: str, fields: dict, conds: list, groups: frozenset, sort: str,
                page: int, per_page: int, sortable: set, scope: str = "group",
                uid: str = ""):
@@ -187,6 +220,9 @@ def build_list(table: str, fields: dict, conds: list, groups: frozenset, sort: s
                 pass
         if kind == "bool":
             val = 1 if val in (True, "true") else 0
+            # Пустое булево PocketBase читает как false: без IFNULL условие
+            # `hidden != true` теряло бы записи, где поля ещё нет.
+            field = f"IFNULL({field}, 0)"
         if op == "~":
             where.append(f"{field} LIKE ?")
             val = f"%{val}%"
@@ -197,6 +233,7 @@ def build_list(table: str, fields: dict, conds: list, groups: frozenset, sort: s
         marks = ", ".join("?" for _ in groups)
         where.append(f"group_id IN ({marks})")
         args.extend(sorted(groups))
+        _hide_from_others(fields, uid, where, args)
     elif scope == "self":
         where.append("id = ?")
         args.append(uid)

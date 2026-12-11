@@ -57,7 +57,16 @@ class GiftMemo {
     this.place = '',
     this.date,
     this.state = '',
+    this.id = '',
+    this.hidden = false,
   });
+
+  /// Номер записи `gifts`: по нему подарок убирают с полки и возвращают.
+  final String id;
+
+  /// Получатель убрал подарок с полки. Такую запись сервер отдаёт только
+  /// ему самому.
+  final bool hidden;
 
   final String giftKey;
 
@@ -117,6 +126,8 @@ DateTime? _memoDate(Object? raw) {
 String _memoText(Object? raw) => (raw ?? '').toString().trim();
 
 GiftMemo _memoOf(Map<String, dynamic> r) => GiftMemo(
+      id: _memoText(r['id']),
+      hidden: isHiddenGift(r),
       giftKey: (r['gift_key'] ?? '').toString(),
       sentAt: _memoDate(r['created']),
       senderUid: _memoText(r['sender_uid']),
@@ -133,11 +144,13 @@ GiftMemo _memoOf(Map<String, dynamic> r) => GiftMemo(
 ///
 /// Записи без даты уходят вниз: у мигрированных из Firebase `created` бывает
 /// пустым, и ронять из-за них порядок остальных незачем.
-List<GiftMemo> memosOfKey(List<Map<String, dynamic>> records, String key) {
-  final out = records
-      .where((r) => (r['gift_key'] ?? '').toString() == key)
-      .map(_memoOf)
-      .toList();
+List<GiftMemo> memosOfKey(List<Map<String, dynamic>> records, String key) =>
+    _newestFirst(records
+        .where((r) => (r['gift_key'] ?? '').toString() == key)
+        .map(_memoOf)
+        .toList());
+
+List<GiftMemo> _newestFirst(List<GiftMemo> out) {
   out.sort((a, b) {
     final ad = a.sentAt, bd = b.sentAt;
     if (ad == null && bd == null) return 0;
@@ -147,6 +160,47 @@ List<GiftMemo> memosOfKey(List<Map<String, dynamic>> records, String key) {
   });
   return out;
 }
+
+/// Убран ли подарок с полки. Булево из PocketBase приходит и строкой.
+bool isHiddenGift(Map<String, dynamic> r) {
+  final v = r['hidden'];
+  return v == true || v == 'true' || v == 1;
+}
+
+/// Подарки, которые стоят на полке: всё, кроме убранных получателем.
+List<Map<String, dynamic>> shownGiftRecords(
+        List<Map<String, dynamic>> records) =>
+    records.where((r) => !isHiddenGift(r)).toList();
+
+/// Убранные с полки подарки — для списка «Скрытые», свежие сверху.
+List<GiftMemo> hiddenGiftMemos(List<Map<String, dynamic>> records) =>
+    _newestFirst(records.where(isHiddenGift).map(_memoOf).toList());
+
+/// Номера всех подарков на полке от одного дарителя: «убрать все подарки
+/// от него» одним нажатием, а не по одному виду.
+List<String> shownGiftIdsFrom(
+    List<Map<String, dynamic>> records, String senderUid) {
+  if (senderUid.isEmpty) return const [];
+  return [
+    for (final r in records)
+      if (!isHiddenGift(r) &&
+          _memoText(r['sender_uid']) == senderUid &&
+          _memoText(r['id']).isNotEmpty)
+        _memoText(r['id']),
+  ];
+}
+
+/// Те же записи, где у [ids] отметка «убран» стоит как [hidden]. Полка
+/// меняется сразу, не дожидаясь перечитывания с сервера.
+List<Map<String, dynamic>> withHiddenFlag(
+  List<Map<String, dynamic>> records,
+  Set<String> ids, {
+  required bool hidden,
+}) =>
+    [
+      for (final r in records)
+        ids.contains(_memoText(r['id'])) ? {...r, 'hidden': hidden} : r,
+    ];
 
 /// Сколько подарков на полке хранят слова — по этому числу профиль решает,
 /// подсказывать ли, что полку можно открыть.

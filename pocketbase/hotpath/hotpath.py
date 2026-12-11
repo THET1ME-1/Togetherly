@@ -65,7 +65,7 @@ import restore_keys
 from push_texts import пуш
 from fastapi.responses import (ORJSONResponse, JSONResponse, Response,
                                FileResponse)
-from sqlite_read import FieldsCache, ReadyCache, build_list, meta_first, serialize
+from sqlite_read import FieldsCache, ReadyCache, build_get, build_list, meta_first, serialize
 
 log = logging.getLogger("hotpath")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -4995,18 +4995,12 @@ def _sqlite_list_sync(col, conds, uid, groups, sort, page, per_page, skip_total)
 
 def _sqlite_get_sync(col, rid, uid, groups):
     collection_id, fields = _fields_of(col)
-    if SQLITE_READ[col] == "public":
-        sql, args = f"SELECT * FROM {col} WHERE id = ?", [rid]
-    elif SQLITE_READ[col] == "self":
-        if not uid or rid != uid:
-            return None  # чужой профиль PocketBase прячет тем же 404
-        sql, args = f"SELECT * FROM {col} WHERE id = ?", [rid]
-    elif not groups:
+    # Чужой профиль, человек без пары и убранный с полки чужой подарок —
+    # тот же 404, что у PocketBase.
+    query = build_get(col, fields, rid, groups, SQLITE_READ[col], uid)
+    if query is None:
         return None
-    else:
-        marks = ", ".join("?" for _ in groups)
-        sql = f"SELECT * FROM {col} WHERE id = ? AND group_id IN ({marks})"
-        args = [rid, *sorted(groups)]
+    sql, args = query
     with _lite_read_lock:
         cur = lite_read.execute(sql, args)
         names = [d[0] for d in cur.description]

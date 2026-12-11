@@ -42,9 +42,11 @@ import 'settings_hub.dart';
 import 'storage.dart';
 import 'evening_reminder.dart';
 import 'chat_pins.dart';
+import 'gift_shelf.dart';
 
 const Map<String, String> kZhStrings = {
   ...dateHelpersZh,
+  ...giftShelfZh,
   ...hourRanksZh,
   ...loginMethodsZh,
   ...feedbackZh,
