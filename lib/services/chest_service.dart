@@ -361,7 +361,8 @@ ChestOpenResult parseChestOpen(Map<String, dynamic>? j) {
     return ChestOpenResult(ok: false, error: (j['error'] ?? 'internal').toString(), left: (j['left'] as num?)?.toInt());
   }
   final raw = j['prize'];
-  final prize = raw is Map ? ChestPrize.fromJson({...Map<String, dynamic>.from(raw), 'weight': 0}) : null;
+  // Вес и редкость сервер присылает с 11.12.2026; старый не слал — ноль.
+  final prize = raw is Map ? ChestPrize.fromJson({'weight': 0, ...Map<String, dynamic>.from(raw)}) : null;
   return ChestOpenResult(
     ok: prize != null,
     prize: prize,

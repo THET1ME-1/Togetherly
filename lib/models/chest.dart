@@ -459,6 +459,31 @@ List<double> chestHoldSpot(List<double> last, {required double endSeconds, requi
 /// карточке «Поделиться».
 final List<double> kChestPrizeRest = kChestPrizeTrack.lastWhere((s) => s != null)!;
 
+/// Где приз лежит на карточке «Поделиться»: последний кадр дорожки, где он
+/// крупнее всего. Просто последний кадр годится только обычному сундуку: у
+/// зимнего телевизора приз в конце открытия сжимается и улетает, и на карточке
+/// выходил крошкой на антенне (скрин 11.12.2026).
+List<double> chestShareSpot(List<List<double>?> track) {
+  List<double>? best;
+  for (final s in track) {
+    if (s != null && (best == null || s[2] >= best[2])) best = s;
+  }
+  return best ?? kChestPrizeRest;
+}
+
+/// Выпавший приз с шансом и редкостью из таблицы сундука. Ответ открытия
+/// таблицу не повторяет: старый сервер не слал редкость, и любой приз на
+/// карточке выходил «обычным» с «Шансом 0%». Только что полученной рамки в
+/// таблице уже нет (своё не разыгрывается) — тогда остаётся ответ сервера.
+ChestPrize chestPrizeInTable(ChestPrize prize, List<ChestPrize> odds) {
+  for (final p in odds) {
+    if (p.key == prize.key) {
+      return ChestPrize(key: prize.key, kind: prize.kind, amount: prize.amount, weight: p.weight, tier: p.tier);
+    }
+  }
+  return prize;
+}
+
 /// Ярус приза на карточке «Поделиться»: ключ строки и выделять ли его
 /// заливкой. Плюс — «Главный приз», как в списке шансов; легендарное тоже
 /// выделено — им и хвастаются.

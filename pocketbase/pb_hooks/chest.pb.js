@@ -626,6 +626,11 @@ routerAdd("POST", "/api/chest/open", (e) => {
         if (!it[3] || w <= 0) { frameSpare += w; continue; }
         frameOdds.push([it[0], it[1], 0, w, it[2], it[4]]);
       }
+      // Редкость приза — в ответ открытия: без неё карточка «Поделиться»
+      // подписывала любой приз «обычным» (11.12.2026).
+      const tierOf = {};
+      for (let i = 0; i < ODDS.length; i++) tierOf[ODDS[i][0]] = ODDS[i][4];
+      for (let i = 0; i < frameOdds.length; i++) tierOf[frameOdds[i][0]] = frameOdds[i][4];
 
       const pool = [];
       let total = 0;
@@ -732,7 +737,7 @@ routerAdd("POST", "/api/chest/open", (e) => {
         s: 200,
         b: {
           ok: true, repeated: false,
-          prize: { key: prize[0], kind: prize[1], amount: prize[2] },
+          prize: { key: prize[0], kind: prize[1], amount: prize[2], weight: prize[3], tier: tierOf[prize[0]] || "common" },
           left: Math.max(0, PER_DAY - today - (fromJar ? 0 : 1)),
           coins: user.getInt("coins") || 0,
           plus: user.getBool("plus"),

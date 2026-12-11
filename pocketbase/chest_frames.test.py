@@ -159,6 +159,10 @@ def main():
             continue
         pr = op["prize"]
         got.append(pr["key"])
+        # Без редкости и веса карточка «Поделиться» писала «обычный» и «шанс 0%»
+        # (11.12.2026).
+        check(f"в ответе открытия {i + 1} есть редкость и вес",
+              pr.get("tier") in ("common", "rare", "legendary") and (pr.get("weight") or 0) > 0, str(pr))
         if pr["kind"] == "frame":
             check("выпавшая рамка записана во владение",
                   f"frame:{pr['key']}" in (op.get("ownedFeatures") or []), str(op.get("ownedFeatures")))

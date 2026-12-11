@@ -109,7 +109,7 @@ class ChestShareCard extends StatelessWidget {
                               ),
                               ChestPrizeFlight(
                                 prize: prize,
-                                spot: track == null ? kChestPrizeRest : track!.lastWhere((s) => s != null)!,
+                                spot: chestShareSpot(track ?? kChestPrizeTrack),
                                 stage: _chest,
                                 peak: track == null ? null : ChestPrizeFlight.trackPeak(track!),
                               ),

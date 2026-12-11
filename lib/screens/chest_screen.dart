@@ -1591,7 +1591,8 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   /// «Поделиться» выпавшим призом: карточка с подписью Togetherly вместо
   /// скриншота экрана (просьба владельца, 07.10.2026).
   Widget _shareButton(ColorScheme cs, _Slot slot) {
-    final prize = slot.opening!;
+    // Шанс и редкость — из таблицы этого сундука, как в списке шансов.
+    final prize = chestPrizeInTable(slot.opening!, _odds);
     return FilledButton.tonalIcon(
       onPressed: () => Navigator.of(context).push(
         MaterialPageRoute(
