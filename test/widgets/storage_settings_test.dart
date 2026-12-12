@@ -17,7 +17,7 @@ String _size(int bytes) =>
     storageSizeLabel(bytes, LocaleService.instance.language.code);
 
 class _Fake {
-  final sizes = {StorageBucket.pictures: 300 * _mb, StorageBucket.media: 40 * _mb};
+  final sizes = {StorageBucket.pictures: 300 * _mb, StorageBucket.media: 40 * _mb, StorageBucket.chatFiles: 7 * _mb};
   final cleared = <StorageBucket>[];
 
   StorageUsage usage() => StorageUsage(
@@ -59,8 +59,10 @@ void main() {
     expect(find.text(trKey('mem.media')), findsOneWidget);
     expect(find.text(_size(300 * _mb)), findsOneWidget);
     expect(find.text(_size(40 * _mb)), findsOneWidget);
+    expect(find.text(trKey('mem.chatFiles')), findsOneWidget);
+    expect(find.text(_size(7 * _mb)), findsOneWidget);
     expect(
-      find.text(trKey('mem.used').replaceAll('{size}', _size(340 * _mb))),
+      find.text(trKey('mem.used').replaceAll('{size}', _size(347 * _mb))),
       findsOneWidget,
     );
     expect(find.text(trKey('mem.note')), findsOneWidget);
@@ -90,7 +92,7 @@ void main() {
       find.text(trKey('mem.freed').replaceAll('{size}', _size(300 * _mb))),
       findsOneWidget,
     );
-    expect(StorageUsage.instance.total.value, 40 * _mb);
+    expect(StorageUsage.instance.total.value, 47 * _mb);
   });
 
   testWidgets('отказ в подтверждении ничего не стирает', (tester) async {
@@ -107,7 +109,7 @@ void main() {
     expect(find.text(_size(40 * _mb)), findsOneWidget);
   });
 
-  testWidgets('«Очистить всё» стирает обе части', (tester) async {
+  testWidgets('«Очистить всё» стирает все части', (tester) async {
     _phone(tester);
     await tester.pumpWidget(_page(const StorageSettingsBody()));
     await tester.pumpAndSettle();
@@ -118,7 +120,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.cleared.toSet(), StorageBucket.values.toSet());
-    expect(find.text(trKey('mem.empty')), findsNWidgets(2));
+    expect(find.text(trKey('mem.empty')), findsNWidgets(3));
   });
 
   testWidgets('пустое не предлагает очистку', (tester) async {
@@ -141,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text(trKey('mem.used').replaceAll('{size}', _size(340 * _mb))),
+      find.text(trKey('mem.used').replaceAll('{size}', _size(347 * _mb))),
       findsOneWidget,
     );
     await tester.tap(find.text(trKey('mem.title')));
@@ -150,7 +152,7 @@ void main() {
     await StorageUsage.instance.clear([StorageBucket.pictures]);
     await tester.pump();
     expect(
-      find.text(trKey('mem.used').replaceAll('{size}', _size(40 * _mb))),
+      find.text(trKey('mem.used').replaceAll('{size}', _size(47 * _mb))),
       findsOneWidget,
     );
   });

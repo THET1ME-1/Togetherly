@@ -45,8 +45,9 @@ import '../widgets/chat/bottom_stick.dart';
 import '../widgets/chat/pinned_bar.dart';
 import '../widgets/chat/send_mic_button.dart';
 import '../widgets/chat/chat_haptics.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../services/chat/auto_download.dart';
+import '../services/offline/media_file_fetch.dart';
+import '../services/pb_media_service.dart';
 import '../models/chat_attachment.dart';
 import '../services/chat/chat_attach_flow.dart';
 import '../services/chat/chat_limits.dart';
@@ -449,6 +450,11 @@ class _ChatScreenState extends State<ChatScreen> {
     _captureUnreadAnchor();
     _watchPartnerReads();
     _chat.ensureMember(_groupId);
+    // Скачанные файлы чата старше срока из «Память телефона» уходят.
+    unawaited(() async {
+      final p = await AutoDownloadPrefs.load();
+      await pruneOlderThan(await ChatFileService.filesDir(), p.keep);
+    }());
     _watchPins();
     _loadBackground();
     _loadSavedScroll();
@@ -1791,13 +1797,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Окно перед отправкой и сама отправка: альбомом — одним сообщением,
   /// иначе каждое отдельно; ответ цепляется к первому.
   Future<void> _previewAndSend(List<PickedMedia> media) async {
-    final prefs = await SharedPreferences.getInstance();
-    final net = await Connectivity().checkConnectivity();
+    // Качество по умолчанию — из «Память телефона → Отправлять»; в окне его
+    // можно поменять для этой отправки.
+    final prefs = await AutoDownloadPrefs.load();
+    final net = await currentChatNet();
     if (!mounted) return;
-    final quality = resolveChatQuality(
-      saved: prefs.getString(kChatQualityPrefsKey),
-      onMobile: net.contains(ConnectivityResult.mobile) && !net.contains(ConnectivityResult.wifi),
-    );
+    final quality = prefs.quality.resolve(onMobile: net == ChatNet.mobile || net == ChatNet.roaming);
     final res = await openAttachPreview(
       context,
       items: media,
@@ -1806,7 +1811,6 @@ class _ChatScreenState extends State<ChatScreen> {
       scheme: ProfileTheme.themeFor(_t).colorScheme,
     );
     if (res == null || !mounted) return;
-    if (res.quality != quality) await prefs.setString(kChatQualityPrefsKey, res.quality.name);
     final reply = _replyingTo;
     setState(() => _replyingTo = null);
     var first = true;
@@ -2011,6 +2015,45 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     if (id == null && mounted) _toast(LocaleService.current.chatSendFailed);
     if (mounted) _jumpToBottom();
+  }
+
+  // ── «Скачивать сразу» ───────────────────────────────────────────────────────
+
+  /// Сообщения, которые уже проверены на автозагрузку за этот вход в чат.
+  final Set<String> _prefetched = {};
+  AutoDownloadPrefs? _autoPrefs;
+  ChatNet? _net;
+  DateTime _netAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Вложения партнёра качаются сразу, когда пузырь появился на экране, —
+  /// по правилам сети из «Память телефона». Своё и так на телефоне.
+  void _maybePrefetch(ChatMsg msg) {
+    if (msg.uid == _myUid || msg.deleted || !msg.hasAttachments) return;
+    if (!_prefetched.add(msg.id)) return;
+    unawaited(_prefetch(msg));
+  }
+
+  Future<void> _prefetch(ChatMsg msg) async {
+    final p = _autoPrefs ??= await AutoDownloadPrefs.load();
+    if (_net == null || DateTime.now().difference(_netAt) > const Duration(minutes: 1)) {
+      _net = await currentChatNet();
+      _netAt = DateTime.now();
+    }
+    final net = _net!;
+    for (final a in msg.attachments) {
+      if (!a.isUploaded || !p.allows(a.kind, a.size, net)) continue;
+      switch (a.kind) {
+        case ChatAttachKind.photo:
+          await StorageImage.prefetch(a.url);
+        case ChatAttachKind.file:
+          await ChatFileService.instance.prefetch(msg.id, a);
+        case ChatAttachKind.video || ChatAttachKind.audio:
+          final src = await PbMediaService.instance.resolveUrlAuthed(a.url);
+          if (src != null && src.isNotEmpty) await cachedMediaPath(a.url, src);
+        default:
+          break;
+      }
+    }
   }
 
   /// Потоки точек живого места — по сообщению, чтобы перестройка пузыря не
@@ -3931,6 +3974,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // Сообщение из одних эмодзи (1–3) рисуем крупно и БЕЗ пузыря (как в
     // мессенджерах). Не трогаем удалённые, с пином, ответом или своей мордочкой.
+    _maybePrefetch(msg);
     // Фото и видео сообщения — альбомом во весь пузырь.
     final media = msg.deleted
         ? const <ChatAttachment>[]

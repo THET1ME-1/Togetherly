@@ -9,6 +9,7 @@ import '../../models/memory_media.dart';
 import '../../services/media_save_queue.dart';
 import '../../services/media_share.dart';
 import '../../services/network/server_route.dart';
+import '../../services/offline/media_file_cache.dart';
 import '../../services/pb_media_service.dart';
 import '../../theme/profile_theme.dart';
 import '../../widgets/chat/attach/album_grid.dart' show MediaTile, chatMediaHeroTag;
@@ -542,7 +543,13 @@ class _VideoPageState extends State<_VideoPage> {
     final a = widget.att;
     try {
       VideoPlayerController c;
-      if (a.isUploaded) {
+      // Скачано заранее («Скачивать сразу») — играем с диска, без сети.
+      final cached = a.isUploaded
+          ? await OfflineMediaCacheManager.instance.getFileFromCache(a.url).catchError((_) => null)
+          : null;
+      if (cached != null && cached.file.existsSync()) {
+        c = VideoPlayerController.file(File(cached.file.path));
+      } else if (a.isUploaded) {
         final src = await PbMediaService.instance.resolveUrlAuthed(a.url);
         if (src == null || src.isEmpty) throw StateError('нет адреса');
         c = VideoPlayerController.networkUrl(Uri.parse(ServerRoute.instance.forNative(src)));

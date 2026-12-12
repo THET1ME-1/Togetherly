@@ -5,6 +5,7 @@ import '../../services/locale_service.dart';
 import '../../services/offline/storage_usage.dart';
 import '../common/app_dialog.dart';
 import '../settings_scaffold.dart';
+import 'chat_storage_section.dart';
 
 String _size(int bytes) =>
     storageSizeLabel(bytes, LocaleService.instance.language.code);
@@ -53,7 +54,11 @@ class _StorageSettingsRowState extends State<StorageSettingsRow> {
 /// Стирается только скачанное из сети, поэтому подтверждение говорит одно:
 /// без интернета эти файлы не откроются, пока не скачаются снова.
 class StorageSettingsBody extends StatefulWidget {
-  const StorageSettingsBody({super.key});
+  const StorageSettingsBody({super.key, this.showChat = true});
+
+  /// Раздел чата (автозагрузка, срок, качество). В тестах экрана без prefs
+  /// его можно убрать.
+  final bool showChat;
 
   @override
   State<StorageSettingsBody> createState() => _StorageSettingsBodyState();
@@ -153,6 +158,7 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
     const all = StorageBucket.values;
     final total = _sizeOf(all);
     final hasAny = _sizes != null && total > 0;
+    final showChat = widget.showChat;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -171,6 +177,13 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
             icon: Icons.video_library_rounded,
             title: trKey('mem.media'),
             hint: trKey('mem.mediaHint'),
+          ),
+          _part(
+            context,
+            bucket: StorageBucket.chatFiles,
+            icon: Icons.description_rounded,
+            title: trKey('mem.chatFiles'),
+            hint: trKey('mem.chatFilesHint'),
           ),
         ]),
         const SizedBox(height: 20),
@@ -200,6 +213,8 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
             ),
           ),
         ),
+        // Чат: сколько держать скачанное, что качать сразу, как отправлять.
+        if (showChat) const ChatStorageSection(),
       ],
     );
   }

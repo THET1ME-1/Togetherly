@@ -6,9 +6,6 @@ import 'picked_media.dart';
 /// Правила пути «выбрал → окно отправки → сообщения» (скрепка, 12.12.2026).
 /// Сам путь с окнами живёт в экране чата, здесь — то, что решается без них.
 
-/// Ключ prefs последнего выбора «Чётко / Экономно».
-const kChatQualityPrefsKey = 'chat_attach_quality';
-
 PendingAttachment pendingFromPicked(PickedMedia m) => PendingAttachment(
       kind: m.isVideo ? ChatAttachKind.video : ChatAttachKind.photo,
       path: m.path,
@@ -79,12 +76,4 @@ PendingAttachment pendingFromFile(PickedFile f, {String mime = '', int ms = 0, S
         ? ChatAttachment(kind: kind, title: title, artist: artist, ms: ms)
         : null,
   );
-}
-
-/// Качество по умолчанию: последний выбор человека, без него — по сети.
-ChatQuality resolveChatQuality({required String? saved, required bool onMobile}) {
-  for (final q in ChatQuality.values) {
-    if (q.name == saved) return q;
-  }
-  return defaultChatQuality(onMobile: onMobile);
 }

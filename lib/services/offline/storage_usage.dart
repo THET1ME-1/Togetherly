@@ -27,6 +27,9 @@ enum StorageBucket {
 
   /// Ролики воспоминаний и голосовые.
   media,
+
+  /// Файлы из чата, скачанные для открытия (`cache/chat_files`).
+  chatFiles,
 }
 
 class StorageUsage {
@@ -122,6 +125,8 @@ class StorageUsage {
         ];
       case StorageBucket.media:
         return [p.join(temp, OfflineMediaCacheManager.key)];
+      case StorageBucket.chatFiles:
+        return [p.join(temp, 'chat_files')];
     }
   }
 
@@ -142,6 +147,11 @@ class StorageUsage {
         await DefaultCacheManager().emptyCache();
       case StorageBucket.media:
         await OfflineMediaCacheManager.instance.emptyCache();
+      case StorageBucket.chatFiles:
+        // Своя папка без базы записей — стирается целиком. Неотправленные
+        // файлы лежат в другой (`chat_outbox`) и не трогаются.
+        final dir = Directory(p.join((await getTemporaryDirectory()).path, 'chat_files'));
+        if (await dir.exists()) await dir.delete(recursive: true);
     }
   }
 }

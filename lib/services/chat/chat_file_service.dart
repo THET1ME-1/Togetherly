@@ -45,20 +45,29 @@ class ChatFileService {
   Future<ChatFileOpen> open(String messageId, ChatAttachment a) =>
       _running[messageId] ??= _open(messageId, a).whenComplete(() => _running.remove(messageId));
 
+  /// «Скачивать сразу»: файл ложится в кэш заранее, открытие пойдёт с диска.
+  Future<bool> prefetch(String messageId, ChatAttachment a) async {
+    if (_running.containsKey(messageId)) return false;
+    final f = await _ensureLocal(messageId, a).whenComplete(() => _setProgress(messageId, null));
+    return f != null;
+  }
+
+  Future<File?> _ensureLocal(String messageId, ChatAttachment a) async {
+    final file = File('${(await filesDir()).path}/${chatFileRelPath(a.url, a.name)}');
+    final ready = await file.exists() && (a.size <= 0 || await file.length() == a.size);
+    if (ready) return file;
+    await file.parent.create(recursive: true);
+    if (a.isUploaded) return await _download(messageId, a, file) ? file : null;
+    // Ещё не отправленный — копия с телефона: чужому приложению отдаём
+    // только свою папку кэша.
+    await File(a.url).copy(file.path);
+    return file;
+  }
+
   Future<ChatFileOpen> _open(String messageId, ChatAttachment a) async {
     try {
-      final file = File('${(await filesDir()).path}/${chatFileRelPath(a.url, a.name)}');
-      final ready = await file.exists() && (a.size <= 0 || await file.length() == a.size);
-      if (!ready) {
-        await file.parent.create(recursive: true);
-        if (a.isUploaded) {
-          if (!await _download(messageId, a, file)) return ChatFileOpen.failed;
-        } else {
-          // Ещё не отправленный — копия с телефона: чужому приложению
-          // отдаём только свою папку кэша.
-          await File(a.url).copy(file.path);
-        }
-      }
+      final file = await _ensureLocal(messageId, a);
+      if (file == null) return ChatFileOpen.failed;
       final r = await _channel.invokeMethod<String>('open', {'path': file.path, 'mime': a.mime});
       return switch (r) {
         'ok' => ChatFileOpen.ok,

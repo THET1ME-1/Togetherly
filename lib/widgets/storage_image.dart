@@ -76,6 +76,25 @@ class StorageImage extends StatefulWidget {
     if (_onDisk.length > _onDiskLimit) _onDisk.remove(_onDisk.keys.first);
   }
 
+  /// Скачать снимок в кэш заранее тем же ключом, что у показа: «Скачивать
+  /// сразу» в чате. Уже лежит — ничего не делает. true — снимок на диске.
+  static Future<bool> prefetch(String ref) async {
+    final key = 'v2|$ref';
+    try {
+      final hit = await _cache.getFileFromCache(key).timeout(const Duration(seconds: 3));
+      if (hit != null && hit.file.existsSync()) return true;
+      final url = PbMediaService().needsFileToken(ref)
+          ? await (debugResolve ?? PbMediaService().resolveUrlAuthed)(ref)
+          : ref;
+      if (url == null || url.isEmpty) return false;
+      final got = await _cache.downloadFile(url, key: key);
+      _remember(key, got.file.path);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   State<StorageImage> createState() => _StorageImageState();
 }

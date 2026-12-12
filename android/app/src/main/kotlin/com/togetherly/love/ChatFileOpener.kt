@@ -23,6 +23,13 @@ class ChatFileOpener(private val activity: () -> Activity?) : MethodChannel.Meth
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        // «В роуминге» для автозагрузки чата: разрешений не требует.
+        if (call.method == "roaming") {
+            val host = activity() ?: return result.success(false)
+            val tm = host.getSystemService(android.content.Context.TELEPHONY_SERVICE)
+                as? android.telephony.TelephonyManager
+            return result.success(try { tm?.isNetworkRoaming == true } catch (_: Exception) { false })
+        }
         if (call.method != "open") return result.notImplemented()
         val path = call.argument<String>("path") ?: return result.error("ARGS", "path", null)
         val host = activity() ?: return result.success("no_activity")

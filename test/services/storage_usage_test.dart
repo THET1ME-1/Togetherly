@@ -55,7 +55,7 @@ void main() {
 
   group('очистка', () {
     test('отдаёт освобождённое, итог раздела обновляется', () async {
-      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200};
+      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200, StorageBucket.chatFiles: 0};
       final cleared = <StorageBucket>[];
       final usage = StorageUsage(
         measureBucket: (bucket) async => sizes[bucket]!,
@@ -68,6 +68,7 @@ void main() {
       expect(await usage.measure(), {
         StorageBucket.pictures: 300,
         StorageBucket.media: 200,
+        StorageBucket.chatFiles: 0,
       });
       expect(usage.total.value, 500);
 
@@ -75,12 +76,13 @@ void main() {
       expect(cleared, [StorageBucket.pictures]);
       expect(usage.total.value, 220);
 
+      // Пустая часть после очистки — 20 (заглушка), освобождённого у неё нет.
       expect(await usage.clear(StorageBucket.values), 180);
-      expect(usage.total.value, 40);
+      expect(usage.total.value, 60);
     });
 
     test('сбой очистки одной части не мешает другой', () async {
-      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200};
+      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200, StorageBucket.chatFiles: 0};
       final usage = StorageUsage(
         measureBucket: (bucket) async => sizes[bucket]!,
         clearBucket: (bucket) async {

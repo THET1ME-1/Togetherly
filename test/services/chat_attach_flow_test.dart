@@ -77,15 +77,4 @@ void main() {
     });
   });
 
-  group('качество', () {
-    test('выбор человека запоминается и важнее сети', () {
-      expect(resolveChatQuality(saved: 'economy', onMobile: false), ChatQuality.economy);
-      expect(resolveChatQuality(saved: 'sharp', onMobile: true), ChatQuality.sharp);
-    });
-    test('без выбора — по сети: мобильная экономит', () {
-      expect(resolveChatQuality(saved: null, onMobile: true), ChatQuality.economy);
-      expect(resolveChatQuality(saved: null, onMobile: false), ChatQuality.sharp);
-      expect(resolveChatQuality(saved: 'мусор', onMobile: false), ChatQuality.sharp);
-    });
-  });
 }
