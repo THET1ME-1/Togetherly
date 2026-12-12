@@ -67,6 +67,14 @@ import '../services/live_location_service.dart';
 import '../widgets/chat/attach/place_bubble.dart';
 import 'chat/chat_place_screen.dart';
 import 'chat/media_viewer_screen.dart';
+import 'chat/chat_media_screen.dart';
+import 'settings_screen.dart' show SettingsPage;
+import '../models/memory_media.dart';
+import '../services/chat/chat_media_repo.dart';
+import '../services/media_save_queue.dart';
+import '../services/offline/storage_usage.dart';
+import '../widgets/memory_save/save_flow.dart';
+import '../widgets/settings/storage_settings.dart';
 import '../services/chat/attach_send_status.dart';
 import '../services/chat/chat_file_service.dart';
 import '../services/sound_clip_service.dart';
@@ -774,6 +782,85 @@ class _ChatScreenState extends State<ChatScreen> {
     ));
     if (found == null || !mounted) return;
     await _jumpTo(found);
+  }
+
+  /// «Медиа чата» из меню шапки.
+  Future<void> _openChatMedia() async {
+    final cs = ProfileTheme.themeFor(_t).colorScheme;
+    final repo = ChatMediaRepo.instance;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (ctx) => Theme(
+        data: ProfileTheme.themeFor(_t),
+        child: ChatMediaScreen(
+          myUid: _myUid,
+          scheme: cs,
+          loadCachedStats: () => repo.cachedStats(_groupId),
+          loadStats: () => repo.freshStats(_groupId),
+          loadPage: (tab, before) => repo.page(_groupId, tab, before: before),
+          phoneBytes: () async {
+            final all = await StorageUsage.instance.measure();
+            return all.values.fold<int>(0, (a, b) => a + b);
+          },
+          onOpenVisual: (msg, media, i) => openChatMediaViewer(
+            ctx,
+            messageId: msg.id,
+            items: media,
+            index: i,
+            author: msg.name,
+            at: DateTime.fromMillisecondsSinceEpoch(msg.ts),
+            caption: msg.caption,
+            mine: msg.uid == _myUid,
+            onToMemory: (a) => _attachmentToMemory(msg, a),
+          ),
+          onOpenFile: _openChatFile,
+          onPlay: (msg) {
+            final a = chatAudioOf(msg);
+            final v = msg.voice;
+            if (a != null) {
+              _playChatAudio(msg, a);
+            } else if (v != null) {
+              VoicePlayerService.instance.toggle(messageId: msg.id, url: v.url, knownDuration: v.duration);
+            }
+          },
+          onOpenPlace: (a) => launchUrl(mapsLinkFor(a.lat, a.lng, a.title, ios: Platform.isIOS),
+              mode: LaunchMode.externalApplication),
+          onDelete: (list) async {
+            final ok = await AppDialog.confirm(
+              ctx,
+              message: trKey('ca.deleteSelected').replaceAll('{n}', '${list.length}'),
+              confirmLabel: trKey('delete'),
+              destructive: true,
+            );
+            if (!ok) return false;
+            for (final m in list) {
+              await _chat.delete(groupId: _groupId, messageId: m.id);
+            }
+            return true;
+          },
+          onSave: (list) async {
+            await saveToGallery(
+              ctx,
+              title: trKey('ca.mediaTitle'),
+              items: [
+                for (final m in list)
+                  for (final (i, a) in [for (final a in m.attachments) if (a.isVisual && a.isUploaded) a].indexed)
+                    SaveItem(
+                      memoryId: 'chat_${m.id}',
+                      takenAt: DateTime.fromMillisecondsSinceEpoch(m.ts),
+                      file: MediaFile(
+                          ref: a.url,
+                          kind: a.kind == ChatAttachKind.video ? SaveKind.video : SaveKind.photo,
+                          index: i),
+                    ),
+              ],
+            );
+          },
+          onStorage: () => Navigator.of(ctx).push(MaterialPageRoute<void>(
+            builder: (_) => SettingsPage(scheme: cs, title: trKey('mem.title'), children: const [StorageSettingsBody()]),
+          )),
+        ),
+      ),
+    ));
   }
 
   Future<void> _jumpTo(ChatMsg m) async {
@@ -3197,8 +3284,19 @@ class _ChatScreenState extends State<ChatScreen> {
           if (v == 'look') _pickChatLook();
           if (v == 'quick') _pickQuickReaction();
           if (v == 'search') _openSearch();
+          if (v == 'media') _openChatMedia();
         },
         itemBuilder: (ctx) => [
+          PopupMenuItem<String>(
+            value: 'media',
+            child: Row(
+              children: [
+                Icon(Icons.perm_media_rounded, color: cs.primary, size: 20),
+                const SizedBox(width: 12),
+                Flexible(child: Text(trKey('ca.mediaTitle'))),
+              ],
+            ),
+          ),
           PopupMenuItem<String>(
             value: 'search',
             child: Row(
