@@ -72,10 +72,12 @@ void main() {
     expect(src('lib/screens/memory_lane/gallery.dart'),
         contains('blurred: widget.items[i].adult'));
     expect(src('lib/screens/memory_lane_screen.dart'), contains('adult: m.isAdult'));
-    // Превью ленты на главной и карта воспоминаний.
+    // Превью ленты на главной.
     expect(src('lib/screens/home/home_memory_preview.dart'),
         contains('AdultVeil('));
-    expect(src('lib/screens/memories_map_screen.dart'), contains('AdultVeil('));
+    // Совместная карта: у «18+» на метке нет фото вовсе — касанием по метке
+    // его не открыть, как в ленте.
+    expect(src('lib/models/pair_places.dart'), contains('if (m.isAdult) return null;'));
   });
 }
 
