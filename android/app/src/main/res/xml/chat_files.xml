@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Файлы из чата, которые открывает чужое приложение (ChatFileOpener.kt).
+     Только своя папка кэша, больше ничего. -->
+<paths>
+    <cache-path name="chat_files" path="chat_files/" />
+</paths>

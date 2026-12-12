@@ -172,6 +172,12 @@ class MainActivity : FlutterActivity() {
             GallerySaver.CHANNEL
         ).setMethodCallHandler(GallerySaver(applicationContext))
 
+        // Файл из чата — открыть системным приложением (ChatFileOpener.kt).
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            ChatFileOpener.CHANNEL
+        ).setMethodCallHandler(ChatFileOpener { if (isFinishing || isDestroyed) null else this })
+
         // Кусок песни к воспоминанию и подарку «Песня» (SoundClipper.kt)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

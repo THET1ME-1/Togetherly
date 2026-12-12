@@ -17,6 +17,12 @@ class VoicePlayback {
   final bool loading;
   final double speed;
 
+  /// Песня или аудиофайл из скрепки: по названию мини-плеер над лентой
+  /// понимает, что показывать. У голосового пусто — мини-плеера нет.
+  final String title;
+  final String artist;
+  final String cover;
+
   const VoicePlayback({
     this.messageId = '',
     this.position = Duration.zero,
@@ -24,7 +30,12 @@ class VoicePlayback {
     this.playing = false,
     this.loading = false,
     this.speed = 1.0,
+    this.title = '',
+    this.artist = '',
+    this.cover = '',
   });
+
+  bool get isTrack => messageId.isNotEmpty && title.isNotEmpty;
 
   /// Доля прослушанного 0..1 — по ней наливаются столбики волны.
   double get progress => duration.inMilliseconds <= 0
@@ -95,6 +106,9 @@ class VoicePlayerService extends ChangeNotifier {
     required String messageId,
     required String url,
     Duration? knownDuration,
+    String title = '',
+    String artist = '',
+    String cover = '',
   }) async {
     if (isCurrent(messageId)) {
       if (_state.playing) {
@@ -109,7 +123,11 @@ class VoicePlayerService extends ChangeNotifier {
       messageId: messageId,
       loading: true,
       duration: knownDuration ?? Duration.zero,
-      speed: _speed,
+      // Песню скоростью голосовых не ускоряем.
+      speed: title.isEmpty ? _speed : 1.0,
+      title: title,
+      artist: artist,
+      cover: cover,
     ));
     try {
       // Локальная запись играет с диска (сообщение ещё в очереди отправки),
@@ -135,7 +153,7 @@ class VoicePlayerService extends ChangeNotifier {
       } else {
         await _player.setFilePath(src);
       }
-      await _player.setSpeed(_speed);
+      await _player.setSpeed(title.isEmpty ? _speed : 1.0);
       await _player.play();
     } catch (e) {
       debugPrint('VoicePlayer.toggle($messageId) failed: $e');
@@ -199,5 +217,8 @@ extension on VoicePlayback {
         playing: playing ?? this.playing,
         loading: loading ?? this.loading,
         speed: speed ?? this.speed,
+        title: title,
+        artist: artist,
+        cover: cover,
       );
 }

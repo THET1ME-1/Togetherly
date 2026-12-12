@@ -210,7 +210,7 @@ class ChatMediaSender {
               name: item['name'] as String? ?? '',
               mime: item['mime'] as String? ?? '',
               size: size,
-              ms: base.ms,
+              ms: base.ms > 0 ? base.ms : (item['ms'] as num?)?.toInt() ?? 0,
               title: base.title,
               artist: base.artist,
             );

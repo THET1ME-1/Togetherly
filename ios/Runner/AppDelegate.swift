@@ -76,6 +76,7 @@ import WidgetKit
     setupAdCoverChannel(engineBridge.pluginRegistry)
     setupAgeSignalsChannel(engineBridge.pluginRegistry)
     setupTimeZoneChannel(engineBridge.pluginRegistry)
+    setupChatFileChannel(engineBridge.pluginRegistry)
     // Уведомления «А»: категории кнопок и досылка ответов из шторки.
     NotifCoverBridge.setup(engineBridge.pluginRegistry)
   }
@@ -1489,3 +1490,62 @@ enum SoundClipCore {
   }
 }
 // MARK: SoundClipCore end
+
+// MARK: - Файл из чата
+
+/// Канал `love_app/chat_file`: открыть файл из чата системным просмотром
+/// (скрепка, 12.12.2026). Что Quick Look умеет показать — показывает сам,
+/// остальное — меню «Открыть в…». Ответ как у Android: ok, missing, no_app.
+final class ChatFilePreview: NSObject, UIDocumentInteractionControllerDelegate {
+  static let shared = ChatFilePreview()
+  private var controller: UIDocumentInteractionController?
+
+  func documentInteractionControllerViewControllerForPreview(
+    _ controller: UIDocumentInteractionController
+  ) -> UIViewController {
+    ChatFilePreview.topController() ?? UIViewController()
+  }
+
+  func documentInteractionControllerDidEndPreview(_ controller: UIDocumentInteractionController) {
+    self.controller = nil
+  }
+
+  static func topController() -> UIViewController? {
+    let scene = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .first { $0.activationState == .foregroundActive }
+    var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+    while let shown = top?.presentedViewController { top = shown }
+    return top
+  }
+
+  func open(_ path: String) -> String {
+    guard FileManager.default.fileExists(atPath: path) else { return "missing" }
+    let doc = UIDocumentInteractionController(url: URL(fileURLWithPath: path))
+    doc.delegate = self
+    controller = doc
+    if doc.presentPreview(animated: true) { return "ok" }
+    guard let view = ChatFilePreview.topController()?.view else { return "no_app" }
+    let rect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+    return doc.presentOpenInMenu(from: rect, in: view, animated: true) ? "ok" : "no_app"
+  }
+}
+
+extension AppDelegate {
+  func setupChatFileChannel(_ registry: FlutterPluginRegistry) {
+    guard let messenger = registry
+      .registrar(forPlugin: "TogetherlyChatFile")?
+      .messenger()
+    else { return }
+    let channel = FlutterMethodChannel(name: "love_app/chat_file", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "open",
+            let path = (call.arguments as? [String: Any])?["path"] as? String
+      else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      DispatchQueue.main.async { result(ChatFilePreview.shared.open(path)) }
+    }
+  }
+}

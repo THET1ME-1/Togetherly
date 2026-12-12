@@ -55,6 +55,15 @@ import '../utils/safe_pick.dart';
 import '../widgets/chat/attach/attach_sheet.dart';
 import '../widgets/chat/attach/album_grid.dart';
 import 'chat/attach_preview_screen.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../models/chat_audio_queue.dart';
+import '../services/chat/attach_send_status.dart';
+import '../services/chat/chat_file_service.dart';
+import '../services/sound_clip_service.dart';
+import '../widgets/chat/attach/audio_bubble.dart';
+import '../widgets/chat/attach/file_bubble.dart';
+import '../widgets/chat/attach/mini_player_bar.dart';
 import '../widgets/chat/composer/chat_composer_bar.dart';
 import '../dict_strings.dart' show trKey;
 import '../widgets/chat/voice_bubble.dart';
@@ -977,6 +986,14 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted) return;
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return;
+    // Дослушали песню — следующая песня ниже по ленте, голосовые не трогаем.
+    final finished = _lastMessages.where((m) => m.id == id).firstOrNull;
+    if (finished != null && chatAudioOf(finished) != null) {
+      final nextSong = nextChatAudio(_lastMessages, finishedId: id);
+      final a = nextSong == null ? null : chatAudioOf(nextSong);
+      if (nextSong != null && a != null) await _playChatAudio(nextSong, a);
+      return;
+    }
     final next = nextUnheardVoice(_lastMessages, finishedId: id, myUid: _myUid);
     final voice = next?.voice;
     if (next == null || voice == null) return;
@@ -1718,8 +1735,137 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) _jumpToBottom();
   }
 
-  // Файл, место и песня — следующие задачи плана; пункты листа уже есть.
-  Future<void> _attachFile() async {}
+  /// «Файл»: любой файл системным окном, до 10 за раз, каждый отдельным
+  /// сообщением. Текст из поля ввода становится подписью последнего.
+  Future<void> _attachFile() async {
+    final picked = await safePick(
+      () => FilePicker.platform.pickFiles(allowMultiple: true, withData: false),
+    );
+    final files = [
+      for (final f in picked?.files ?? const <PlatformFile>[])
+        if (f.path != null) (path: f.path!, name: f.name, size: f.size),
+    ].take(10).toList();
+    if (files.isEmpty || !mounted) return;
+    final limits = await ChatLimits.instance.get();
+    final r = dropTooBig(files, maxBytes: limits.fileBytes);
+    if (r.tooBig > 0) {
+      ChatHaptics.error();
+      _toast(trKey('ca.fileTooBig').replaceAll('{mb}', '${limits.fileMb}'));
+    }
+    if (r.kept.isEmpty || !mounted) return;
+    final caption = _controller.text.trim();
+    if (caption.isNotEmpty) clearSentText(_controller, caption, () => mounted);
+    final reply = _replyingTo;
+    setState(() => _replyingTo = null);
+    ChatHaptics.send();
+    for (final (i, f) in r.kept.indexed) {
+      var pending = pendingFromFile(f);
+      if (pending.kind == ChatAttachKind.audio) {
+        // Название и длительность из самого файла: в ленте песня, а не
+        // «track_01.mp3» без времени.
+        try {
+          final p = await SoundClipService.instance.probe(f.path).timeout(const Duration(seconds: 5));
+          pending = pendingFromFile(f, ms: p.duration.inMilliseconds, title: p.title, artist: p.artist);
+        } catch (_) {}
+      }
+      final last = i == r.kept.length - 1;
+      final id = await _chat.sendAttachments(
+        groupId: _groupId,
+        senderName: widget.myDisplayName,
+        items: [pending],
+        caption: last ? caption : '',
+        replyToId: i == 0 ? reply?.id : null,
+        replyToName: i == 0 ? reply?.name : null,
+        replyToText: i == 0 && reply != null ? _replyQuoteText(reply) : null,
+      );
+      if (id == null && mounted) {
+        _toast(LocaleService.current.chatSendFailed);
+        break;
+      }
+    }
+    if (mounted) _jumpToBottom();
+  }
+
+  /// Открыть файл из ленты: скачать с кольцом в пузыре и отдать системе.
+  Future<void> _openChatFile(ChatMsg msg, ChatAttachment a) async {
+    ChatHaptics.tap();
+    final r = await ChatFileService.instance.open(msg.id, a);
+    if (!mounted) return;
+    switch (r) {
+      case ChatFileOpen.ok:
+        break;
+      case ChatFileOpen.noApp:
+        _toast(trKey('ca.fileNoApp'));
+      case ChatFileOpen.failed:
+        ChatHaptics.error();
+        _toast(trKey('ca.fileFailed'));
+    }
+  }
+
+  /// Песня или аудиофайл: одним плеером с голосовыми, чтобы не звучали разом.
+  Future<void> _playChatAudio(ChatMsg msg, ChatAttachment a) {
+    final song = a.kind == ChatAttachKind.song;
+    return VoicePlayerService.instance.toggle(
+      messageId: msg.id,
+      url: song ? a.preview : a.url,
+      knownDuration: a.ms > 0 ? Duration(milliseconds: a.ms) : null,
+      title: a.title.isNotEmpty ? a.title : a.name,
+      artist: a.artist,
+      cover: a.cover,
+    );
+  }
+
+  /// Пузырь файла, песни или аудио: цитата, сама карточка, подпись и время.
+  Widget _buildFileAudioContent(ChatMsg msg, ChatAttachment a, bool isMine, Color fg, Color metaColor) {
+    final caption = msg.caption.trim();
+    final bubbleMax = MediaQuery.sizeOf(context).width * (msg.reactions.isNotEmpty ? 0.6 : 0.72);
+    final width = (bubbleMax - 28).clamp(180.0, 300.0);
+    final isAudio = a.kind == ChatAttachKind.song || a.kind == ChatAttachKind.audio;
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (msg.replyToId != null) ...[
+            _buildReplyQuote(msg, isMine, fg),
+            const SizedBox(height: 6),
+          ],
+          if (isAudio)
+            AudioBubble(
+              att: a,
+              messageId: msg.id,
+              foreground: fg,
+              accent: _t.primary,
+              onPlay: () => _playChatAudio(msg, a),
+              onOpenLink: (u) => launchUrl(u, mode: LaunchMode.externalApplication),
+            )
+          else
+            ValueListenableBuilder<Map<String, double>>(
+              valueListenable: ChatFileService.instance.progress,
+              builder: (context, prog, _) => ListenableBuilder(
+                listenable: AttachSendStatus.instance,
+                builder: (context, _) {
+                  final send = isMine && !a.isUploaded ? AttachSendStatus.instance.of(msg.id) : null;
+                  return FileBubble(
+                    att: a,
+                    foreground: fg,
+                    progress: send?.progress ?? prog[msg.id] ?? (isMine && !a.isUploaded ? 0 : null),
+                    onOpen: () => _openChatFile(msg, a),
+                  );
+                },
+              ),
+            ),
+          if (caption.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            MdMessageText(caption, style: TextStyle(color: fg, fontSize: 15, height: 1.25)),
+          ],
+          const SizedBox(height: 4),
+          Align(alignment: Alignment.centerRight, child: _metaRow(msg, isMine, metaColor)),
+        ],
+      ),
+    );
+  }
   Future<void> _attachPlace() async {}
   Future<void> _attachSong() async {}
 
@@ -3075,6 +3221,25 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           Column(
             children: [
+              // Мини-плеер песни из скрепки: виден, пока она играет.
+              ListenableBuilder(
+                listenable: VoicePlayerService.instance,
+                builder: (context, _) {
+                  final st = VoicePlayerService.instance.state;
+                  return MiniPlayerBar(
+                    playback: st,
+                    scheme: ProfileTheme.themeFor(_t).colorScheme,
+                    onToggle: () => VoicePlayerService.instance.toggle(messageId: st.messageId, url: ''),
+                    onClose: VoicePlayerService.instance.stop,
+                    onTapTrack: () {
+                      final ctx = _keyFor(st.messageId).currentContext;
+                      if (ctx == null) return;
+                      Scrollable.ensureVisible(ctx,
+                          duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic, alignment: 0.5);
+                    },
+                  );
+                },
+              ),
               Expanded(
                 // Во время съёмки лента не рисуется: сверху всё равно стоит
                 // непрозрачный экран камеры, а список сообщений продолжал бы
@@ -3516,6 +3681,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final media = msg.deleted
         ? const <ChatAttachment>[]
         : [for (final a in msg.attachments) if (a.isVisual) a];
+    // Файл, песня или аудиофайл — своя карточка (место — своей задачей).
+    final fileAtt = msg.deleted
+        ? null
+        : msg.attachments
+            .where((a) => const {ChatAttachKind.file, ChatAttachKind.audio, ChatAttachKind.song}.contains(a.kind))
+            .firstOrNull;
 
     final double? bigEmoji =
         (msg.deleted ||
@@ -3615,6 +3786,8 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     } else if (media.isNotEmpty) {
       content = _buildMediaContent(msg, media, isMine, fg, metaColor);
+    } else if (fileAtt != null) {
+      content = _buildFileAudioContent(msg, fileAtt, isMine, fg, metaColor);
     } else if (bigEmoji != null) {
       // Крупные эмодзи + мета снизу. Цвета меты — серые (фон-то не пузырь).
       final meta = _t.textMuted;
