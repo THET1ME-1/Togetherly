@@ -1,0 +1,628 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+import '../../dict_strings.dart' show trKey;
+import '../../models/chat_attachment.dart';
+import '../../models/memory_media.dart';
+import '../../services/media_save_queue.dart';
+import '../../services/media_share.dart';
+import '../../services/network/server_route.dart';
+import '../../services/pb_media_service.dart';
+import '../../theme/profile_theme.dart';
+import '../../widgets/chat/attach/album_grid.dart' show MediaTile, chatMediaHeroTag;
+import '../../widgets/chat/chat_haptics.dart';
+import '../../widgets/memory_save/save_flow.dart';
+import '../../widgets/storage_image.dart';
+
+/// Просмотр фото и видео из чата — экран 8 макета: листание альбома, щипок и
+/// двойное касание приближают к точке, смахивание вниз закрывает, внизу
+/// полоска альбома, подпись и «Ответить», «Сохранить», «В воспоминания»,
+/// «Поделиться». Своё можно удалить из меню.
+Future<void> openChatMediaViewer(
+  BuildContext context, {
+  required String messageId,
+  required List<ChatAttachment> items,
+  required int index,
+  required String author,
+  required DateTime at,
+  String caption = '',
+  bool mine = false,
+  VoidCallback? onReply,
+  VoidCallback? onDelete,
+  Future<bool> Function(ChatAttachment a)? onToMemory,
+}) {
+  ChatHaptics.open();
+  return Navigator.of(context).push<void>(PageRouteBuilder(
+    opaque: false,
+    transitionDuration: const Duration(milliseconds: 320),
+    reverseTransitionDuration: const Duration(milliseconds: 260),
+    pageBuilder: (_, _, _) => MediaViewerScreen(
+      messageId: messageId,
+      items: items,
+      index: index,
+      author: author,
+      at: at,
+      caption: caption,
+      mine: mine,
+      onReply: onReply,
+      onDelete: onDelete,
+      onToMemory: onToMemory,
+    ),
+    transitionsBuilder: (_, anim, _, child) =>
+        FadeTransition(opacity: CurvedAnimation(parent: anim, curve: Curves.easeOutCubic), child: child),
+  ));
+}
+
+/// «вчера в 20:41», «сегодня в 9:05», «12.12 в 20:41».
+String viewerWhen(DateTime at, DateTime now) {
+  final t = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+  final day = DateTime(at.year, at.month, at.day);
+  final today = DateTime(now.year, now.month, now.day);
+  final diff = today.difference(day).inDays;
+  if (diff == 0) return trKey('ca.todayAt').replaceAll('{t}', t);
+  if (diff == 1) return trKey('ca.yesterdayAt').replaceAll('{t}', t);
+  final d = '${at.day.toString().padLeft(2, '0')}.${at.month.toString().padLeft(2, '0')}';
+  return trKey('chatDateAt').replaceAll('{d}', d).replaceAll('{t}', t);
+}
+
+class MediaViewerScreen extends StatefulWidget {
+  const MediaViewerScreen({
+    super.key,
+    required this.messageId,
+    required this.items,
+    required this.index,
+    required this.author,
+    required this.at,
+    this.caption = '',
+    this.mine = false,
+    this.onReply,
+    this.onDelete,
+    this.onToMemory,
+  });
+
+  final String messageId;
+  final List<ChatAttachment> items;
+  final int index;
+  final String author;
+  final DateTime at;
+  final String caption;
+  final bool mine;
+  final VoidCallback? onReply;
+  final VoidCallback? onDelete;
+  final Future<bool> Function(ChatAttachment a)? onToMemory;
+
+  @override
+  State<MediaViewerScreen> createState() => _MediaViewerScreenState();
+}
+
+class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTickerProviderStateMixin {
+  static const _bg = Color(0xFF120C0D);
+  late final PageController _pager = PageController(initialPage: widget.index);
+  late int _page = widget.index;
+
+  /// Смахивание вниз: сдвиг страницы, по нему тускнеет фон.
+  double _drag = 0;
+  bool _zoomed = false;
+  Offset? _down;
+  bool _dragging = false;
+  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
+    ..addListener(() => setState(() => _drag = _dragFrom * (1 - Curves.easeOutCubic.transform(_back.value))));
+  double _dragFrom = 0;
+
+  @override
+  void dispose() {
+    _pager.dispose();
+    _back.dispose();
+    super.dispose();
+  }
+
+  ChatAttachment get _current => widget.items[_page];
+
+  void _close() {
+    ChatHaptics.close();
+    Navigator.of(context).pop();
+  }
+
+  // Смахивание ловится сырыми касаниями, а не детектором: детектор спорил бы
+  // за жест со щипком и листанием. При приближении — выключено.
+  void _pointerDown(PointerDownEvent e) {
+    if (_zoomed) return;
+    _down = e.position;
+    _dragging = false;
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    final d = _down;
+    if (d == null || _zoomed) return;
+    final delta = e.position - d;
+    if (!_dragging) {
+      if (delta.dy.abs() > 14 && delta.dy.abs() > delta.dx.abs() * 1.4) {
+        _dragging = true;
+      } else {
+        return;
+      }
+    }
+    setState(() => _drag = delta.dy);
+  }
+
+  void _pointerUp(PointerUpEvent e) {
+    final was = _dragging;
+    _down = null;
+    _dragging = false;
+    if (!was) return;
+    if (_drag.abs() > 110) {
+      _close();
+      return;
+    }
+    _dragFrom = _drag;
+    _back.forward(from: 0);
+  }
+
+  Future<void> _save() async {
+    ChatHaptics.tap();
+    final a = _current;
+    await saveToGallery(
+      context,
+      title: widget.author,
+      items: [
+        SaveItem(
+          memoryId: 'chat_${widget.messageId}',
+          takenAt: widget.at,
+          file: MediaFile(ref: a.url, kind: a.kind == ChatAttachKind.video ? SaveKind.video : SaveKind.photo, index: _page),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _share() async {
+    ChatHaptics.tap();
+    final a = _current;
+    await shareMemoryMedia(
+      context,
+      files: [MediaFile(ref: a.url, kind: a.kind == ChatAttachKind.video ? SaveKind.video : SaveKind.photo, index: _page)],
+      takenAt: widget.at,
+    );
+  }
+
+  Future<void> _toMemory() async {
+    final f = widget.onToMemory;
+    if (f == null) return;
+    ChatHaptics.tap();
+    final ok = await f(_current);
+    if (!mounted) return;
+    if (ok) ChatHaptics.send();
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(trKey(ok ? 'ca.toMemoryDone' : 'ca.toMemoryFailed')),
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  Future<void> _more() async {
+    ChatHaptics.tap();
+    final del = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: const Color(0xFF231A1C),
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.delete_rounded, color: Color(0xFFFFB4AB)),
+          title: Text(trKey('delete'), style: const TextStyle(color: Color(0xFFFFB4AB))),
+          onTap: () => Navigator.of(ctx).pop(true),
+        ),
+      ),
+    );
+    if (del == true && mounted) {
+      Navigator.of(context).pop();
+      widget.onDelete?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = (1 - (_drag.abs() / 400)).clamp(0.0, 1.0);
+    final text = TextStyle(fontFamily: ProfileTheme.bodyFont, color: Colors.white);
+    final many = widget.items.length > 1;
+    final counter = many
+        ? trKey('ca.ofCount')
+            .replaceAll('{index}', '${_page + 1}')
+            .replaceAll('{count}', '${widget.items.length}')
+        : '';
+    final when = viewerWhen(widget.at, DateTime.now());
+
+    Widget action(IconData icon, String key, VoidCallback onTap, {Color? color}) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: color ?? Colors.white),
+                  const SizedBox(height: 6),
+                  Text(trKey(key),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: text.copyWith(fontSize: 12.5, color: color ?? Colors.white)),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    final chrome = (1 - (_drag.abs() / 120)).clamp(0.0, 1.0);
+
+    return Scaffold(
+      backgroundColor: _bg.withValues(alpha: fade),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Opacity(
+              opacity: chrome,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                child: Row(
+                  children: [
+                    _Round(icon: Icons.arrow_back_rounded, tip: trKey('ca.close'), onTap: _close),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.copyWith(fontSize: 15.5, fontWeight: FontWeight.w700)),
+                          Text(counter.isEmpty ? when : '$when · $counter',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.copyWith(fontSize: 12.5, color: Colors.white70)),
+                        ],
+                      ),
+                    ),
+                    if (widget.mine && widget.onDelete != null)
+                      _Round(key: const ValueKey('viewer-more'), icon: Icons.more_vert_rounded, tip: trKey('delete'), onTap: _more),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Listener(
+                onPointerDown: _pointerDown,
+                onPointerMove: _pointerMove,
+                onPointerUp: _pointerUp,
+                onPointerCancel: (_) => _pointerUp(const PointerUpEvent()),
+                child: Transform.translate(
+                  offset: Offset(0, _drag),
+                  child: PageView.builder(
+                    key: const ValueKey('viewer-pager'),
+                    controller: _pager,
+                    physics: _zoomed || _dragging ? const NeverScrollableScrollPhysics() : null,
+                    itemCount: widget.items.length,
+                    onPageChanged: (i) {
+                      ChatHaptics.tap();
+                      setState(() {
+                        _page = i;
+                        _zoomed = false;
+                      });
+                    },
+                    itemBuilder: (_, i) {
+                      final a = widget.items[i];
+                      return a.kind == ChatAttachKind.video
+                          ? _VideoPage(att: a, active: i == _page)
+                          : _PhotoPage(
+                              att: a,
+                              heroTag: chatMediaHeroTag(widget.messageId, i),
+                              onZoom: (z) {
+                                if (z != _zoomed) setState(() => _zoomed = z);
+                              },
+                            );
+                    },
+                  ),
+                ),
+              ),
+            ),
+            Opacity(
+              opacity: chrome,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (many)
+                    SizedBox(
+                      height: 56,
+                      child: Center(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          itemCount: widget.items.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 6),
+                          itemBuilder: (_, i) => GestureDetector(
+                            key: ValueKey('viewer-thumb-$i'),
+                            onTap: () {
+                              ChatHaptics.tap();
+                              _pager.animateToPage(i,
+                                  duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+                            },
+                            child: AnimatedOpacity(
+                              duration: const Duration(milliseconds: 200),
+                              opacity: i == _page ? 1 : 0.55,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: i == _page ? Colors.white : Colors.transparent, width: 2),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: MediaTile(
+                                    att: widget.items[i],
+                                    size: const Size(40, 40),
+                                    dpr: MediaQuery.devicePixelRatioOf(context),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (widget.caption.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.18),
+                          child: SingleChildScrollView(
+                            child: Text(widget.caption, style: text.copyWith(fontSize: 15, height: 1.4)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
+                    child: Row(
+                      children: [
+                        action(Icons.reply_rounded, 'ca.reply', () {
+                          ChatHaptics.tap();
+                          Navigator.of(context).pop();
+                          widget.onReply?.call();
+                        }),
+                        action(Icons.download_rounded, 'ca.save', _save),
+                        action(Icons.auto_stories_rounded, 'ca.toMemory', _toMemory, color: const Color(0xFFFFB3BB)),
+                        action(Icons.share_rounded, 'ca.share', _share),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Round extends StatelessWidget {
+  const _Round({super.key, required this.icon, required this.tip, required this.onTap});
+  final IconData icon;
+  final String tip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: const Color(0x1FFFFFFF),
+        shape: const CircleBorder(),
+        child: IconButton(tooltip: tip, onPressed: onTap, icon: Icon(icon, color: Colors.white)),
+      );
+}
+
+/// Фото: приближение щипком и двойным касанием к точке касания.
+class _PhotoPage extends StatefulWidget {
+  const _PhotoPage({required this.att, required this.heroTag, required this.onZoom});
+  final ChatAttachment att;
+  final String heroTag;
+  final ValueChanged<bool> onZoom;
+
+  @override
+  State<_PhotoPage> createState() => _PhotoPageState();
+}
+
+class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMixin {
+  final _tc = TransformationController();
+  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+  Animation<Matrix4>? _to;
+  Offset _tapAt = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim.addListener(() {
+      final to = _to;
+      if (to != null) _tc.value = to.value;
+    });
+    _tc.addListener(() => widget.onZoom(_tc.value.getMaxScaleOnAxis() > 1.01));
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    _tc.dispose();
+    super.dispose();
+  }
+
+  void _doubleTap() {
+    ChatHaptics.tap();
+    final zoomed = _tc.value.getMaxScaleOnAxis() > 1.01;
+    const s = 2.6;
+    final end = zoomed
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+          ..translateByDouble(-_tapAt.dx * (s - 1), -_tapAt.dy * (s - 1), 0, 1)
+          ..scaleByDouble(s, s, 1, 1));
+    _to = Matrix4Tween(begin: _tc.value, end: end).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
+    _anim.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.att;
+    final px = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
+    final local = !a.isUploaded && a.url.isNotEmpty;
+    // Пока грузится снимок целиком, виден его же кадр ленты — без мигания.
+    final under = MediaTile(att: a, size: MediaQuery.sizeOf(context), dpr: 1);
+    final full = local
+        ? Image.file(File(a.url), fit: BoxFit.contain, cacheWidth: px, gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink())
+        : StorageImage(
+            imageUrl: a.url,
+            fit: BoxFit.contain,
+            memCacheWidth: px,
+            fadeInDuration: const Duration(milliseconds: 200),
+            placeholder: (_, _) => const SizedBox.shrink(),
+            errorWidget: (_, _, _) => const SizedBox.shrink(),
+          );
+    return GestureDetector(
+      onDoubleTapDown: (d) => _tapAt = d.localPosition,
+      onDoubleTap: _doubleTap,
+      child: InteractiveViewer(
+        transformationController: _tc,
+        minScale: 1,
+        maxScale: 5,
+        child: Center(
+          child: AspectRatio(
+            aspectRatio: a.aspect,
+            child: Hero(
+              tag: widget.heroTag,
+              child: Stack(fit: StackFit.expand, children: [under, full]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Видео: играет само, пока страница на экране; касание — пауза.
+class _VideoPage extends StatefulWidget {
+  const _VideoPage({required this.att, required this.active});
+  final ChatAttachment att;
+  final bool active;
+
+  @override
+  State<_VideoPage> createState() => _VideoPageState();
+}
+
+class _VideoPageState extends State<_VideoPage> {
+  VideoPlayerController? _c;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _start();
+  }
+
+  @override
+  void didUpdateWidget(_VideoPage old) {
+    super.didUpdateWidget(old);
+    if (widget.active && _c == null) _start();
+    if (!widget.active) _c?.pause();
+  }
+
+  Future<void> _start() async {
+    final a = widget.att;
+    try {
+      VideoPlayerController c;
+      if (a.isUploaded) {
+        final src = await PbMediaService.instance.resolveUrlAuthed(a.url);
+        if (src == null || src.isEmpty) throw StateError('нет адреса');
+        c = VideoPlayerController.networkUrl(Uri.parse(ServerRoute.instance.forNative(src)));
+      } else {
+        c = VideoPlayerController.file(File(a.url));
+      }
+      if (!mounted) return;
+      setState(() => _c = c);
+      await c.initialize();
+      await c.setLooping(true);
+      if (mounted && widget.active) await c.play();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    final ready = c != null && c.value.isInitialized;
+    return GestureDetector(
+      onTap: ready
+          ? () {
+              ChatHaptics.tap();
+              c.value.isPlaying ? c.pause() : c.play();
+              setState(() {});
+            }
+          : null,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: AspectRatio(
+              aspectRatio: ready ? c.value.aspectRatio : widget.att.aspect,
+              child: ready ? VideoPlayer(c) : MediaTile(att: widget.att, size: MediaQuery.sizeOf(context), dpr: 1),
+            ),
+          ),
+          if (!ready && !_failed) const Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5)),
+          if (_failed) const Center(child: Icon(Icons.error_outline_rounded, color: Colors.white54, size: 40)),
+          if (ready)
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: c,
+              builder: (_, v, _) => AnimatedOpacity(
+                opacity: v.isPlaying ? 0 : 1,
+                duration: const Duration(milliseconds: 200),
+                child: const Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: Color(0x73000000), shape: BoxShape.circle),
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 40),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (ready)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 8,
+              child: VideoProgressIndicator(
+                c,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: Colors.white,
+                  bufferedColor: Colors.white38,
+                  backgroundColor: Colors.white12,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

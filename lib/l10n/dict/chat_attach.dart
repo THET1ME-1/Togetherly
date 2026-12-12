@@ -69,6 +69,15 @@ const Map<String, Map<String, String>> chatAttachStrings = {
   'ca.liveEnded': {'ru': 'Больше не делится', 'en': 'No longer sharing', 'pt': 'Não compartilha mais', 'it': 'Non condivide più', 'es': 'Ya no comparte', 'fr': 'Ne partage plus', 'de': 'Teilt nicht mehr'},
   'ca.liveStop': {'ru': 'Остановить', 'en': 'Stop', 'pt': 'Parar', 'it': 'Interrompi', 'es': 'Detener', 'fr': 'Arrêter', 'de': 'Beenden'},
   'ca.liveNoAccess': {'ru': 'Без доступа к месту делиться не выйдет — его можно дать в настройках телефона', 'en': 'Location access is needed to share — you can allow it in phone settings', 'pt': 'É preciso acesso à localização — permita nas configurações do telefone', 'it': 'Serve l’accesso alla posizione: puoi darlo nelle impostazioni del telefono', 'es': 'Hace falta acceso a la ubicación: puedes darlo en los ajustes del teléfono', 'fr': 'Il faut l’accès à la position : tu peux l’autoriser dans les réglages du téléphone', 'de': 'Ohne Standortzugriff geht das nicht – du kannst ihn in den Telefoneinstellungen erlauben'},
+  // Просмотр.
+  'ca.todayAt': {'ru': 'Сегодня в {t}', 'en': 'Today at {t}', 'pt': 'Hoje às {t}', 'it': 'Oggi alle {t}', 'es': 'Hoy a las {t}', 'fr': 'Aujourd’hui à {t}', 'de': 'Heute um {t}'},
+  'ca.yesterdayAt': {'ru': 'Вчера в {t}', 'en': 'Yesterday at {t}', 'pt': 'Ontem às {t}', 'it': 'Ieri alle {t}', 'es': 'Ayer a las {t}', 'fr': 'Hier à {t}', 'de': 'Gestern um {t}'},
+  'ca.reply': {'ru': 'Ответить', 'en': 'Reply', 'pt': 'Responder', 'it': 'Rispondi', 'es': 'Responder', 'fr': 'Répondre', 'de': 'Antworten'},
+  'ca.save': {'ru': 'Сохранить', 'en': 'Save', 'pt': 'Salvar', 'it': 'Salva', 'es': 'Guardar', 'fr': 'Enregistrer', 'de': 'Speichern'},
+  'ca.toMemory': {'ru': 'В воспоминания', 'en': 'To memories', 'pt': 'Nas memórias', 'it': 'Nei ricordi', 'es': 'A recuerdos', 'fr': 'Aux souvenirs', 'de': 'Zu Erinnerungen'},
+  'ca.share': {'ru': 'Поделиться', 'en': 'Share', 'pt': 'Compartilhar', 'it': 'Condividi', 'es': 'Compartir', 'fr': 'Partager', 'de': 'Teilen'},
+  'ca.toMemoryDone': {'ru': 'Добавлено в воспоминания', 'en': 'Added to memories', 'pt': 'Adicionado às memórias', 'it': 'Aggiunto ai ricordi', 'es': 'Añadido a recuerdos', 'fr': 'Ajouté aux souvenirs', 'de': 'Zu Erinnerungen hinzugefügt'},
+  'ca.toMemoryFailed': {'ru': 'Не получилось добавить, попробуй ещё раз', 'en': 'Couldn’t add it, try again', 'pt': 'Não deu para adicionar, tente de novo', 'it': 'Non è stato possibile aggiungerlo, riprova', 'es': 'No se pudo añadir, inténtalo otra vez', 'fr': 'Impossible de l’ajouter, réessaie', 'de': 'Hat nicht geklappt, versuch es noch mal'},
   // Альбом в ленте.
   'ca.tapToShow': {'ru': 'Коснись, чтобы открыть', 'en': 'Tap to reveal', 'pt': 'Toque para ver', 'it': 'Tocca per vedere', 'es': 'Toca para ver', 'fr': 'Touche pour voir', 'de': 'Tippen zum Anzeigen'},
   'ca.cancelSend': {'ru': 'Отменить отправку', 'en': 'Cancel sending', 'pt': 'Cancelar envio', 'it': 'Annulla invio', 'es': 'Cancelar envío', 'fr': 'Annuler l’envoi', 'de': 'Senden abbrechen'},

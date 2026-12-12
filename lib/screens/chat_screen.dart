@@ -66,6 +66,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import '../services/live_location_service.dart';
 import '../widgets/chat/attach/place_bubble.dart';
 import 'chat/chat_place_screen.dart';
+import 'chat/media_viewer_screen.dart';
 import '../services/chat/attach_send_status.dart';
 import '../services/chat/chat_file_service.dart';
 import '../services/sound_clip_service.dart';
@@ -2742,12 +2743,41 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  /// Касание плитки альбома. Просмотр всего альбома листанием — отдельной
-  /// задачей; до неё фото открывается в просмотре снимка.
+  /// Касание плитки альбома — просмотр всего альбома с этой плитки.
   void _openAlbumItem(ChatMsg msg, List<ChatAttachment> media, int index) {
-    final a = media[index];
-    if (a.kind != ChatAttachKind.photo || a.url.isEmpty) return;
-    openWidgetPhotoView(context, imageUrl: a.url, authorName: msg.name);
+    final mine = msg.uid == _myUid;
+    openChatMediaViewer(
+      context,
+      messageId: msg.id,
+      items: media,
+      index: index,
+      author: msg.name,
+      at: DateTime.fromMillisecondsSinceEpoch(msg.ts),
+      caption: msg.caption,
+      mine: mine,
+      onReply: () => _startReply(msg),
+      onDelete: mine ? () => _confirmDelete(msg) : null,
+      onToMemory: (a) => _attachmentToMemory(msg, a),
+    );
+  }
+
+  /// «В воспоминания» из просмотра: запись с тем же файлом на сервере, без
+  /// повторной загрузки. Неотправленное ещё — нельзя, файла на сервере нет.
+  Future<bool> _attachmentToMemory(ChatMsg msg, ChatAttachment a) async {
+    if (!a.isUploaded) return false;
+    final video = a.kind == ChatAttachKind.video;
+    final m = await MemoryRepository.instance.add(
+      groupId: _groupId,
+      authorName: widget.myDisplayName,
+      authorAvatar: '',
+      type: video ? MemoryType.video : MemoryType.photo,
+      imageUrl: video ? (a.thumb.isNotEmpty ? a.thumb : null) : a.url,
+      videoUrl: video ? a.url : null,
+      caption: msg.caption.isEmpty ? null : msg.caption,
+      customDate: DateTime.fromMillisecondsSinceEpoch(msg.ts),
+      countsForDailyTask: false,
+    );
+    return m != null;
   }
 
   Widget _buildReplyQuote(ChatMsg msg, bool isMine, Color fg) {

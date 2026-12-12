@@ -25,6 +25,9 @@ import '../chat_haptics.dart';
 /// Рамка вокруг альбома внутри пузыря.
 const double kMediaInset = 4;
 
+/// Общий ярлык плитки и страницы просмотра для перелёта.
+String chatMediaHeroTag(String messageId, int index) => 'chat-media-$messageId-$index';
+
 class AlbumGrid extends StatefulWidget {
   const AlbumGrid({
     super.key,
@@ -87,13 +90,23 @@ class _AlbumGridState extends State<AlbumGrid> {
                 key: ValueKey('album-tile-$i'),
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _tap(i),
-                child: ClipRRect(
-                  borderRadius: layout.tiles[i].radius,
-                  child: MediaTile(
-                    att: widget.items[i],
-                    size: layout.tiles[i].rect.size,
-                    dpr: dpr,
-                    hidden: _hidden,
+                // Плитка перелетает в просмотр и обратно. Летит сама плитка:
+                // снимок целиком в просмотре мог ещё не догрузиться.
+                child: Hero(
+                  tag: chatMediaHeroTag(widget.messageId, i),
+                  flightShuttleBuilder: (_, anim, dir, from, to) => ClipRRect(
+                    borderRadius: BorderRadius.lerp(layout.tiles[i].radius, BorderRadius.zero, anim.value) ??
+                        BorderRadius.zero,
+                    child: MediaTile(att: widget.items[i], size: layout.tiles[i].rect.size, dpr: dpr),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: layout.tiles[i].radius,
+                    child: MediaTile(
+                      att: widget.items[i],
+                      size: layout.tiles[i].rect.size,
+                      dpr: dpr,
+                      hidden: _hidden,
+                    ),
                   ),
                 ),
               ),
