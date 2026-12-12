@@ -58,6 +58,9 @@ import 'chat/attach_preview_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/chat_audio_queue.dart';
+import '../services/chat/pending_attachment.dart';
+import '../services/chat/song_search.dart';
+import 'chat/song_pick_screen.dart';
 import '../services/chat/attach_send_status.dart';
 import '../services/chat/chat_file_service.dart';
 import '../services/sound_clip_service.dart';
@@ -1803,11 +1806,18 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// Песня или аудиофайл: одним плеером с голосовыми, чтобы не звучали разом.
-  Future<void> _playChatAudio(ChatMsg msg, ChatAttachment a) {
+  Future<void> _playChatAudio(ChatMsg msg, ChatAttachment a) async {
     final song = a.kind == ChatAttachKind.song;
+    var url = song ? a.preview : a.url;
+    // Отрывок Deezer подписан и живёт часы — перед первым включением берём
+    // свежий по ссылке на трек. Пауза и продолжение идут без запроса.
+    if (song && !VoicePlayerService.instance.isCurrent(msg.id)) {
+      final found = FoundSong(title: a.title, artist: a.artist, preview: a.preview, link: a.link);
+      if (needsFreshPreview(found)) url = await SongSearch().freshPreview(a.link) ?? url;
+    }
     return VoicePlayerService.instance.toggle(
       messageId: msg.id,
-      url: song ? a.preview : a.url,
+      url: url,
       knownDuration: a.ms > 0 ? Duration(milliseconds: a.ms) : null,
       title: a.title.isNotEmpty ? a.title : a.name,
       artist: a.artist,
@@ -1867,7 +1877,26 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
   Future<void> _attachPlace() async {}
-  Future<void> _attachSong() async {}
+  /// «Песня»: поиск и отрывок на 30 с, текст из поля — подписью.
+  Future<void> _attachSong() async {
+    final s = await openSongPick(context, scheme: ProfileTheme.themeFor(_t).colorScheme);
+    if (s == null || !mounted) return;
+    final caption = _controller.text.trim();
+    if (caption.isNotEmpty) clearSentText(_controller, caption, () => mounted);
+    final reply = _replyingTo;
+    setState(() => _replyingTo = null);
+    final id = await _chat.sendAttachments(
+      groupId: _groupId,
+      senderName: widget.myDisplayName,
+      items: [PendingAttachment(kind: ChatAttachKind.song, att: s.toAttachment())],
+      caption: caption,
+      replyToId: reply?.id,
+      replyToName: reply?.name,
+      replyToText: reply == null ? null : _replyQuoteText(reply),
+    );
+    if (id == null && mounted) _toast(LocaleService.current.chatSendFailed);
+    if (mounted) _jumpToBottom();
+  }
 
   String _hm(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
