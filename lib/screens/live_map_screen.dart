@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
@@ -268,6 +269,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     _mode.dispose();
     _fly.dispose();
     _bump.dispose();
+    _fold.dispose();
     _flyValue.dispose();
     super.dispose();
   }
@@ -598,7 +600,16 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                   onChange: (s) {
                     if ((s.height - _panelHeight).abs() > .5) setState(() => _panelHeight = s.height);
                   },
-                  child: _panel(cs, media.padding.bottom),
+                  // Свёрнутая панель уезжает вниз сдвигом: раскладка та же,
+                  // кадр жеста двигает только её.
+                  child: AnimatedBuilder(
+                    animation: _fold,
+                    builder: (_, child) => Transform.translate(
+                      offset: Offset(0, _fold.value * _foldRange(media.padding.bottom)),
+                      child: child,
+                    ),
+                    child: _panel(cs, media.padding.bottom),
+                  ),
                 ),
               ),
               _toastView(cs),
@@ -765,6 +776,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     final splits = c.count > 1 && _spreadOf(pts) > kSamePlaceMeters;
     if (!_inMap) {
       setState(() => _selected = splits ? null : c);
+      if (!splits) _showPanel();
       unawaited(_goMap(pts));
       return;
     }
@@ -778,9 +790,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       return;
     }
     setState(() => _selected = c);
+    _showPanel();
     try {
       _map.move(c.center, math.max(_map.camera.zoom, 14));
     } catch (_) {}
+  }
+
+  /// Выбрали место при свёрнутой панели — она выезжает с его карточкой.
+  void _showPanel() {
+    if (_fold.value > 0) _foldTo(false);
   }
 
   /// Касание карточки ленты: место крупно и его карточка.
@@ -1023,16 +1041,89 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// Панель снизу (макет «Б»): сверху мы — партнёр с расстоянием и «Скучаю»
   /// или строка «не делится местом» с «Попросить»; ниже «Наши места» и лента.
   /// Выбрано место — вместо этого его карточка.
+  // ── Панель тянется ──────────────────────────────────────────────────────
+
+  /// 0 — панель целиком, 1 — свёрнута до верхней строки.
+  late final AnimationController _fold = AnimationController(vsync: this);
+
+  /// Сколько видно у свёрнутой панели: ручка и первая строка (мы или
+  /// заголовок мест).
+  static const double _peek = 118;
+
+  /// На сколько точек уезжает свёрнутая панель.
+  double _foldRange(double bottomInset) => math.max(0, _panelHeight - _peek - bottomInset);
+
+  void _onFoldDrag(DragUpdateDetails d) {
+    final range = _foldRange(MediaQuery.paddingOf(context).bottom);
+    if (range <= 0) return;
+    _fold.value = (_fold.value + d.delta.dy / range).clamp(0.0, 1.0);
+  }
+
+  /// Отпустили: быстрый жест решает направление, медленный — ближняя сторона.
+  /// Доезжает пружиной без отскока со скоростью пальца.
+  void _onFoldEnd(DragEndDetails d) {
+    final range = _foldRange(MediaQuery.paddingOf(context).bottom);
+    if (range <= 0) return;
+    final v = d.primaryVelocity ?? 0;
+    final fold = v > 400 ? true : (v < -400 ? false : _fold.value > .5);
+    _foldTo(fold, velocity: v / range);
+  }
+
+  void _foldTo(bool fold, {double velocity = 0}) {
+    final target = fold ? 1.0 : 0.0;
+    if ((_fold.value - target).abs() > .02) HapticFeedback.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _fold.value = target;
+      return;
+    }
+    _fold.animateWith(SpringSimulation(
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 420, ratio: 1),
+      _fold.value,
+      target,
+      velocity,
+    ));
+  }
+
   Widget _panel(ColorScheme cs, double bottomInset) {
     final sel = _selected;
     final calm = MediaQuery.disableAnimationsOf(context);
-    return Container(
+    return GestureDetector(
+      // Тянуть можно за всю панель: лента мест листается вбок, ей это не
+      // мешает.
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: _onFoldDrag,
+      onVerticalDragEnd: _onFoldEnd,
+      child: Container(
       decoration: BoxDecoration(
         color: cs.surfaceContainer,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       ),
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + bottomInset),
-      child: AnimatedSize(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + bottomInset),
+      child: Column(
+       mainAxisSize: MainAxisSize.min,
+       crossAxisAlignment: CrossAxisAlignment.stretch,
+       children: [
+        // Ручка: тянуть или коснуться — свернуть и развернуть.
+        Semantics(
+          button: true,
+          label: trKey('wp.close'),
+          child: GestureDetector(
+            key: const ValueKey('live-panel-handle'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _foldTo(_fold.value < .5),
+            child: SizedBox(
+              height: 26,
+              child: Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(color: cs.outlineVariant, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+            ),
+          ),
+        ),
+        AnimatedSize(
         duration: Duration(milliseconds: calm ? 0 : 280),
         curve: Curves.easeOutCubic,
         alignment: Alignment.topCenter,
@@ -1071,6 +1162,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                   ],
                 ),
         ),
+      ),
+       ],
+      ),
       ),
     );
   }

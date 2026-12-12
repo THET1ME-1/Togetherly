@@ -124,6 +124,29 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('панель тянется: вниз — остаётся верхняя строка, вверх — снова целиком', (t) async {
+    await pump(t);
+    final handle = find.byKey(const ValueKey('live-panel-handle'));
+    expect(handle, findsOneWidget);
+    double placesTop() => t.getRect(find.text('Наши места')).top;
+    final open = placesTop();
+    // Вниз: лента мест уходит за край, строка партнёра видна.
+    await t.drag(handle, const Offset(0, 400));
+    await t.pump(const Duration(seconds: 1));
+    expect(placesTop(), greaterThan(844));
+    expect(t.getRect(find.byKey(const ValueKey('live-not-sharing'))).top, lessThan(844 - 40));
+    // Вверх — как было.
+    await t.drag(handle, const Offset(0, -400));
+    await t.pump(const Duration(seconds: 1));
+    expect(placesTop(), closeTo(open, 1));
+    // Касание ручки тоже сворачивает (пружине нужен кадр старта и кадр хода).
+    await t.tap(handle);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(placesTop(), greaterThan(844));
+    await finish(t);
+  });
+
   testWidgets('без пары (solo): только места, ни строки партнёра, ни «Попросить»', (t) async {
     await pump(t, partnerUid: '');
     expect(find.textContaining('не делится'), findsNothing);
