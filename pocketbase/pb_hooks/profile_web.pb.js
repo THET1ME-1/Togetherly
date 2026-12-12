@@ -29,18 +29,53 @@ routerAdd("GET", "/api/profile/web", (e) => {
 
   // group_ids — relation, поэтому только getStringSlice
   const groups = me.getStringSlice("group_ids") || [];
-  if (!groups.length) return e.json(200, { pair: null, stamps: {}, achievements: [] });
+  if (!groups.length) return e.json(200, { pair: null, pairs: [], stamps: {}, achievements: [] });
 
-  let g = null;
+  // Все живые пары человека: у кого их несколько, сайт даёт переключиться,
+  // как лист «Выберите партнёра» в профиле приложения (12.12.2026).
+  const live = [];
   for (let i = 0; i < groups.length; i++) {
     try {
       const cand = $app.findRecordById("groups", groups[i]);
       if (cand.getBool("disbanded")) continue;
-      g = cand;
-      break;
+      live.push(cand);
     } catch (_) { /* группа могла быть удалена — идём дальше */ }
   }
-  if (!g) return e.json(200, { pair: null, stamps: {}, achievements: [] });
+  if (!live.length) return e.json(200, { pair: null, pairs: [], stamps: {}, achievements: [] });
+
+  // Выбранная пара приходит параметром; чужую или распавшуюся не берём —
+  // тогда первая живая, как было до переключателя.
+  const want = String(e.request.url.query().get("pair") || "").trim();
+  let g = live[0];
+  for (let i = 0; i < live.length; i++) {
+    if (live[i].id === want) { g = live[i]; break; }
+  }
+
+  // Карточка пары для переключателя: тип отношений и остальные участники
+  // (у друзей их бывает до десяти — показываем первых трёх).
+  const pairs = [];
+  for (let i = 0; i < live.length; i++) {
+    const grp = live[i];
+    const others = [];
+    const ids = grp.getStringSlice("members") || [];
+    for (let k = 0; k < ids.length && others.length < 3; k++) {
+      if (ids[k] === uid) continue;
+      let nm = "", av = "";
+      try {
+        const u = $app.findRecordById("users", ids[k]);
+        nm = u.getString("display_name") || u.getString("name") || "";
+        av = u.getString("avatar_url") || "";
+      } catch (_) { nm = ""; }
+      others.push({ name: nm, avatar: av });
+    }
+    pairs.push({
+      id: grp.id,
+      type: grp.getString("relationship_type") || "couple",
+      label: grp.getString("custom_relationship_label") || "",
+      others: others,
+      more: Math.max(0, ids.length - 1 - others.length),
+    });
+  }
 
   // Имена участников. Чужую запись `users` правило не отдаёт даже участнику
   // пары, поэтому читаем их сервером и наружу пускаем только имя.
@@ -108,6 +143,7 @@ routerAdd("GET", "/api/profile/web", (e) => {
       drawings: g.getInt("drawings_count"),
       streak: g.getInt("streak_days"),
     },
+    pairs: pairs,
     stamps: stamps,
     stamps_total: stampsTotal,
   });

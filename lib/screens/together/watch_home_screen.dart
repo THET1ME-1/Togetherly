@@ -421,7 +421,7 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
 
   Future<void> _openGames() async {
     await safeLaunchUrl(
-      Uri.parse(WatchRoomService.gamesUrl),
+      Uri.parse(WatchRoomService.gamesUrlFor(widget.pairData.pairId)),
       mode: LaunchMode.externalApplication,
     );
   }

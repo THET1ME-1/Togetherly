@@ -143,6 +143,58 @@
 .tg-menu-out .tg-ms { color: var(--primary); }
 .tg-menu-sep { height: 1px; background: var(--outline-variant); margin: 6px 12px; }
 
+/* ── выбор партнёра ────────────────────────────────────────────────
+   Строка «Партнёр» в меню и лист «Выберите партнёра» — те же, что в
+   профиле приложения: карточка с аватаром, имя, тип отношений его цветом,
+   у выбранной обводка и галочка. */
+.tg-pair-row { min-height: 60px; }
+.tg-pair-txt { display: grid; gap: 2px; min-width: 0; flex: 1; text-align: left; }
+.tg-pair-k { font-size: 12px; font-weight: 500; color: var(--on-surface-variant); }
+.tg-pair-v { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.tg-menu-i .tg-pair-go { font-size: 20px; margin-left: auto; }
+
+.tg-pairs { padding: 8px 20px max(28px, calc(16px + env(safe-area-inset-bottom))); gap: 0; }
+.tg-grab { width: 40px; height: 4px; border-radius: 2px; margin: 4px auto 14px;
+  background: var(--outline-variant); }
+.tg-pairs-head { display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 10px; }
+.tg-pairs-head h3 { margin: 0; font-family: 'Unbounded', system-ui, sans-serif;
+  font-size: 19px; font-weight: 700; color: var(--on-surface); letter-spacing: -0.2px; }
+.tg-pairs-x { background: transparent; }
+/* На 320 точках Unbounded 19 переносил заголовок на вторую строку */
+@media (max-width: 359px) { .tg-pairs-head h3 { font-size: 16px; } }
+.tg-pairs-list { display: grid; gap: 10px; }
+.tg-pair { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 66px;
+  padding: 12px 16px; cursor: pointer; text-align: left; border-radius: 14px;
+  border: 1.5px solid transparent; background: var(--surface-high); color: var(--on-surface);
+  font-family: 'Onest', system-ui, sans-serif;
+  transition: background 200ms var(--tg-easing), border-color 200ms var(--tg-easing); }
+.tg-pair:hover { background: color-mix(in oklab, var(--surface-high), var(--on-surface) 5%); }
+.tg-pair:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tg-pair.on { border-color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 8%, var(--surface-container)); }
+.tg-pair-ava { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 999px; overflow: hidden;
+  display: grid; place-items: center; background: var(--primary-container);
+  color: var(--primary); font-weight: 700; font-size: 16px; }
+.tg-pair-ava img { width: 100%; height: 100%; object-fit: cover; }
+.tg-pair-nm { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.tg-pair-rel { font-size: 12px; font-weight: 500; }
+.tg-pair-ok { font-size: 20px; color: var(--primary); flex: 0 0 auto; }
+/* На компьютере лист снизу во всю ширину выглядит чужим — окно по центру */
+@media (min-width: 721px) {
+  .tg-pairs { left: 50%; right: auto; bottom: auto; top: 50%; width: min(440px, calc(100% - 32px));
+    transform: translate(-50%, -50%); border-radius: 24px; padding: 18px 20px 22px;
+    animation: tg-pop 200ms cubic-bezier(0.2,0,0,1); }
+  .tg-pairs .tg-grab { display: none; }
+}
+@keyframes tg-pop { from { transform: translate(-50%, -48%); opacity: 0 }
+  to { transform: translate(-50%, -50%); opacity: 1 } }
+@media (prefers-reduced-motion: reduce) {
+  .tg-pairs, .tg-menu { animation: none; }
+}
+
 /* ── телефон ───────────────────────────────────────────────────────
    Четыре сайта плюс язык в одну строку на 393 точках не встают, а
    прокрутка вбок прячет их насовсем. Поэтому бургер и лист снизу.

@@ -23,6 +23,13 @@ class WatchRoomService {
   /// спрашивает: играют вдвоём с одного экрана, а не по сети.
   static const String gamesUrl = 'https://games.togetherly.day/';
 
+  /// Сайт игр с выбранной в приложении парой: у кого связей несколько,
+  /// приглашения и комнаты на сайте идут той же паре (12.12.2026). Сайт
+  /// сверяет id со списком пар человека, чужой не примет.
+  static String gamesUrlFor(String pairId) => pairId.isEmpty
+      ? gamesUrl
+      : '$gamesUrl?pair=${Uri.encodeQueryComponent(pairId)}';
+
   /// Адрес комнаты на сайте для кода [room].
   ///
   /// [src] — ссылка на ролик, который надо включить сразу после входа. Комната

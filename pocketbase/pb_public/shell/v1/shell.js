@@ -16,6 +16,7 @@
 
   var API   = 'https://togetherly.day';
   var COOK  = 'tg_session';
+  var PAIR  = 'tg_pair';
   var self  = document.currentScript;
   var SITE  = (self && self.dataset.site) || '';
   var NOHEAD = self && self.dataset.head === 'off';
@@ -71,7 +72,7 @@
     setTheme: applyTheme,
     token: function () { return readCookie(COOK); },
     setToken: function (t) { writeCookie(COOK, t || '', t ? 365 : 0); },
-    signOut: function () { TG.setToken(''); location.reload(); },
+    signOut: function () { TG.setToken(''); writeCookie(PAIR, '', 0); location.reload(); },
     /* Перерисовать шапку после входа или выхода: она строится один раз при
        загрузке, и без этого остаётся гостевой на том самом сайте, где человек
        только что вошёл. */
@@ -85,12 +86,47 @@
       if (TG._me) return TG._me;
       var t = TG.token();
       if (!t) return (TG._me = Promise.resolve(null));
-      TG._me = fetch(API + '/api/profile/web', { headers: { Authorization: t } })
+      var want = TG.pairId();
+      TG._me = fetch(API + '/api/profile/web' + (want ? '?pair=' + encodeURIComponent(want) : ''),
+        { headers: { Authorization: t } })
         .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          // Сервер мог отказать в выборе (пара распалась) и отдать другую —
+          // кука повторяет его ответ, иначе сервис игр звал бы не ту пару.
+          if (d && d.pair && d.pair.id && d.pair.id !== want) writeCookie(PAIR, d.pair.id, 365);
+          return d;
+        })
         .catch(function () { return null; });
       return TG._me;
     },
+    /* Какая из пар выбрана на сайтах. Кука общая на все поддомены: выбрал
+       партнёра в играх — тот же партнёр в профиле. */
+    pairId: function () { return readCookie(PAIR); },
+    setPair: function (id) {
+      writeCookie(PAIR, id, 365);
+      // Комнаты, приглашения и дома на странице уже спросили сервер про
+      // прежнюю пару — проще и честнее открыть страницу заново.
+      location.reload();
+    },
   };
+
+  /* Пару можно передать ссылкой: приложение открывает игры с той связью,
+     что выбрана у человека в профиле (`?pair=<id>`). */
+  var PAIR_ID = /^[A-Za-z0-9_-]{6,32}$/;
+  (function () {
+    var m = /[?&]pair=([^&#]+)/.exec(location.search);
+    if (!m) return;
+    var id = decodeURIComponent(m[1]);
+    if (PAIR_ID.test(id)) writeCookie(PAIR, id, 365);
+    // Параметр сделал своё — убираем из адреса: иначе перезагрузка после
+    // выбора другой пары в листе вернула бы эту, а ссылкой «поделиться»
+    // уехала бы чужая пара
+    try {
+      var u = new URL(location.href);
+      u.searchParams.delete('pair');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch (_) { /* старый браузер — адрес остаётся как был */ }
+  })();
 
   /* Аватар бывает двух видов: внешняя ссылка у входа через сервисы и
      pb://media/<id>/<файл> у своих. Второй — защищённый файл, и прямая
@@ -153,6 +189,83 @@
   }
   function onEsc(e) { if (e.key === 'Escape') closeMenu(); }
 
+  /* ── выбор партнёра ──────────────────────────────────────────────
+     Повторяет лист «Выберите партнёра» из профиля приложения: аватар, имя,
+     тип отношений его цветом, у выбранной обводка и галочка. */
+  var T = LANG === 'en'
+    ? { partner: 'Partner', pick: 'Select partner', close: 'Close', you: 'Partner',
+        rel: { couple: 'In Love', married: 'Married', friends: 'Friends',
+               buddies: 'Best Friends', custom: 'Custom Status' } }
+    : { partner: 'Партнёр', pick: 'Выберите партнёра', close: 'Закрыть', you: 'Партнёр',
+        rel: { couple: 'Влюблённые', married: 'Женаты', friends: 'Друзья',
+               buddies: 'Лучшие друзья', custom: 'Свой статус' } };
+  // Цвета типов — те же, что у строки в профиле приложения
+  var REL_COLOR = { couple: '#E91E8C', married: '#9B59B6', friends: '#3498DB',
+                    buddies: '#2ECC71', custom: 'var(--primary)' };
+
+  function pairOf(pairs, id) {
+    for (var i = 0; i < pairs.length; i++) if (pairs[i].id === id) return pairs[i];
+    return pairs[0];
+  }
+  function pairName(p) {
+    if (!p) return '';
+    var names = (p.others || []).map(function (o) { return o.name || T.you; });
+    return (names.join(', ') || T.you) + (p.more ? ' +' + p.more : '');
+  }
+  function relLabel(p) {
+    if (p.type === 'custom' && p.label) return p.label;
+    return T.rel[p.type] || T.rel.couple;
+  }
+
+  function openPairs(pairs, currentId) {
+    closeMenu();
+    var wrap = el('div', 'tg-menu-wrap tg-pairs-wrap');
+    wrap.innerHTML = '<div class="tg-menu-scrim"></div>' +
+      '<div class="tg-menu tg-pairs" role="dialog" aria-modal="true" aria-label="' + esc(T.pick) + '">' +
+        '<div class="tg-grab"></div>' +
+        '<div class="tg-pairs-head"><h3>' + esc(T.pick) + '</h3>' +
+          '<button class="tg-icon tg-pairs-x" type="button" aria-label="' + esc(T.close) + '">' +
+          '<span class="tg-ms">close</span></button></div>' +
+        '<div class="tg-pairs-list"></div></div>';
+    var list = wrap.querySelector('.tg-pairs-list');
+    pairs.forEach(function (p) {
+      var on = p.id === currentId;
+      var first = (p.others || [])[0] || {};
+      var letter = ((first.name || '?').trim().charAt(0) || '?').toUpperCase();
+      var card = el('button', 'tg-pair' + (on ? ' on' : ''));
+      card.type = 'button';
+      card.setAttribute('aria-pressed', on ? 'true' : 'false');
+      card.innerHTML = '<span class="tg-pair-ava">' + esc(letter) + '</span>' +
+        '<span class="tg-pair-txt"><span class="tg-pair-nm">' + esc(pairName(p)) + '</span>' +
+        '<span class="tg-pair-rel" style="color:' + (REL_COLOR[p.type] || REL_COLOR.couple) + '">' +
+          esc(relLabel(p)) + '</span></span>' +
+        (on ? '<span class="tg-ms tg-pair-ok">check_circle</span>' : '');
+      card.addEventListener('click', function () {
+        if (p.id === currentId) return closeMenu();
+        closeMenu();
+        TG.setPair(p.id);
+      });
+      // Буква остаётся, пока фото не доехало, и при мёртвой ссылке
+      avatarSrc(first.avatar).then(function (src) {
+        if (!src) return;
+        var img = new Image();
+        img.alt = '';
+        img.onload = function () {
+          var slot = card.querySelector('.tg-pair-ava');
+          if (slot) { slot.textContent = ''; slot.append(img); }
+        };
+        img.src = src;
+      });
+      list.appendChild(card);
+    });
+    document.body.appendChild(wrap);
+    wrap.querySelector('.tg-menu-scrim').addEventListener('click', closeMenu);
+    wrap.querySelector('.tg-pairs-x').addEventListener('click', closeMenu);
+    document.addEventListener('keydown', onEsc);
+    var chosen = wrap.querySelector('.tg-pair.on') || wrap.querySelector('.tg-pair');
+    if (chosen) chosen.focus({ preventScroll: true });
+  }
+
   function openMenu(anchor) {
     closeMenu();
     var wrap = el('div', 'tg-menu-wrap');
@@ -174,6 +287,25 @@
       closeMenu(); TG.signOut();
     });
     document.addEventListener('keydown', onEsc);
+
+    // Партнёр — первой строкой, если пар больше одной: как строка «Партнёр»
+    // в профиле приложения, она открывает лист «Выберите партнёра».
+    TG.me().then(function (d) {
+      var pairs = (d && d.pairs) || [];
+      if (pairs.length < 2 || !wrap.isConnected) return;
+      var cur = pairOf(pairs, d.pair && d.pair.id);
+      var row = el('button', 'tg-menu-i tg-pair-row');
+      row.type = 'button';
+      row.setAttribute('role', 'menuitem');
+      row.innerHTML = '<span class="tg-ms">person</span>' +
+        '<span class="tg-pair-txt"><span class="tg-pair-k">' + esc(T.partner) + '</span>' +
+        '<span class="tg-pair-v">' + esc(pairName(cur)) + '</span></span>' +
+        '<span class="tg-ms tg-pair-go">chevron_right</span>';
+      row.addEventListener('click', function () { openPairs(pairs, cur && cur.id); });
+      var menu = wrap.querySelector('.tg-menu');
+      menu.insertBefore(el('div', 'tg-menu-sep'), menu.firstChild);
+      menu.insertBefore(row, menu.firstChild);
+    });
 
     // На широком экране прижимаем к кнопке; на узком лист и так внизу.
     if (window.innerWidth > 720 && anchor) {
