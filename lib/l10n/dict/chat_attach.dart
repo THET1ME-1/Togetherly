@@ -6,4 +6,14 @@
 const Map<String, Map<String, String>> chatAttachStrings = {
   'ca.attach': {'ru': 'Прикрепить', 'en': 'Attach', 'pt': 'Anexar', 'it': 'Allega', 'es': 'Adjuntar', 'fr': 'Joindre', 'de': 'Anhängen'},
   'ca.memory': {'ru': 'Воспоминание', 'en': 'Memory', 'pt': 'Memória', 'it': 'Ricordo', 'es': 'Recuerdo', 'fr': 'Souvenir', 'de': 'Erinnerung'},
+  // Заглушки текста сообщения для старых сборок и пушей.
+  'ca.fbPhoto': {'ru': 'Фото', 'en': 'Photo', 'pt': 'Foto', 'it': 'Foto', 'es': 'Foto', 'fr': 'Photo', 'de': 'Foto'},
+  'ca.fbAlbum': {'ru': 'Альбом · {count}', 'en': 'Album · {count}', 'pt': 'Álbum · {count}', 'it': 'Album · {count}', 'es': 'Álbum · {count}', 'fr': 'Album · {count}', 'de': 'Album · {count}'},
+  'ca.fbVideo': {'ru': 'Видео', 'en': 'Video', 'pt': 'Vídeo', 'it': 'Video', 'es': 'Vídeo', 'fr': 'Vidéo', 'de': 'Video'},
+  'ca.fbFile': {'ru': 'Файл: {name}', 'en': 'File: {name}', 'pt': 'Arquivo: {name}', 'it': 'File: {name}', 'es': 'Archivo: {name}', 'fr': 'Fichier : {name}', 'de': 'Datei: {name}'},
+  'ca.fbAudio': {'ru': 'Аудио: {name}', 'en': 'Audio: {name}', 'pt': 'Áudio: {name}', 'it': 'Audio: {name}', 'es': 'Audio: {name}', 'fr': 'Audio : {name}', 'de': 'Audio: {name}'},
+  'ca.fbSong': {'ru': 'Песня: {title}', 'en': 'Song: {title}', 'pt': 'Música: {title}', 'it': 'Canzone: {title}', 'es': 'Canción: {title}', 'fr': 'Chanson : {title}', 'de': 'Song: {title}'},
+  'ca.fbPlace': {'ru': 'Место: {title}', 'en': 'Place: {title}', 'pt': 'Local: {title}', 'it': 'Luogo: {title}', 'es': 'Lugar: {title}', 'fr': 'Lieu : {title}', 'de': 'Ort: {title}'},
+  'ca.fbPlaceBare': {'ru': 'Место', 'en': 'Place', 'pt': 'Local', 'it': 'Luogo', 'es': 'Lugar', 'fr': 'Lieu', 'de': 'Ort'},
+  'ca.fbLive': {'ru': 'Делюсь, где я', 'en': 'Sharing where I am', 'pt': 'Compartilhando onde estou', 'it': 'Condivido dove sono', 'es': 'Comparto dónde estoy', 'fr': 'Je partage où je suis', 'de': 'Teile, wo ich bin'},
 };

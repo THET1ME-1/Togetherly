@@ -1,5 +1,6 @@
 import 'package:pocketbase/pocketbase.dart';
 
+import 'chat_attachment.dart';
 import 'shape_note.dart';
 import 'voice_note.dart';
 
@@ -89,6 +90,14 @@ class ChatMsg {
   final int? pinnedAt;
   final String? pinnedBy;
 
+  /// Вложения: фото и видео альбомом, файл, песня, место (скрепка,
+  /// 12.12.2026). Пусто — обычное сообщение.
+  final List<ChatAttachment> attachments;
+
+  /// [text] — заглушка «Фото», «Альбом · 3» для старых сборок, а не подпись
+  /// человека: новые сборки её не показывают.
+  final bool attachTextAuto;
+
   const ChatMsg({
     required this.id,
     required this.uid,
@@ -123,7 +132,14 @@ class ChatMsg {
     this.callMs,
     this.pinnedAt,
     this.pinnedBy,
+    this.attachments = const [],
+    this.attachTextAuto = false,
   });
+
+  bool get hasAttachments => attachments.isNotEmpty;
+
+  /// Подпись под вложениями: текст человека, без заглушки для старых сборок.
+  String get caption => attachTextAuto ? '' : text;
 
   bool get isCall => (callMs ?? 0) > 0;
 
@@ -194,7 +210,10 @@ class ChatMsg {
         ? rawTs
         : (DateTime.tryParse(rec.get<String>('created'))?.millisecondsSinceEpoch ??
             0);
+    final atts = m['deleted'] == true ? kNoAttachments : parseAttachments(m['attachments']);
     return ChatMsg(
+      attachments: atts.items,
+      attachTextAuto: atts.auto,
       id: rec.id,
       uid: (m['user_uid'] ?? '').toString(),
       name: (m['user_name'] ?? '').toString(),
