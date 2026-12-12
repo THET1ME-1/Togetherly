@@ -64,6 +64,36 @@ void main() {
     expect(opened, 0);
   });
 
+  group('строка отправки', () {
+    const mb = 1024 * 1024;
+    final items = [
+      for (final s in [2 * mb, 2 * mb, (0.6 * mb).round()])
+        ChatAttachment(kind: ChatAttachKind.photo, url: '/tmp/x.jpg', size: s),
+    ];
+    test('грузится: номер и байты', () {
+      expect(albumSendingLine(const AttachSendState(AttachSendPhase.uploading, 0.4565, 0, 3), items, online: true),
+          'Отправляется 1 из 3 · 2,1 из 4,6 МБ');
+    });
+    test('готовится', () {
+      expect(albumSendingLine(const AttachSendState(AttachSendPhase.preparing, 0.33, 1, 3), items, online: true),
+          'Готовится 2 из 3');
+    });
+    test('нет сети — уйдёт, как появится; иначе ждёт очереди', () {
+      expect(albumSendingLine(null, items, online: false), 'Нет сети — отправится, как появится');
+      expect(albumSendingLine(null, items, online: true), 'Ждёт отправки');
+    });
+  });
+
+  testWidgets('одно видео: кнопка и «0:18 · 14 МБ»', (tester) async {
+    await pump(
+        tester,
+        AlbumGrid(messageId: 'v', width: 210, onOpen: (_) {}, items: const [
+          ChatAttachment(kind: ChatAttachKind.video, url: '/tmp/v.mp4', w: 1080, h: 1920, ms: 18000, size: 14 * 1024 * 1024),
+        ]));
+    expect(find.byKey(const ValueKey('album-play')), findsOneWidget);
+    expect(find.text('0:18 · 14 МБ'), findsOneWidget);
+  });
+
   testWidgets('своя отправка: кольцо загрузки и крестик отмены', (tester) async {
     var cancelled = false;
     AttachSendStatus.instance.set('send1', const AttachSendState(AttachSendPhase.uploading, 0.4, 0, 3));
@@ -78,8 +108,10 @@ void main() {
           onOpen: (_) {},
           onCancel: () => cancelled = true),
     );
-    expect(find.byKey(const ValueKey('album-cancel')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('album-cancel')));
+    // Кольцо — на каждой ещё не ушедшей плитке.
+    expect(find.byKey(const ValueKey('album-cancel-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('album-cancel-2')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('album-cancel-0')));
     expect(cancelled, isTrue);
   });
 }

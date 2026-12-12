@@ -156,11 +156,14 @@ class _AttachPreviewScreenState extends State<AttachPreviewScreen> {
     ));
   }
 
+  /// Тело карточки качества: объём при выбранном и при другом качестве.
   String _estimate() {
-    final size = storageSizeLabel(
-        estimateSelectionBytes(_items, _quality), LocaleService.instance.language.code);
-    final key = _quality == ChatQuality.sharp ? 'ca.qualitySharpBody' : 'ca.qualityEconomyBody';
-    return trKey(key).replaceAll('{size}', size);
+    final lang = LocaleService.instance.language.code;
+    String size(ChatQuality q) => storageSizeLabel(estimateSelectionBytes(_items, q), lang);
+    final sharp = _quality == ChatQuality.sharp;
+    return trKey(sharp ? 'ca.qualitySharpBody' : 'ca.qualityEconomyBody')
+        .replaceAll('{size}', size(_quality))
+        .replaceAll('{other}', size(sharp ? ChatQuality.economy : ChatQuality.sharp));
   }
 
   @override
@@ -276,6 +279,21 @@ class _AttachPreviewScreenState extends State<AttachPreviewScreen> {
                       right: 26,
                       child: _NumberBadge(number: _page + 1, color: cs.primary, size: 30),
                     ),
+                    if (_items.length > 1)
+                      Positioned(
+                        left: 26,
+                        bottom: 16,
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: const Color(0x73000000),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(trKey('ca.swipeHint'), style: text.copyWith(fontSize: 12.5)),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -328,17 +346,16 @@ class _AttachPreviewScreenState extends State<AttachPreviewScreen> {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(14),
                           onTap: _addMore,
-                          child: Container(
+                          child: CustomPaint(
+                            painter: const _DashedRRect(color: Color(0x66FFFFFF), radius: 14),
+                            child: SizedBox(
                             width: 54,
                             height: 54,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.white38, width: 1.5),
-                            ),
                             child: Tooltip(
                               message: trKey('ca.addMore'),
                               child: const Icon(Icons.add_rounded, color: Colors.white),
                             ),
+                          ),
                           ),
                         ),
                       ),
@@ -390,10 +407,20 @@ class _AttachPreviewScreenState extends State<AttachPreviewScreen> {
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
                   alignment: Alignment.topCenter,
-                  child: Text(
-                    _estimate(),
-                    key: const ValueKey('attach-estimate'),
-                    style: text.copyWith(fontSize: 12.5, height: 1.35, color: Colors.white70),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        trKey(_quality == ChatQuality.sharp ? 'ca.qualitySharpTitle' : 'ca.qualityEconomyTitle'),
+                        style: text.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _estimate(),
+                        key: const ValueKey('attach-estimate'),
+                        style: text.copyWith(fontSize: 12.5, height: 1.35, color: Colors.white70),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -642,6 +669,31 @@ class _DurationBadge extends StatelessWidget {
               color: Colors.white)),
     );
   }
+}
+
+/// Пунктирная рамка плитки «Добавить ещё», как в макете.
+class _DashedRRect extends CustomPainter {
+  const _DashedRRect({required this.color, required this.radius});
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius((Offset.zero & size).deflate(0.75), Radius.circular(radius)));
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 9) {
+        canvas.drawPath(m.extractPath(d, (d + 5).clamp(0, m.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedRRect old) => old.color != color || old.radius != radius;
 }
 
 class _SendButton extends StatefulWidget {

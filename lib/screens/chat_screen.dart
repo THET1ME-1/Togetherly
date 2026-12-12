@@ -46,6 +46,7 @@ import '../widgets/chat/pinned_bar.dart';
 import '../widgets/chat/send_mic_button.dart';
 import '../widgets/chat/chat_haptics.dart';
 import '../services/chat/auto_download.dart';
+import '../services/offline/connectivity_service.dart';
 import '../services/offline/media_file_fetch.dart';
 import '../services/pb_media_service.dart';
 import '../models/chat_attachment.dart';
@@ -441,6 +442,8 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    // Есть ли сеть — для строки «Нет сети — отправится, как появится».
+    _onlineSub = ConnectivityService.instance.onOnlineChanged.listen((v) => _onlineNotifier.value = v);
     // Пока этот чат открыт — foreground-пуш о новом сообщении не дублируем.
     PbPushService.activeChatGroupId = _groupId;
     unawaited(_loadPartnerPlus());
@@ -532,6 +535,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _onlineSub?.cancel();
+    _onlineNotifier.dispose();
     if (PbPushService.activeChatGroupId == _groupId) {
       PbPushService.activeChatGroupId = null;
     }
@@ -2038,6 +2043,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ── «Скачивать сразу» ───────────────────────────────────────────────────────
 
+  late final ValueNotifier<bool> _onlineNotifier = ValueNotifier(ConnectivityService.instance.isOnline);
+  StreamSubscription<bool>? _onlineSub;
+
   /// Сообщения, которые уже проверены на автозагрузку за этот вход в чат.
   final Set<String> _prefetched = {};
   AutoDownloadPrefs? _autoPrefs;
@@ -2861,7 +2869,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 onOpen: (i) => _openAlbumItem(msg, media, i),
                 onCancel: () => _chat.cancelAttachments(msg.id),
               ),
-              if (caption.isEmpty)
+              if (caption.isEmpty && !sending)
                 Positioned(
                   right: 6,
                   bottom: 6,
@@ -2878,7 +2886,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
             ],
           ),
-          if (caption.isNotEmpty) ...[
+          if (caption.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
               child: MdMessageText(
@@ -2886,6 +2894,30 @@ class _ChatScreenState extends State<ChatScreen> {
                 style: TextStyle(color: fg, fontSize: 15, height: 1.25),
               ),
             ),
+          // Пока уходит — «Отправляется 1 из 3 · 2,1 из 4,6 МБ» слева от
+          // времени, как в макете.
+          if (sending)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(9, 4, 9, 3),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([AttachSendStatus.instance, _onlineNotifier]),
+                builder: (context, _) => Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        albumSendingLine(AttachSendStatus.instance.of(msg.id), media,
+                            online: _onlineNotifier.value),
+                        maxLines: 2,
+                        style: TextStyle(fontFamily: ProfileTheme.bodyFont, fontSize: 12.5, color: fg.withValues(alpha: 0.9)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _metaRow(msg, isMine, metaColor),
+                  ],
+                ),
+              ),
+            )
+          else if (caption.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 3, 10, 2),
               child: Align(
@@ -2893,7 +2925,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: _metaRow(msg, isMine, metaColor),
               ),
             ),
-          ],
         ],
       ),
     );

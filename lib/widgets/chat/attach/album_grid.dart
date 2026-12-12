@@ -10,6 +10,8 @@ import '../../../dict_strings.dart' show trKey;
 import '../../../models/album_layout.dart';
 import '../../../models/chat_attachment.dart';
 import '../../../services/chat/attach_send_status.dart';
+import '../../../services/locale_service.dart';
+import '../../../services/offline/storage_usage.dart' show storageSizeLabel;
 import '../../../theme/profile_theme.dart';
 import '../../storage_image.dart';
 import '../chat_haptics.dart';
@@ -106,6 +108,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                       size: layout.tiles[i].rect.size,
                       dpr: dpr,
                       hidden: _hidden,
+                      single: widget.items.length == 1,
                     ),
                   ),
                 ),
@@ -153,17 +156,62 @@ class _AlbumGridState extends State<AlbumGrid> {
                 ),
               ),
             ),
+          // Кольцо с крестиком — на каждой плитке, что ещё не ушла (как в
+          // макете): видно, какая грузится сейчас, ушедшие уже чистые.
           if (widget.sending)
-            Positioned.fill(
-              child: _SendingOverlay(
-                messageId: widget.messageId,
-                onCancel: widget.onCancel,
+            for (var i = 0; i < widget.items.length; i++)
+              if (!widget.items[i].isUploaded)
+                Positioned.fromRect(
+                  rect: layout.tiles[i].rect,
+                  child: _TileSending(
+                    key: ValueKey('album-cancel-$i'),
+                    messageId: widget.messageId,
+                    index: i,
+                    count: widget.items.length,
+                    onCancel: widget.onCancel,
+                  ),
+                ),
+          // Одно видео — крупная кнопка посередине, как у плеера.
+          if (!widget.sending && !_hidden && widget.items.length == 1 && widget.items.single.kind == ChatAttachKind.video)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: DecoratedBox(
+                    key: ValueKey('album-play'),
+                    decoration: BoxDecoration(color: Color(0x73000000), shape: BoxShape.circle),
+                    child: Padding(
+                      padding: EdgeInsets.all(10),
+                      child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28),
+                    ),
+                  ),
+                ),
               ),
             ),
         ],
       ),
     );
   }
+}
+
+/// Строка под отправляемым альбомом: «Отправляется 1 из 3 · 2,1 из 4,6 МБ»,
+/// «Готовится 2 из 3», без сети — «отправится, как появится».
+String albumSendingLine(AttachSendState? st, List<ChatAttachment> items, {required bool online}) {
+  if (st == null) return trKey(online ? 'ca.waiting' : 'ca.offlineQueued');
+  final n = '${st.index + 1}';
+  final of = '${st.count}';
+  if (st.phase == AttachSendPhase.preparing) {
+    return trKey('ca.preparingN').replaceAll('{n}', n).replaceAll('{count}', of);
+  }
+  final total = items.fold<int>(0, (s, a) => s + a.size);
+  final line = trKey('ca.sendingN').replaceAll('{n}', n).replaceAll('{count}', of);
+  if (total <= 0) return line;
+  final lang = LocaleService.instance.language.code;
+  // «2,1 из 4,6 МБ»: единица — по итогу, у отправленного она та же.
+  final totalLabel = storageSizeLabel(total, lang);
+  final unit = totalLabel.split(' ').last;
+  final done = storageSizeLabel((total * st.progress.clamp(0.0, 1.0)).round(), lang);
+  final doneNum = done.endsWith(unit) ? done.substring(0, done.length - unit.length).trim() : done;
+  return '$line · ${trKey('ca.bytesOf').replaceAll('{done}', doneNum).replaceAll('{total}', totalLabel)}';
 }
 
 /// Одна плитка: размытое превью → картинка поверх с проявлением.
@@ -174,7 +222,11 @@ class MediaTile extends StatelessWidget {
     required this.size,
     required this.dpr,
     this.hidden = false,
+    this.single = false,
   });
+
+  /// Единственное видео сообщения — плашка с весом сверху.
+  final bool single;
 
   final ChatAttachment att;
   final Size size;
@@ -288,14 +340,20 @@ class MediaTile extends StatelessWidget {
             base,
           ?picture,
           if (isVideo)
-            // В узкой плитке плашка уменьшается, а не обрезается.
+            // В узкой плитке плашка уменьшается, а не обрезается. Одно видео
+            // в сообщении — плашка сверху с весом («0:42 · 14 МБ»), снизу
+            // время сообщения.
             Positioned(
               left: 6,
               right: 6,
-              bottom: 6,
+              top: single ? 6 : null,
+              bottom: single ? null : 6,
               child: Align(
-                alignment: Alignment.bottomLeft,
-                child: FittedBox(fit: BoxFit.scaleDown, child: _DurationChip(ms: att.ms)),
+                alignment: single ? Alignment.topLeft : Alignment.bottomLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _DurationChip(ms: att.ms, size: single ? att.size : 0),
+                ),
               ),
             ),
         ],
@@ -305,14 +363,19 @@ class MediaTile extends StatelessWidget {
 }
 
 class _DurationChip extends StatelessWidget {
-  const _DurationChip({required this.ms});
+  const _DurationChip({required this.ms, this.size = 0});
   final int ms;
+
+  /// Вес одиночного видео; 0 — не показывать.
+  final int size;
 
   @override
   Widget build(BuildContext context) {
     final s = (ms / 1000).round();
+    final time = '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+    final label = size > 0 ? '$time · ${storageSizeLabel(size, LocaleService.instance.language.code)}' : time;
     return Container(
-      padding: const EdgeInsets.fromLTRB(4, 2, 7, 2),
+      padding: EdgeInsets.fromLTRB(size > 0 ? 7 : 4, 2, 7, 2),
       decoration: BoxDecoration(
         color: const Color(0x80000000),
         borderRadius: BorderRadius.circular(8),
@@ -320,9 +383,9 @@ class _DurationChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.play_arrow_rounded, size: 14, color: Colors.white),
+          if (size <= 0) const Icon(Icons.play_arrow_rounded, size: 14, color: Colors.white),
           Text(
-            '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}',
+            label,
             style: const TextStyle(
               fontFamily: ProfileTheme.bodyFont,
               fontSize: 11.5,
@@ -336,10 +399,13 @@ class _DurationChip extends StatelessWidget {
   }
 }
 
-/// Кольцо отправки поверх альбома: доля всей отправки, «1 из 3» и крестик.
-class _SendingOverlay extends StatelessWidget {
-  const _SendingOverlay({required this.messageId, this.onCancel});
+/// Кольцо отправки на плитке: доля этой плитки и крестик отмены всего
+/// сообщения. Ждущие своей очереди плитки — с пустым кольцом.
+class _TileSending extends StatelessWidget {
+  const _TileSending({super.key, required this.messageId, required this.index, required this.count, this.onCancel});
   final String messageId;
+  final int index;
+  final int count;
   final VoidCallback? onCancel;
 
   @override
@@ -348,7 +414,9 @@ class _SendingOverlay extends StatelessWidget {
       listenable: AttachSendStatus.instance,
       builder: (context, _) {
         final st = AttachSendStatus.instance.of(messageId);
-        final progress = st?.progress ?? 0;
+        final progress = st == null || st.phase != AttachSendPhase.uploading || index != st.index
+            ? (st != null && index < st.index ? 1.0 : 0.0)
+            : (st.progress * st.count - index).clamp(0.0, 1.0);
         return ColoredBox(
           color: const Color(0x33000000),
           child: Center(
@@ -356,7 +424,6 @@ class _SendingOverlay extends StatelessWidget {
               button: true,
               label: trKey('ca.cancelSend'),
               child: GestureDetector(
-                key: const ValueKey('album-cancel'),
                 onTap: () {
                   ChatHaptics.cancel();
                   onCancel?.call();
@@ -369,8 +436,8 @@ class _SendingOverlay extends StatelessWidget {
                   builder: (_, v, _) => CustomPaint(
                     painter: _RingPainter(v),
                     child: Container(
-                      width: 48,
-                      height: 48,
+                      width: 40,
+                      height: 40,
                       decoration: const BoxDecoration(
                         color: Color(0x73000000),
                         shape: BoxShape.circle,
