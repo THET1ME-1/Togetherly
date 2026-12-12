@@ -15,4 +15,6 @@ const Map<String, String> chatPinsUk = {
   'cpEmpty': 'Закріплених повідомлень немає',
   'cpNoteMine': 'Ви закріпили «{0}»',
   'cpNoteTheirs': '{1}: закріплено «{0}»',
+  'chatCopyText': 'Копіювати',
+  'chatCopied': 'Скопійовано',
 };

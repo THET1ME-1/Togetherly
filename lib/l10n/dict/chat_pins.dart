@@ -21,4 +21,7 @@ const Map<String, Map<String, String>> chatPinsStrings = {
   'cpNoteMine': {'ru': 'Вы закрепили «{0}»', 'en': 'You pinned “{0}”', 'pt': 'Você fixou “{0}”', 'it': 'Hai fissato «{0}»', 'es': 'Fijaste «{0}»', 'fr': 'Vous avez épinglé « {0} »', 'de': 'Du hast „{0}“ angeheftet'},
   // {0} — начало текста, {1} — имя партнёра
   'cpNoteTheirs': {'ru': '{1}: закреплено «{0}»', 'en': '{1} pinned “{0}”', 'pt': '{1} fixou “{0}”', 'it': '{1} ha fissato «{0}»', 'es': '{1} fijó «{0}»', 'fr': '{1} a épinglé « {0} »', 'de': '{1} hat „{0}“ angeheftet'},
+  // Пункт меню сообщения (12.12.2026) и подтверждение после него
+  'chatCopyText': {'ru': 'Копировать', 'en': 'Copy', 'pt': 'Copiar', 'it': 'Copia', 'es': 'Copiar', 'fr': 'Copier', 'de': 'Kopieren'},
+  'chatCopied': {'ru': 'Скопировано', 'en': 'Copied', 'pt': 'Copiado', 'it': 'Copiato', 'es': 'Copiado', 'fr': 'Copié', 'de': 'Kopiert'},
 };

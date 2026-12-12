@@ -15,4 +15,6 @@ const Map<String, String> chatPinsZh = {
   'cpEmpty': '没有置顶消息',
   'cpNoteMine': '你置顶了“{0}”',
   'cpNoteTheirs': '{1}置顶了“{0}”',
+  'chatCopyText': '复制',
+  'chatCopied': '已复制',
 };

@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, HapticFeedback;
 import 'package:image_picker/image_picker.dart';
 import '../utils/calendar_day.dart';
 import '../utils/clear_sent_text.dart';
@@ -2745,6 +2746,24 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  // Версия Android не меняется, спрашиваем один раз за сеанс
+  static Future<bool>? _androidCopyToast;
+
+  Future<bool> _androidShowsCopyToast() {
+    return _androidCopyToast ??= DeviceInfoPlugin()
+        .androidInfo
+        .then((info) => info.version.sdkInt >= 33)
+        .catchError((_) => false);
+  }
+
+  Future<void> _copyMessage(ChatMsg msg) async {
+    await Clipboard.setData(ClipboardData(text: chatCopyText(msg)));
+    HapticFeedback.selectionClick();
+    // Android 13+ сам показывает, что скопировано, — второй тост там лишний
+    final systemShows = Platform.isAndroid && await _androidShowsCopyToast();
+    if (!systemShows) _toast(trKey('chatCopied'));
+  }
+
   void _showMessageMenu(ChatMsg msg) {
     final s = LocaleService.current;
     showModalBottomSheet(
@@ -2792,6 +2811,17 @@ class _ChatScreenState extends State<ChatScreen> {
                 _startReply(msg);
               },
             ),
+            // Копировать — свои и партнёра, только написанный текст
+            if (chatCopyText(msg).isNotEmpty)
+              ListTile(
+                key: const ValueKey('chat-copy-text'),
+                leading: Icon(Icons.content_copy_rounded, color: _t.primary),
+                title: Text(trKey('chatCopyText')),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _copyMessage(msg);
+                },
+              ),
             // Закрепить может любой из пары, как в Telegram.
             if (!msg.deleted)
               ListTile(
