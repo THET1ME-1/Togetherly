@@ -44,6 +44,14 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
   }
 
+  /// Панель открывается свёрнутой: настройки — после касания ручки.
+  Future<void> expand(WidgetTester t) async {
+    await t.tap(find.byKey(const ValueKey('point-panel-handle')));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+  }
+
   Future<void> tap(WidgetTester t, String key) async {
     final f = find.byKey(ValueKey(key));
     await t.ensureVisible(f);
@@ -68,6 +76,7 @@ void main() {
 
   testWidgets('выбор человека уходит в точку: работа, 100 м, только Аня, и уход', (t) async {
     await pump(t);
+    await expand(t);
     await tap(t, 'point-preset-work');
     await tap(t, 'point-radius-100.0');
     await tap(t, 'point-who-p1');
@@ -84,6 +93,9 @@ void main() {
   testWidgets('своё название: пустое не сохранить, вписанное — сохраняется', (t) async {
     await pump(t);
     await tap(t, 'point-custom');
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
     final save = t.widget<FilledButton>(find.byKey(const ValueKey('point-save')));
     expect(save.onPressed, isNull);
     await t.enterText(find.byKey(const ValueKey('point-name')), 'Бабушка');
@@ -99,8 +111,8 @@ void main() {
       lat: 47.02, lng: 28.85, radius: 400, who: 'p1', arrive: false, leave: true,
     );
     await pump(t, edit: edit);
-    expect(find.text('Точка'), findsOneWidget);
     expect(find.byKey(const ValueKey('point-delete')), findsOneWidget);
+    expect(find.byKey(const ValueKey('point-custom')), findsOneWidget);
     await tap(t, 'point-save');
     final p = saved.single;
     expect(p.id, 'x');
@@ -114,5 +126,25 @@ void main() {
   testWidgets('320 точек, шрифт 1,3 — без переполнений', (t) async {
     await pump(t, width: 320, scale: 1.3);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('готовое название можно переименовать — значок остаётся', (t) async {
+    await pump(t);
+    await expand(t);
+    await t.enterText(find.byKey(const ValueKey('point-name')), 'Дом мамы');
+    await t.pump();
+    await tap(t, 'point-save');
+    expect(saved.single.name, 'Дом мамы');
+    expect(saved.single.icon, 'home');
+  });
+
+  testWidgets('панель тянется: ручка разворачивает и сворачивает', (t) async {
+    await pump(t);
+    double top() => t.getTopLeft(find.byKey(const ValueKey('point-name'))).dy;
+    final folded = top();
+    await expand(t);
+    expect(top(), lessThan(folded - 100));
+    await expand(t);
+    expect(top(), closeTo(folded, 1));
   });
 }

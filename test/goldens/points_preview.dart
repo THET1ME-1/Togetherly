@@ -115,13 +115,29 @@ void main() {
 
   testWidgets('форма', (t) async {
     final key = await host(t, form());
-    await t.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     await _shot(t, key, 'form');
+  });
+
+  testWidgets('форма развёрнута', (t) async {
+    final key = await host(t, form());
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.tap(find.byKey(const ValueKey('point-panel-handle')));
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await _shot(t, key, 'form_open');
   });
 
   testWidgets('форма 320', (t) async {
     final key = await host(t, form(), width: 320, scale: 1.3);
-    await t.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     await _shot(t, key, 'form_320');
   });
 }

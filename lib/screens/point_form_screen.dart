@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -25,9 +28,17 @@ import '../widgets/common/fit_text.dart';
 import '../widgets/map/point_pin.dart';
 
 /// Новая точка или правка (TOG-7, макет «Наши точки»,
-/// https://claude.ai/artifact/AqjFKkUzQ6g6PbSy9h5tg5): отдельный экран, не
-/// лист. Карта двигается — точка в центре, круг показывает зону. Всё выбирает
-/// человек сам: название, зону, чей приход, сообщать ли о приходе и уходе.
+/// https://claude.ai/artifact/AqjFKkUzQ6g6PbSy9h5tg5).
+///
+/// Карта на весь экран (владелец 12.12.2026 по сборке 283: «А можно было
+/// нормальную карту сделать? … сделал бы тоже фигню, чтобы свернуть и
+/// вытянуть»): наверху закрыть, поиск и удалить, посередине видимой карты
+/// капля — точка под её остриём. Снизу панель настроек, тянется и сворачивается
+/// как на совместной карте; «Сохранить точку» всегда на виду. Тянешь панель —
+/// карта подстраивается, точка под каплей не уезжает.
+///
+/// Всё выбирает человек сам: название, зону, чей приход, сообщать ли о
+/// приходе и уходе.
 Future<void> openPointForm(
   BuildContext context, {
   required String groupId,
@@ -85,15 +96,15 @@ class PointFormScreen extends StatefulWidget {
   State<PointFormScreen> createState() => _PointFormScreenState();
 }
 
-class _PointFormScreenState extends State<PointFormScreen> {
+class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProviderStateMixin {
   static const _fallback = LatLng(47.0105, 28.8638);
+  static const double _pinSize = 48;
 
   final _map = MapController();
   final _search = TextEditingController();
   final _name = TextEditingController();
   late LatLng _center = widget.edit?.at ?? widget.start ?? _fallback;
   late String _icon = widget.edit?.icon ?? kPointPresets.first.icon;
-  late bool _custom = widget.edit != null && !kPointPresets.any((p) => trKey(p.key) == widget.edit!.name);
   late double _radius = widget.edit?.radius ?? 200;
   late String _who = widget.edit?.who ?? 'both';
   late bool _arrive = widget.edit?.arrive ?? true;
@@ -101,15 +112,29 @@ class _PointFormScreenState extends State<PointFormScreen> {
   List<({LatLng at, String title})> _found = const [];
   Timer? _searchDebounce;
   bool _saving = false;
+  bool _mapReady = false;
+
+  // ── Панель тянется ──────────────────────────────────────────────────────
+  /// 0 — панель целиком, 1 — свёрнута до ручки и названий. Начинаем свёрнутой:
+  /// сперва человек выбирает место, карте нужен весь экран.
+  late final AnimationController _fold = AnimationController(vsync: this, value: 1)..addListener(_keepPoint);
+  double _panelH = 0;
+  double _peekH = 0;
+  double _saveH = 0;
+  Size _size = Size.zero;
+  double _topH = 0;
+
+  /// Клавиатура: панель и «Сохранить» встают над ней.
+  double _kb = 0;
 
   String get _myUid => PocketBaseService().userId ?? '';
 
   @override
   void initState() {
     super.initState();
-    final e = widget.edit;
-    _name.text = e?.name ?? trKey(kPointPresets.first.key);
-    if (e == null && widget.start == null) _locate();
+    _name.text = widget.edit?.name ?? trKey(kPointPresets.first.key);
+    _name.addListener(() => setState(() {}));
+    if (widget.edit == null && widget.start == null) _locate();
   }
 
   @override
@@ -117,7 +142,32 @@ class _PointFormScreenState extends State<PointFormScreen> {
     _searchDebounce?.cancel();
     _search.dispose();
     _name.dispose();
+    _fold.dispose();
     super.dispose();
+  }
+
+  // ── Где капля ───────────────────────────────────────────────────────────
+
+  /// Сколько видно панели сейчас.
+  double get _panelVisible => _panelH - _fold.value * math.max(0, _panelH - _peekH);
+
+  /// Остриё капли — середина видимой карты между верхней строкой и панелью.
+  double get _pinY {
+    final panelTop = _size.height - _kb - _saveH - _panelVisible;
+    return (_topH + panelTop) / 2;
+  }
+
+  /// Точка под остриём не должна уезжать: двигаем карту под каплю.
+  void _keepPoint() {
+    if (!_mapReady || _size.isEmpty) return;
+    try {
+      _map.move(_center, _map.camera.zoom, offset: Offset(0, _pinY - _size.height / 2));
+    } catch (_) {}
+  }
+
+  void _onCamera(MapCamera cam, bool gesture) {
+    if (!gesture || _size.isEmpty) return;
+    setState(() => _center = cam.screenOffsetToLatLng(Offset(_size.width / 2, _pinY)));
   }
 
   /// Где человек сейчас. Разрешение спрашиваем только по кнопке «Я здесь».
@@ -134,12 +184,11 @@ class _PointFormScreenState extends State<PointFormScreen> {
   }
 
   void _moveTo(LatLng p) {
-    if (!PointFormScreen.debugNoTiles) {
-      try {
-        _map.move(p, 16);
-      } catch (_) {}
-    }
     setState(() => _center = p);
+    if (!_mapReady) return;
+    try {
+      _map.move(p, math.max(_map.camera.zoom, 16), offset: Offset(0, _pinY - _size.height / 2));
+    } catch (_) {}
   }
 
   void _onSearch(String q) {
@@ -175,22 +224,56 @@ class _PointFormScreenState extends State<PointFormScreen> {
     });
   }
 
-  void _pickPreset(PointPreset p) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      _custom = false;
-      _icon = p.icon;
-      _name.text = trKey(p.key);
-    });
+  // ── Панель ──────────────────────────────────────────────────────────────
+
+  void _onFoldDrag(DragUpdateDetails d) {
+    final range = math.max(0.0, _panelH - _peekH);
+    if (range <= 0) return;
+    _fold.value = (_fold.value + d.delta.dy / range).clamp(0.0, 1.0);
   }
 
+  /// Отпустили: быстрый жест решает направление, медленный — ближняя сторона.
+  void _onFoldEnd(DragEndDetails d) {
+    final range = math.max(0.0, _panelH - _peekH);
+    if (range <= 0) return;
+    final v = d.primaryVelocity ?? 0;
+    _foldTo(v > 400 ? true : (v < -400 ? false : _fold.value > .5), velocity: v / range);
+  }
+
+  void _foldTo(bool fold, {double velocity = 0}) {
+    final target = fold ? 1.0 : 0.0;
+    if ((_fold.value - target).abs() > .02) HapticFeedback.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _fold.value = target;
+      return;
+    }
+    _fold.animateWith(SpringSimulation(
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 420, ratio: 1),
+      _fold.value,
+      target,
+      velocity,
+    ));
+  }
+
+  // ── Выбор ───────────────────────────────────────────────────────────────
+
+  /// Выбранная кнопка — по значку: готовое название можно переименовать,
+  /// кнопка остаётся своей; булавка — «Своё».
+  bool get _custom => !kPointPresets.any((p) => p.icon == _icon);
+
+  /// Готовое название: значок и подпись, подпись можно переименовать.
+  void _pickPreset(PointPreset p) {
+    HapticFeedback.selectionClick();
+    setState(() => _icon = p.icon);
+    _name.text = trKey(p.key);
+  }
+
+  /// «Своё»: поле названия пустое, значок — булавка.
   void _pickCustom() {
     HapticFeedback.selectionClick();
-    setState(() {
-      _custom = true;
-      _icon = 'location_on';
-      _name.clear();
-    });
+    setState(() => _icon = 'location_on');
+    _name.clear();
+    _foldTo(false);
   }
 
   bool get _canSave => _name.text.trim().isNotEmpty && !_saving;
@@ -255,21 +338,254 @@ class _PointFormScreenState extends State<PointFormScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  // ── Экран ───────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     final cs = ProfileTheme.schemeFor(widget.theme);
     final media = MediaQuery.of(context);
+    return Theme(
+      data: ProfileTheme.data(cs),
+      child: Scaffold(
+        backgroundColor: cs.surface,
+        resizeToAvoidBottomInset: false,
+        body: LayoutBuilder(builder: (context, box) {
+          _size = box.biggest;
+          _topH = media.padding.top + 8 + 48 + 8;
+          _kb = media.viewInsets.bottom;
+          return Stack(children: [
+            Positioned.fill(child: _mapLayer(cs)),
+            // Капля и «Я здесь» ездят вместе с панелью.
+            AnimatedBuilder(
+              animation: _fold,
+              builder: (_, _) => Stack(children: [
+                Positioned(
+                  left: _size.width / 2 - _pinSize / 2,
+                  top: _pinY - PointPin.heightFor(_pinSize),
+                  child: IgnorePointer(
+                    child: PointPin(icon: pointGlyph(_icon), color: pointTone(_icon, cs), ring: Colors.white),
+                  ),
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: _kb + _saveH + _panelVisible + 12,
+                  child: _roundPill(
+                    cs,
+                    key: const ValueKey('point-here'),
+                    icon: Icons.my_location_rounded,
+                    label: trKey('wp.iAmHere'),
+                    onTap: () => _locate(tapped: true),
+                  ),
+                ),
+              ]),
+            ),
+            _topBar(cs, media),
+            // Панель настроек: свёрнутая уезжает вниз, под строку «Сохранить».
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: _kb + _saveH,
+              child: _Measure(
+                onChange: (s) {
+                  if ((s.height - _panelH).abs() > .5) {
+                    setState(() => _panelH = s.height);
+                    WidgetsBinding.instance.addPostFrameCallback((_) => _keepPoint());
+                  }
+                },
+                child: AnimatedBuilder(
+                  animation: _fold,
+                  builder: (_, child) => Transform.translate(
+                    offset: Offset(0, _fold.value * math.max(0, _panelH - _peekH)),
+                    child: child,
+                  ),
+                  child: _panel(cs, media),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: _kb,
+              child: _Measure(
+                onChange: (s) {
+                  if ((s.height - _saveH).abs() > .5) setState(() => _saveH = s.height);
+                },
+                child: Container(
+                  color: cs.surfaceContainer,
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 12 + (_kb > 0 ? 0 : media.padding.bottom)),
+                  child: FilledButton(
+                    key: const ValueKey('point-save'),
+                    onPressed: _canSave ? _save : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56),
+                      shape: const StadiumBorder(),
+                      textStyle: AppFonts.onest(size: 16, weight: 600),
+                    ),
+                    child: Text(trKey('wp.savePoint')),
+                  ),
+                ),
+              ),
+            ),
+          ]);
+        }),
+      ),
+    );
+  }
+
+  Widget _mapLayer(ColorScheme cs) => FlutterMap(
+        mapController: _map,
+        options: MapOptions(
+          initialCenter: _center,
+          initialZoom: 16,
+          backgroundColor: MapTiles.paletteOf(widget.theme).land,
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+          ),
+          onMapReady: () {
+            _mapReady = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _keepPoint());
+          },
+          onPositionChanged: _onCamera,
+        ),
+        children: [
+          if (!PointFormScreen.debugNoTiles) ThemedMapLayer(theme: widget.theme),
+          PointZoneLayer(
+            zones: [PointZone(_center, _radius, pointTone(_icon, cs))],
+            fill: .12,
+            stroke: .6,
+          ),
+        ],
+      );
+
+  Widget _roundPill(ColorScheme cs,
+          {required Key key, required IconData icon, required String label, required VoidCallback onTap}) =>
+      Material(
+        color: cs.surfaceContainerHigh,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          key: key,
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 20, color: cs.onSurface),
+              const SizedBox(width: 6),
+              Text(label, style: AppFonts.onest(size: 14, weight: 600, color: cs.onSurface)),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _roundButton(ColorScheme cs, {required Key key, required IconData icon, required String tip,
+          required VoidCallback onTap, Color? color}) =>
+      Material(
+        color: cs.surfaceContainerHigh,
+        shape: const CircleBorder(),
+        child: IconButton(
+          key: key,
+          tooltip: tip,
+          onPressed: onTap,
+          icon: Icon(icon, color: color ?? cs.onSurface),
+        ),
+      );
+
+  /// Наверху: закрыть, поиск адреса, удалить (у правки); под ними — найденное
+  /// или подсказка «Двигай карту».
+  Widget _topBar(ColorScheme cs, MediaQueryData media) => Positioned(
+        left: 16,
+        right: 16,
+        top: media.padding.top + 8,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            _roundButton(cs,
+                key: const ValueKey('point-close'),
+                icon: Icons.close_rounded,
+                tip: MaterialLocalizations.of(context).closeButtonTooltip,
+                onTap: () => Navigator.of(context).pop()),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Material(
+                color: cs.surfaceContainerHigh,
+                shape: const StadiumBorder(),
+                child: SizedBox(
+                  height: 48,
+                  child: TextField(
+                    key: const ValueKey('point-search'),
+                    controller: _search,
+                    onChanged: _onSearch,
+                    textAlignVertical: TextAlignVertical.center,
+                    style: AppFonts.onest(size: 15, color: cs.onSurface),
+                    decoration: InputDecoration(
+                      hintText: trKey('wp.searchAddr'),
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      border: InputBorder.none,
+                      isCollapsed: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (widget.edit != null) ...[
+              const SizedBox(width: 10),
+              _roundButton(cs,
+                  key: const ValueKey('point-delete'),
+                  icon: Icons.delete_outline_rounded,
+                  tip: trKey('wp.deletePoint'),
+                  color: cs.error,
+                  onTap: _delete),
+            ],
+          ]),
+          const SizedBox(height: 8),
+          if (_found.isNotEmpty)
+            Material(
+              color: cs.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final f in _found.take(5))
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.place_rounded),
+                    title: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: () {
+                      FocusScope.of(context).unfocus();
+                      _search.clear();
+                      setState(() => _found = const []);
+                      _moveTo(f.at);
+                    },
+                  ),
+              ]),
+            )
+          else
+            Center(
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHigh.withValues(alpha: .92),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(trKey('wp.moveMap'),
+                      style: AppFonts.onest(size: 12.5, weight: 500, color: cs.onSurfaceVariant)),
+                ),
+              ),
+            ),
+        ]),
+      );
+
+  Widget _panel(ColorScheme cs, MediaQueryData media) {
     final text = AppFonts.onest(size: 15, weight: 600, color: cs.onSurface);
     final sub = AppFonts.onest(size: 13, weight: 500, color: cs.onSurfaceVariant);
-
     final scaler = MediaQuery.textScalerOf(context);
 
-    // Готовые названия и «Своё» — по правилу Kadr ([BalancedChips]): строки
-    // во всю ширину, кнопки по длине подписей, узко — строки поровну.
+    // Готовые названия и «Своё» — по правилу Kadr ([BalancedChips]).
+    final custom = _custom;
     final presets = [
-      for (final p in kPointPresets) (key: 'point-preset-${p.icon}', label: trKey(p.key), glyph: p.glyph,
-          on: !_custom && _icon == p.icon, tap: () => _pickPreset(p)),
-      (key: 'point-custom', label: trKey('wp.ptCustom'), glyph: Icons.edit_rounded, on: _custom, tap: _pickCustom),
+      for (final p in kPointPresets)
+        (key: 'point-preset-${p.icon}', label: trKey(p.key), glyph: p.glyph,
+            on: _icon == p.icon, tap: () => _pickPreset(p)),
+      (key: 'point-custom', label: trKey('wp.ptCustom'), glyph: Icons.edit_rounded, on: custom, tap: _pickCustom),
     ];
     final presetRow = BalancedChips(
       count: presets.length,
@@ -304,11 +620,10 @@ class _PointFormScreenState extends State<PointFormScreen> {
     );
 
     final segStyle = AppFonts.onest(size: 13, weight: 600);
-    // Обычная ширина сегмента: подпись и поля по 10.
     double segWidth(String label) => textWidth(label, segStyle, scaler: scaler) + 20;
 
     // Переключатель: рядом с подписью — своей ширины; под подписью — во всю
-    // ширину, сегменты по длине подписей (как «Все / Фильмы / Сериалы» в Kadr).
+    // ширину, сегменты по длине подписей (как в Kadr).
     Widget segmented<T>(List<(T, String)> items, T value, ValueChanged<T> onPick, String keyPrefix,
             {required bool full}) =>
         Container(
@@ -352,9 +667,8 @@ class _PointFormScreenState extends State<PointFormScreen> {
           ]),
         );
 
-    // Строка с выбором. Подпись и переключатель меряются шрифтом телефона:
-    // влезают рядом — рядом, как в макете; нет — переключатель под подписью
-    // во всю ширину, а не с обрезанными подписями.
+    // Подпись и переключатель меряются шрифтом телефона: влезают рядом —
+    // рядом; нет — переключатель под подписью во всю ширину.
     Widget choiceRow<T>(IconData icon, String title, List<(T, String)> items, T value, ValueChanged<T> onPick,
             String keyPrefix) =>
         LayoutBuilder(builder: (context, box) {
@@ -382,254 +696,144 @@ class _PointFormScreenState extends State<PointFormScreen> {
           );
         });
 
-    final partner = widget.partnerName;
-    return Theme(
-      data: ProfileTheme.data(cs),
-      child: Scaffold(
-        backgroundColor: cs.surface,
-        body: SafeArea(
-          bottom: false,
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(children: [
-                Material(
-                  color: cs.surfaceContainerHigh,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    key: const ValueKey('point-close'),
-                    tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(trKey(widget.edit == null ? 'wp.newPoint' : 'wp.editPoint'),
-                      style: AppFonts.unbounded(size: 20, weight: 700, color: cs.onSurface)),
-                ),
-              ]),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  // Карта: точка в центре, круг — зона.
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
-                    child: SizedBox(
-                      // 240, а не 200 из макета: при 200 капля остриём в
-                      // центре уходила верхом под поле поиска (замер
-                      // 12.12.2026: верх капли 57, низ поля 56 + тень).
-                      height: 240,
-                      child: Stack(children: [
-                        Positioned.fill(
-                          child: FlutterMap(
-                            mapController: _map,
-                            options: MapOptions(
-                              initialCenter: _center,
-                              initialZoom: 16,
-                              backgroundColor: MapTiles.paletteOf(widget.theme).land,
-                              interactionOptions: const InteractionOptions(
-                                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                              ),
-                              onPositionChanged: (cam, _) => setState(() => _center = cam.center),
-                            ),
-                            children: [
-                              if (!PointFormScreen.debugNoTiles) ThemedMapLayer(theme: widget.theme),
-                              PointZoneLayer(
-                                zones: [PointZone(_center, _radius, pointTone(_icon, cs))],
-                                fill: .12,
-                                stroke: .6,
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Булавка остриём в центре карты — там и встанет точка.
-                        IgnorePointer(
-                          child: Center(
-                            child: Transform.translate(
-                              offset: Offset(0, -PointPin.heightFor(48) / 2),
-                              child: PointPin(
-                                icon: pointGlyph(_icon),
-                                color: pointTone(_icon, cs),
-                                ring: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          top: 12,
-                          child: Material(
-                            color: cs.surface,
-                            borderRadius: BorderRadius.circular(22),
-                            child: TextField(
-                              key: const ValueKey('point-search'),
-                              controller: _search,
-                              onChanged: _onSearch,
-                              style: AppFonts.onest(size: 15, color: cs.onSurface),
-                              decoration: InputDecoration(
-                                hintText: trKey('wp.searchAddr'),
-                                prefixIcon: const Icon(Icons.search_rounded),
-                                border: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (_found.isNotEmpty)
-                          Positioned(
-                            left: 12,
-                            right: 12,
-                            top: 62,
-                            child: Material(
-                              color: cs.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                for (final f in _found.take(4))
-                                  ListTile(
-                                    dense: true,
-                                    leading: const Icon(Icons.place_rounded),
-                                    title: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                    onTap: () {
-                                      FocusScope.of(context).unfocus();
-                                      _search.clear();
-                                      setState(() => _found = const []);
-                                      _moveTo(f.at);
-                                    },
-                                  ),
-                              ]),
-                            ),
-                          ),
-                        Positioned(
-                          right: 12,
-                          bottom: 12,
-                          child: Material(
-                            color: cs.surface,
-                            shape: const StadiumBorder(),
-                            child: InkWell(
-                              key: const ValueKey('point-here'),
-                              customBorder: const StadiumBorder(),
-                              onTap: () => _locate(tapped: true),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
-                                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  const Icon(Icons.my_location_rounded, size: 19),
-                                  const SizedBox(width: 6),
-                                  Text(trKey('wp.iAmHere'), style: AppFonts.onest(size: 13.5, weight: 600)),
-                                ]),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 14),
-                    child: Text(trKey('wp.moveMap'), textAlign: TextAlign.center, style: sub),
-                  ),
-                  presetRow,
-                  if (_custom) ...[
-                    const SizedBox(height: 10),
-                    TextField(
-                      key: const ValueKey('point-name'),
-                      controller: _name,
-                      autofocus: true,
-                      maxLength: 30,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: trKey('wp.pointName'),
-                        filled: true,
-                        fillColor: cs.surfaceContainerHigh,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(22)),
-                    child: Column(children: [
-                      choiceRow<double>(
-                        Icons.radar_rounded,
-                        trKey('wp.zone'),
-                        [for (final r in kPointRadii) (r, trKey('wp.meters').replaceAll('{n}', '${r.round()}'))],
-                        _radius,
-                        (v) => setState(() => _radius = v),
-                        'point-radius',
-                      ),
-                      choiceRow<String>(
-                        Icons.group_rounded,
-                        trKey('wp.whose'),
-                        [
-                          ('both', trKey('wp.both')),
-                          (widget.partnerUid, partner),
-                          if (_myUid.isNotEmpty) (_myUid, trKey('wp.me')),
-                        ],
-                        _who,
-                        (v) => setState(() => _who = v),
-                        'point-who',
-                      ),
-                      // Под переключателями — каким придёт пуш, как в макете
-                      // («Аня пришла домой»).
-                      row(
-                        Icons.login_rounded,
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          FitText(trKey('wp.onArrive'), style: text, minScale: .8),
-                          FitText(_example('arrive'), style: sub, maxLines: 2, minScale: .85),
-                        ]),
-                        Switch(
-                          key: const ValueKey('point-arrive'),
-                          value: _arrive,
-                          onChanged: (v) => setState(() => _arrive = v),
-                        ),
-                      ),
-                      row(
-                        Icons.logout_rounded,
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          FitText(trKey('wp.onLeave'), style: text, minScale: .8),
-                          FitText(_example('leave'), style: sub, maxLines: 2, minScale: .85),
-                        ]),
-                        Switch(
-                          key: const ValueKey('point-leave'),
-                          value: _leave,
-                          onChanged: (v) => setState(() => _leave = v),
-                        ),
-                      ),
-                    ]),
-                  ),
-                  if (widget.edit != null) ...[
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      key: const ValueKey('point-delete'),
-                      onPressed: _delete,
-                      icon: Icon(Icons.delete_outline_rounded, color: cs.error),
-                      label: Text(trKey('wp.deletePoint'), style: AppFonts.onest(size: 15, weight: 600, color: cs.error)),
-                    ),
-                  ],
-                ]),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + media.padding.bottom),
-              child: FilledButton(
-                key: const ValueKey('point-save'),
-                onPressed: _canSave ? _save : null,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(56),
-                  shape: const StadiumBorder(),
-                  textStyle: AppFonts.onest(size: 16, weight: 600),
-                ),
-                child: Text(trKey('wp.savePoint')),
-              ),
-            ),
-          ]),
+    final settings = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 12),
+      // Название видно всегда: готовое можно переименовать («Дом мамы»).
+      TextField(
+        key: const ValueKey('point-name'),
+        controller: _name,
+        maxLength: 30,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          hintText: trKey('wp.pointName'),
+          counterText: '',
+          prefixIcon: Icon(pointGlyph(_icon), color: pointTone(_icon, cs)),
+          filled: true,
+          fillColor: cs.surfaceContainerHigh,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
         ),
       ),
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
+        child: Column(children: [
+          choiceRow<double>(
+            Icons.radar_rounded,
+            trKey('wp.zone'),
+            [for (final r in kPointRadii) (r, trKey('wp.meters').replaceAll('{n}', '${r.round()}'))],
+            _radius,
+            (v) => setState(() => _radius = v),
+            'point-radius',
+          ),
+          choiceRow<String>(
+            Icons.group_rounded,
+            trKey('wp.whose'),
+            [
+              ('both', trKey('wp.both')),
+              (widget.partnerUid, widget.partnerName),
+              if (_myUid.isNotEmpty) (_myUid, trKey('wp.me')),
+            ],
+            _who,
+            (v) => setState(() => _who = v),
+            'point-who',
+          ),
+          // Под переключателями — каким придёт пуш, как в макете.
+          row(
+            Icons.login_rounded,
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FitText(trKey('wp.onArrive'), style: text, minScale: .8),
+              FitText(_example('arrive'), style: sub, maxLines: 2, minScale: .85),
+            ]),
+            Switch(key: const ValueKey('point-arrive'), value: _arrive, onChanged: (v) => setState(() => _arrive = v)),
+          ),
+          row(
+            Icons.logout_rounded,
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FitText(trKey('wp.onLeave'), style: text, minScale: .8),
+              FitText(_example('leave'), style: sub, maxLines: 2, minScale: .85),
+            ]),
+            Switch(key: const ValueKey('point-leave'), value: _leave, onChanged: (v) => setState(() => _leave = v)),
+          ),
+        ]),
+      ),
+    ]);
+
+    // Панель не выше экрана без верхней строки: что не влезло — листается.
+    final maxH = math.max(160.0, _size.height - _kb - _saveH - _topH - 96);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: _onFoldDrag,
+      onVerticalDragEnd: _onFoldEnd,
+      child: Container(
+        constraints: BoxConstraints(maxHeight: maxH),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainer,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // Ручка и названия — видны и у свёрнутой панели.
+          _Measure(
+            onChange: (s) {
+              if ((s.height - _peekH).abs() > .5) {
+                setState(() => _peekH = s.height + 8);
+                WidgetsBinding.instance.addPostFrameCallback((_) => _keepPoint());
+              }
+            },
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Semantics(
+                button: true,
+                label: trKey('wp.editPoint'),
+                child: GestureDetector(
+                  key: const ValueKey('point-panel-handle'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _foldTo(_fold.value < .5),
+                  child: SizedBox(
+                    height: 26,
+                    child: Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(color: cs.outlineVariant, borderRadius: BorderRadius.circular(2)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              presetRow,
+            ]),
+          ),
+          Flexible(child: SingleChildScrollView(child: settings)),
+        ]),
+      ),
     );
+  }
+}
+
+/// Сообщает размер ребёнка после раскладки.
+class _Measure extends SingleChildRenderObjectWidget {
+  const _Measure({required this.onChange, required super.child});
+  final ValueChanged<Size> onChange;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _MeasureBox(onChange);
+
+  @override
+  void updateRenderObject(BuildContext context, _MeasureBox renderObject) => renderObject.onChange = onChange;
+}
+
+class _MeasureBox extends RenderProxyBox {
+  _MeasureBox(this.onChange);
+  ValueChanged<Size> onChange;
+  Size? _last;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final s = size;
+    if (s == _last) return;
+    _last = s;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChange(s));
   }
 }
