@@ -4629,14 +4629,16 @@ class _ChatScreenState extends State<ChatScreen> {
       icon: AnimatedContainer(
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
-        width: 26,
-        height: 26,
+        // 36 в круге 44: рядом со скрепкой и микрофоном по 44 кружок 26
+        // терялся точкой; мордочка — как в листе оформления.
+        width: 36,
+        height: 36,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
         child: _selectedFace == null
             ? null
             : CustomPaint(
-                size: const Size(19, 11),
+                size: const Size(26, 15),
                 painter: _FacePainter(
                   color: fill.computeLuminance() > 0.55
                       ? cs.onSurface
