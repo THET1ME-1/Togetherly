@@ -6,7 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/chat_attachment.dart';
 import '../models/chat_drawing.dart';
+import 'chat/attach_send_status.dart';
+import 'chat/chat_media_sender.dart';
+import 'chat/media_prep.dart' show ChatQuality;
+import 'chat/pending_attachment.dart';
 import '../models/chat_msg.dart';
 import '../models/chat_pins.dart';
 import '../models/shape_note.dart';
@@ -271,6 +276,96 @@ class ChatService {
         return null;
       }
     }
+  }
+
+  /// Отправить сообщение с вложениями (скрепка, 12.12.2026): альбом фото и
+  /// видео, файлы, песню, место.
+  ///
+  /// Пузырь встаёт сразу, нужной формы и с картинками с телефона; сжатие,
+  /// миниатюры и загрузка идут очередью (`chatMedia`, `ChatMediaSender`) и
+  /// переживают обрыв сети и перезапуск. Файлы переезжают из временной папки
+  /// в постоянную: очередь может ждать сети сутками, а временную система
+  /// чистит без спроса. Возвращает id сообщения или null.
+  Future<String?> sendAttachments({
+    required String groupId,
+    required String senderName,
+    required List<PendingAttachment> items,
+    String caption = '',
+    ChatQuality quality = ChatQuality.sharp,
+    String? replyToId,
+    String? replyToName,
+    String? replyToText,
+    int? deliverAt,
+  }) async {
+    if (groupId.isEmpty || _uid.isEmpty || items.isEmpty) return null;
+    final kept = <PendingAttachment>[];
+    for (final it in items) {
+      if (it.path.isEmpty) {
+        kept.add(it);
+        continue;
+      }
+      final stored = await _keepFile(it.path, dir: 'chat_outbox');
+      if (stored == null) continue;
+      kept.add(it.withPath(stored));
+    }
+    if (kept.isEmpty) return null;
+
+    final id = newPbId();
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final text = caption.trim();
+    final itemsJson = [for (final it in kept) it.toItem()];
+    final local = [for (final it in itemsJson) localAttachmentOf(it)];
+
+    await LocalStore.instance.upsertRaw('chat_messages', id, {
+      'id': id,
+      'group_id': groupId,
+      'user_uid': _uid,
+      'user_name': senderName,
+      'text': text.isEmpty ? attachmentsFallbackText(local) : text,
+      'ts': ts,
+      'deleted': false,
+      'attachments': encodeAttachments(local, auto: text.isEmpty),
+      'reply_to_id': ?replyToId,
+      'reply_to_name': ?replyToName,
+      'reply_to_text': ?replyToText,
+      'deliver_at': ?deliverAt,
+    });
+
+    await OutboxService.instance.enqueue('chatMedia', {
+      'groupId': groupId,
+      'id': id,
+      'quality': quality.name,
+      'caption': text,
+      'items': itemsJson,
+      'msg': {
+        'uid': _uid,
+        'name': senderName,
+        'ts': ts,
+        'replyToId': replyToId,
+        'replyToName': replyToName,
+        'replyToText': replyToText,
+        'deliverAt': deliverAt,
+      },
+    });
+    return id;
+  }
+
+  /// Крестик на кольце загрузки: отправка отменяется, пузырь уходит, файлы
+  /// с телефона, перенесённые для отправки, стираются.
+  Future<void> cancelAttachments(String messageId) async {
+    ChatMediaSender.instance.cancel(messageId);
+    await OutboxService.instance.dropPendingFor('chat_messages', messageId);
+    final rec = await LocalStore.instance.getRecord('chat_messages', messageId);
+    for (final a in parseAttachments(rec?.data['attachments']).items) {
+      if (a.url.isNotEmpty && !a.isUploaded) {
+        try {
+          final f = File(a.url);
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+    }
+    await LocalStore.instance.deleteRecord('chat_messages', messageId);
+    AttachSendStatus.instance.clear(messageId);
   }
 
   /// Отправить фигурку — видеосообщение в форме.

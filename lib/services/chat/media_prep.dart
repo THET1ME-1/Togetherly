@@ -131,6 +131,37 @@ class PreparedMedia {
   final int size;
   final String mime;
   final int ms;
+
+  /// Подготовленное лежит в prefs, пока не загрузилось: после обрыва видео
+  /// не жмётся второй раз, а загрузка частями продолжает тот же файл.
+  Map<String, dynamic> toJson() => {
+        'kind': kind.name,
+        'path': path,
+        'thumbPath': thumbPath,
+        'blur': blur,
+        'w': w,
+        'h': h,
+        'size': size,
+        'mime': mime,
+        'ms': ms,
+      };
+
+  static PreparedMedia? fromJson(Map<String, dynamic> m) {
+    final kind = ChatPickedKind.values.where((k) => k.name == m['kind']).firstOrNull;
+    if (kind == null || (m['path'] ?? '') == '') return null;
+    int i(String k) => (m[k] as num?)?.toInt() ?? 0;
+    return PreparedMedia(
+      kind: kind,
+      path: m['path'] as String,
+      thumbPath: (m['thumbPath'] ?? '') as String,
+      blur: (m['blur'] ?? '') as String,
+      w: i('w'),
+      h: i('h'),
+      size: i('size'),
+      mime: (m['mime'] ?? '') as String,
+      ms: i('ms'),
+    );
+  }
 }
 
 Future<String> _workDir() async {

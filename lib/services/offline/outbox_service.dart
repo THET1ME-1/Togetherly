@@ -14,6 +14,7 @@ import 'connectivity_service.dart';
 import 'local_store.dart';
 import '../../models/memory_reaction.dart';
 import '../note_send_status.dart';
+import '../chat/chat_media_sender.dart';
 
 /// Очередь офлайн-записи (outbox).
 ///
@@ -37,6 +38,9 @@ import '../note_send_status.dart';
 /// После пяти таких провалов кружок отравлялся — иногда уже доехав.
 Duration outboxOpTimeout(String type) => switch (type) {
       'chatNote' => const Duration(minutes: 8),
+      // Альбом из десяти видео: сжатие каждого и загрузка частями. Предел
+      // большой, но не вечный: загрузка частями продолжит после повтора.
+      'chatMedia' => const Duration(minutes: 30),
       'chatVoice' => const Duration(minutes: 3),
       // Картинка заливки тянет мегабайт-другой: двадцати секунд по мобильной
       // сети не хватает, а повтор заливает файл заново.
@@ -436,6 +440,7 @@ class OutboxService {
       case 'chatUpsert':
       case 'chatVoice':
       case 'chatNote':
+      case 'chatMedia':
       case 'chatUpdate':
       case 'chatSetReaction':
         return k('chat_messages', p['id']);
@@ -534,6 +539,19 @@ class OutboxService {
     pendingCount.value = 0;
     activeCount.value = 0;
     poisonCount.value = 0;
+  }
+
+  /// Снять ждущие операции одной записи — крестик на кольце загрузки
+  /// вложений: отправка отменена, досылать нечего. Обрабатываемая сейчас
+  /// операция останавливается своим флагом отмены и после этого не повторится.
+  Future<void> dropPendingFor(String collection, String id) async {
+    final db = await LocalStore.instance.database();
+    if (db == null || id.isEmpty) return;
+    final key = '$collection:$id';
+    for (final s in await _store.find(db)) {
+      if (_parseOp(s.value)?.rkey == key) await _store.record(s.key).delete(db);
+    }
+    await _updatePending();
   }
 
   /// Выбросить сдавшиеся операции одной записи: её удалили, и досылать нечего
@@ -911,6 +929,8 @@ class OutboxService {
         return _applyChatVoice(p);
       case 'chatNote':
         return _applyChatNote(p);
+      case 'chatMedia':
+        return ChatMediaSender.instance.apply(p);
       // Сообщения нет на сервере: править нечего, операция выполнена. Если же
       // его создание лежит в «отравленных», правка ждёт повтора вместе с ним.
       case 'chatUpdate':

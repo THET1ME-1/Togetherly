@@ -3134,6 +3134,8 @@ class PbDataService {
       'note_thumb': msg['noteThumb'],
       'deliver_at': msg['deliverAt'],
       'call_ms': msg['callMs'],
+      // Скрепка (12.12.2026): {items: [...], auto}, lib/models/chat_attachment.dart.
+      'attachments': msg['attachments'],
     }..removeWhere((k, v) => v == null);
     return body;
   }
