@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -16,6 +17,7 @@ import '../../theme/profile_theme.dart';
 import '../../widgets/chat/attach/album_grid.dart' show MediaTile, chatMediaHeroTag;
 import '../../widgets/app_sheet.dart' show showModalSheet;
 import '../../widgets/chat/chat_haptics.dart';
+import '../../widgets/common/fit_text.dart' show fitFactor;
 import '../../widgets/memory_save/save_flow.dart';
 import '../../widgets/storage_image.dart';
 
@@ -293,26 +295,50 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
         : '';
     final when = viewerWhen(widget.at, DateTime.now());
 
-    Widget action(IconData icon, String key, VoidCallback onTap, {Color? color}) => Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, color: color ?? Colors.white),
-                  const SizedBox(height: 6),
-                  // «В воспоминания» на узком экране ужимается, а не режется.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(trKey(key),
-                        maxLines: 1,
-                        textAlign: TextAlign.center,
-                        style: text.copyWith(fontSize: 12.5, color: color ?? Colors.white)),
+    // Действия — M3-панель (12.12.2026, владелец: «кнопки не в материал
+    // стиле»): плашка цвета круглых кнопок шапки, четыре пункта поровну,
+    // значок в пилюле-индикаторе 56×32, подпись под ним. Главное действие —
+    // «В воспоминания» — с залитой пилюлей, как выбранный пункт панели.
+    const accent = Color(0xFFFFB3BB), onAccent = Color(0xFF5A1A27);
+    // Подписи одного кегля на весь ряд: его подбирает самая длинная
+    // («В воспоминания»), иначе она одна выходила мельче соседей.
+    const labelKeys = ['ca.reply', 'ca.save', 'ca.toMemory', 'ca.share'];
+    final labelStyle = text.copyWith(fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: .2);
+    final scaler = MediaQuery.textScalerOf(context);
+    final itemWidth = (MediaQuery.sizeOf(context).width - 24 - 8) / 4 - 8;
+    final labelK = labelKeys.map((k) => fitFactor(trKey(k), labelStyle, itemWidth, scaler: scaler, minScale: .6)).reduce(math.min);
+    final label = labelStyle.copyWith(fontSize: 12 * labelK);
+    Widget action(IconData icon, String key, VoidCallback onTap, {bool main = false}) => Expanded(
+          child: Semantics(
+            button: true,
+            label: trKey(key),
+            child: ExcludeSemantics(
+              child: InkWell(
+                key: ValueKey('viewer-$key'),
+                borderRadius: BorderRadius.circular(20),
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: main ? accent : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(icon, size: 22, color: main ? onAccent : Colors.white),
+                      ),
+                      const SizedBox(height: 4),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(trKey(key), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: label),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -494,18 +520,26 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                       ),
                     ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
-                    child: Row(
-                      children: [
-                        action(Icons.reply_rounded, 'ca.reply', () {
-                          ChatHaptics.tap();
-                          Navigator.of(context).pop();
-                          widget.onReply?.call();
-                        }),
-                        action(Icons.download_rounded, 'ca.save', _save),
-                        action(Icons.auto_stories_rounded, 'ca.toMemory', _toMemory, color: const Color(0xFFFFB3BB)),
-                        action(Icons.share_rounded, 'ca.share', _share),
-                      ],
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    child: Material(
+                      color: const Color(0x1FFFFFFF),
+                      borderRadius: BorderRadius.circular(28),
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        child: Row(
+                          children: [
+                            action(Icons.reply_rounded, 'ca.reply', () {
+                              ChatHaptics.tap();
+                              Navigator.of(context).pop();
+                              widget.onReply?.call();
+                            }),
+                            action(Icons.download_rounded, 'ca.save', _save),
+                            action(Icons.auto_stories_rounded, 'ca.toMemory', _toMemory, main: true),
+                            action(Icons.share_rounded, 'ca.share', _share),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
