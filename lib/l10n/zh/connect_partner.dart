@@ -15,6 +15,8 @@ const Map<String, String> connectPartnerZh = {
   'chatPartnerClockF': '她那边 {t}',
   'chatPartnerClockM': '他那边 {t}',
   'chatPartnerClockX': '对方那边 {t}',
+  'homeClockMine': '我这边',
+  'homeClockPartner': '对方',
   'chatTypingShort': '正在输入',
   'inviteMore': '继续邀请',
   'scanQr': '扫二维码',

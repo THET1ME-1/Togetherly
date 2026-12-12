@@ -330,6 +330,12 @@ class _HomeScreenState extends State<HomeScreen> {
   // -- Widget service --
   final WidgetService _widgetService = WidgetService();
 
+  /// Пояс партнёра из его записи виджета — для часов пары над таймером.
+  /// Уведомителем: приходит позже первого кадра, а перерисовать надо только
+  /// часы, не всю главную.
+  final ValueNotifier<String?> _partnerZone = ValueNotifier<String?>(null);
+  void _onWidgetData() => _partnerZone.value = _widgetService.firstPartnerData?.zone;
+
   // -- Mascot service --
   final MascotService _mascotService = MascotService();
 
@@ -411,6 +417,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _pairData.addListener(_onPairChanged);
+    _widgetService.addListener(_onWidgetData);
     widget.userData.addListener(_onUserChanged);
     AppTimeService.instance.seconds.addListener(_onAppTimeChanged);
     HomeLayoutService.instance.addListener(_onLayoutChanged);
@@ -696,6 +703,8 @@ class _HomeScreenState extends State<HomeScreen> {
     HomeLayoutService.instance.removeListener(_onLayoutChanged);
     PlusService.instance.removeListener(_onLayoutChanged);
     _moodService.removeListener(_onMoodServiceChanged);
+    _widgetService.removeListener(_onWidgetData);
+    _partnerZone.dispose();
     _widgetService.dispose();
     _pairData.dispose();
     super.dispose();
@@ -2465,6 +2474,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           : null,
                       editKey: _timerEditKey,
                       addKey: _timerAddKey,
+                      partnerZone: _partnerZone,
                     ),
                   ),
                 ),

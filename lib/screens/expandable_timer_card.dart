@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/timer_page.dart';
@@ -13,6 +14,7 @@ import '../theme/profile_theme.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/petal_timer_dial.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/home/pair_clocks.dart';
 import 'date_time_picker_screen.dart';
 import 'symbol_picker_screen.dart';
 
@@ -31,6 +33,10 @@ class ExpandableTimerCard extends StatefulWidget {
   final GlobalKey? editKey;
   final GlobalKey? addKey;
 
+  /// Пояс партнёра (`±HH:MM`): разный с моим — слева от кнопок часы пары.
+  /// Уведомителем: перерисовываются только часы.
+  final ValueListenable<String?>? partnerZone;
+
   const ExpandableTimerCard({
     super.key,
     required this.theme,
@@ -42,6 +48,7 @@ class ExpandableTimerCard extends StatefulWidget {
     this.onPetalTap,
     this.editKey,
     this.addKey,
+    this.partnerZone,
   });
 
   @override
@@ -236,10 +243,45 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
 
               // 2. Arc Controls
               _buildArcControls(dialSize / 2, centerX, centerY),
+              // 3. Часы пары слева от кнопок — когда пояса разные.
+              if (widget.isPaired && widget.partnerZone != null)
+                ValueListenableBuilder<String?>(
+                  valueListenable: widget.partnerZone!,
+                  builder: (_, zone, _) => PairClocks.shown(zone)
+                      ? _buildClocks(dialSize / 2, centerX, centerY, zone)
+                      : const SizedBox.shrink(),
+                ),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// Часы пары в пустом углу слева от дуги кнопок: от края карточки до
+  /// крайней левой кнопки, по высоте её середины. Кнопок на дуге бывает от
+  /// двух (карандаш и плюс) до пяти (листание и удаление) — блок ужимается.
+  Widget _buildClocks(double radius, double centerX, double centerY, String? zone) {
+    final timers = widget.timerService.timers;
+    final index = _currentIndex.clamp(0, timers.length - 1);
+    final timer = timers[index];
+    final count = 2 + (index > 0 ? 1 : 0) + (timer.isSystem ? 0 : 1) + (index < timers.length - 1 ? 1 : 0);
+    final start = (-90.0 - (count - 1) * 15.0 / 2) * math.pi / 180;
+    final r = radius + 32;
+    final leftButton = centerX + r * math.cos(start) - 18;
+    final rowY = centerY + r * math.sin(start);
+    const left = 8.0, gap = 10.0, height = 44.0;
+    final width = leftButton - gap - left;
+    if (width < 48) return const SizedBox.shrink();
+    return Positioned(
+      left: left,
+      top: rowY - height / 2,
+      width: width,
+      height: height,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: PairClocks(partnerZone: zone, theme: _t),
+      ),
     );
   }
 

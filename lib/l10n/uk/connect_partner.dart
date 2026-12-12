@@ -15,6 +15,8 @@ const Map<String, String> connectPartnerUk = {
   'chatPartnerClockF': 'у неї {t}',
   'chatPartnerClockM': 'у нього {t}',
   'chatPartnerClockX': 'у партнера {t}',
+  'homeClockMine': 'Моє',
+  'homeClockPartner': 'Партнера',
   'chatTypingShort': 'друкує',
   'inviteMore': 'Запросити ще',
   'scanQr': 'Скан QR',

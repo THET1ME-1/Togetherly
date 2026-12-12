@@ -124,6 +124,26 @@ const Map<String, Map<String, String>> connectPartnerStrings = {
     'fr': 'là-bas {t}',
     'de': 'dort {t}',
   },
+  // Часы над кругом таймера на главной (12.12.2026), когда пояса разные:
+  // «Моё 16:52», «Партнёра 20:52» — так попросил владелец.
+  'homeClockMine': {
+    'ru': 'Моё',
+    'en': 'Mine',
+    'pt': 'Meu',
+    'it': 'Mio',
+    'es': 'Mío',
+    'fr': 'Chez moi',
+    'de': 'Meine',
+  },
+  'homeClockPartner': {
+    'ru': 'Партнёра',
+    'en': 'Partner',
+    'pt': 'Par',
+    'it': 'Partner',
+    'es': 'Pareja',
+    'fr': 'Chez l’autre',
+    'de': 'Partner',
+  },
   'chatTypingShort': {
     'ru': 'печатает',
     'en': 'typing',
