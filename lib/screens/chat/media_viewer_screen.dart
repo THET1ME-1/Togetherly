@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -17,7 +16,6 @@ import '../../theme/profile_theme.dart';
 import '../../widgets/chat/attach/album_grid.dart' show MediaTile, chatMediaHeroTag;
 import '../../widgets/app_sheet.dart' show showModalSheet;
 import '../../widgets/chat/chat_haptics.dart';
-import '../../widgets/common/fit_text.dart' show fitFactor;
 import '../../widgets/memory_save/save_flow.dart';
 import '../../widgets/storage_image.dart';
 
@@ -295,53 +293,23 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
         : '';
     final when = viewerWhen(widget.at, DateTime.now());
 
-    // Действия — четыре отдельные M3-кнопки (12.12.2026, владелец: «кнопки
-    // не в материал стиле», потом «это не вкладки навигации, это просто
-    // отдельные кнопки»): каждая — своя тональная кнопка со значком над
-    // подписью, поровну на всю ширину, зазор 8. Главное действие —
-    // «В воспоминания» — залитая.
-    const accent = Color(0xFFFFB3BB), onAccent = Color(0xFF5A1A27);
-    const gap = 8.0;
-    // Подписи одного кегля на весь ряд: его подбирает самая длинная
-    // («В воспоминания»), иначе она одна выходила мельче соседей.
-    const labelKeys = ['ca.reply', 'ca.save', 'ca.toMemory', 'ca.share'];
-    final labelStyle = text.copyWith(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: .1);
-    final scaler = MediaQuery.textScalerOf(context);
-    final itemWidth = (MediaQuery.sizeOf(context).width - 24 - 3 * gap) / 4 - 12;
-    final labelK = labelKeys.map((k) => fitFactor(trKey(k), labelStyle, itemWidth, scaler: scaler, minScale: .6)).reduce(math.min);
-    final label = labelStyle.copyWith(fontSize: 12 * labelK);
-    Widget action(IconData icon, String key, VoidCallback onTap, {bool main = false}) => Expanded(
-          child: Semantics(
-            button: true,
-            label: trKey(key),
-            child: ExcludeSemantics(
-              child: Material(
-                color: main ? accent : const Color(0x1FFFFFFF),
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: ValueKey('viewer-$key'),
-                  onTap: onTap,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 64),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(icon, size: 22, color: main ? onAccent : Colors.white),
-                          const SizedBox(height: 6),
-                          Text(trKey(key),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: label.copyWith(color: main ? onAccent : Colors.white)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+    // Действия — та же раскладка, что у низа воспоминания (`_momentDock` в
+    // memory_lane/detail.dart): слева плавающая плашка со значками, справа
+    // отдельная тональная кнопка «сохранить» (12.12.2026, владелец про две
+    // мои попытки: «почему ты не сравниваешь… вот что меня устраивает»).
+    // Фон просмотра чёрный — цвета из тёмного варианта темы приложения.
+    final dark = ProfileTheme.schemeOf(Theme.of(context).colorScheme.primary, Brightness.dark);
+    Widget ib(IconData icon, String key, VoidCallback onTap) => Flexible(
+          child: Tooltip(
+            message: trKey(key),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(28),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey('viewer-$key'),
+                onTap: onTap,
+                child: SizedBox(width: 52, height: 56, child: Icon(icon, size: 24, color: dark.onSurface)),
               ),
             ),
           ),
@@ -526,17 +494,46 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                     child: Row(
                       children: [
-                        action(Icons.reply_rounded, 'ca.reply', () {
-                          ChatHaptics.tap();
-                          Navigator.of(context).pop();
-                          widget.onReply?.call();
-                        }),
-                        const SizedBox(width: gap),
-                        action(Icons.download_rounded, 'ca.save', _save),
-                        const SizedBox(width: gap),
-                        action(Icons.auto_stories_rounded, 'ca.toMemory', _toMemory, main: true),
-                        const SizedBox(width: gap),
-                        action(Icons.share_rounded, 'ca.share', _share),
+                        Expanded(
+                          child: Container(
+                            height: 72,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: dark.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(36),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: [
+                                ib(Icons.reply_rounded, 'ca.reply', () {
+                                  ChatHaptics.tap();
+                                  Navigator.of(context).pop();
+                                  widget.onReply?.call();
+                                }),
+                                ib(Icons.auto_stories_rounded, 'ca.toMemory', _toMemory),
+                                ib(Icons.share_rounded, 'ca.share', _share),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Tooltip(
+                          message: trKey('ca.save'),
+                          child: Material(
+                            color: dark.secondaryContainer,
+                            borderRadius: BorderRadius.circular(36),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: const ValueKey('viewer-ca.save'),
+                              onTap: _save,
+                              child: SizedBox(
+                                width: 72,
+                                height: 72,
+                                child: Icon(Icons.download_rounded, size: 26, color: dark.onSecondaryContainer),
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
