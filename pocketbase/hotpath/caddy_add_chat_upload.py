@@ -37,16 +37,32 @@ BLOCK = """\thandle /api/upload/* {
 """
 
 
+# «Медиа чата»: счёт и список (задача 4 скрепки).
+MEDIA_BLOCK = """\thandle /api/chat/media* {
+\t\t# «Медиа чата» — счёт и список в hotpath (12.12.2026).
+\t\treverse_proxy 127.0.0.1:8120 {
+\t\t\timport hold
+\t\t}
+\t}
+
+"""
+
+
 def main(path: str) -> int:
     text = open(path, encoding="utf-8").read()
-    if "handle /api/upload/*" in text:
-        print("маршруты уже есть")
-        return 0
     if text.count(ANCHOR) < 1:
         print("не нашёл маршрут снежков — вставлять некуда")
         return 1
+    вставить = ""
+    if "handle /api/upload/*" not in text:
+        вставить += BLOCK
+    if "handle /api/chat/media*" not in text:
+        вставить += MEDIA_BLOCK
+    if not вставить:
+        print("маршруты уже есть")
+        return 0
     shutil.copy(path, f"{path}.bak-before-chat-upload-{time.strftime('%Y%m%d-%H%M%S')}")
-    text = text.replace(ANCHOR, BLOCK + ANCHOR)
+    text = text.replace(ANCHOR, вставить + ANCHOR)
     open(path, "w", encoding="utf-8").write(text)
     print(f"вставлено перед {text.count(ANCHOR)} маршрутами снежков")
     return 0

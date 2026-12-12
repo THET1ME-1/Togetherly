@@ -58,14 +58,17 @@ import httpx
 import orjson
 import uvicorn
 from fastapi import FastAPI, Request
+from starlette.requests import ClientDisconnect
 import movies
 import date_rules
 import push_cover
 import restore_keys
 from push_texts import пуш
 from chunk_upload import CHUNK, ChunkStore, UploadError
-from chat_attachments import (attachments_cover_photo, attachments_media_ids,
-                              attachments_push_text, valid_attachments)
+from chat_attachments import (ВКЛАДКИ, СЧЁТ_ВИДОВ, СЧЁТ_ГОЛОСОВЫХ, СЧЁТ_МЕСЯЦЕВ,
+                              attachments_cover_photo, attachments_media_ids,
+                              attachments_push_text, media_stats_json, tab_kinds,
+                              valid_attachments)
 from fastapi.responses import (ORJSONResponse, JSONResponse, Response,
                                FileResponse)
 from sqlite_read import FieldsCache, ReadyCache, build_get, build_list, meta_first, serialize
@@ -2724,6 +2727,80 @@ async def upload_finish(upload_id: str, request: Request):
     return ORJSONResponse({"ref": f"pb://media/{запись['id']}/{запись['file']}"})
 
 
+async def _пара_из_запроса(request: Request):
+    """(uid, group_id) или ответ-ошибка, если человек не в этой паре."""
+    auth = await _auth(request)
+    if auth is None:
+        return _err(401, "The request requires valid record authorization token.")
+    uid, groups = auth
+    group_id = request.query_params.get("groupId", "")
+    groups = await _догнать_пары(uid, groups, group_id)
+    if not group_id or group_id not in groups:
+        return _err(403, "not a member")
+    return uid, group_id
+
+
+@app.get("/api/chat/media-stats")
+async def chat_media_stats(request: Request):
+    """Счёт «Медиа чата»: вкладки `{n, bytes}`, всего байт, месяцы вкладок.
+    `?groupId&tz=Europe/Kyiv`."""
+    пара = await _пара_из_запроса(request)
+    if not isinstance(пара, tuple):
+        return пара
+    _, group_id = пара
+    tz = request.query_params.get("tz") or "UTC"
+    if not re.match(r"^[A-Za-z_]+(/[A-Za-z0-9_+\-]+){0,2}$", tz):
+        tz = "UTC"
+    async with pg.acquire() as c:
+        виды = await c.fetch(СЧЁТ_ВИДОВ, group_id)
+        голосовых = await c.fetchval(СЧЁТ_ГОЛОСОВЫХ, group_id)
+        try:
+            месяцы = await c.fetch(СЧЁТ_МЕСЯЦЕВ, group_id, tz)
+        except asyncpg.PostgresError:
+            месяцы = await c.fetch(СЧЁТ_МЕСЯЦЕВ, group_id, "UTC")
+    return ORJSONResponse(media_stats_json(
+        [tuple(r) for r in виды], голосовых or 0, [tuple(r) for r in месяцы]))
+
+
+@app.get("/api/chat/media")
+async def chat_media_list(request: Request):
+    """Сообщения вкладки «Медиа чата», свежие сверху:
+    `?groupId&tab=visual|file|music|voice|places&before=<ts>&limit=60`."""
+    пара = await _пара_из_запроса(request)
+    if not isinstance(пара, tuple):
+        return пара
+    uid, group_id = пара
+    вкладка = request.query_params.get("tab", "visual")
+    if вкладка not in ВКЛАДКИ:
+        return _err(400, "unknown tab")
+    try:
+        before = float(request.query_params.get("before") or 9e15)
+        limit = max(1, min(120, int(request.query_params.get("limit") or 60)))
+    except ValueError:
+        return _err(400, "bad params")
+    if вкладка == "voice":
+        sql = ("SELECT * FROM chat_messages WHERE group_id = $1 AND voice_url <> '' "
+               "AND NOT deleted AND ts < $2 ORDER BY ts DESC LIMIT $3")
+        args = [group_id, before, limit]
+    else:
+        sql = ("SELECT * FROM chat_messages m WHERE group_id = $1 "
+               "AND attachments IS NOT NULL AND NOT deleted AND ts < $2 "
+               "AND EXISTS (SELECT 1 FROM jsonb_array_elements(m.attachments->'items') a "
+               "WHERE a->>'kind' = ANY($3::text[])) ORDER BY ts DESC LIMIT $4")
+        args = [group_id, before, tab_kinds(вкладка), limit]
+    async with pg.acquire() as c:
+        rows = await c.fetch(sql, *args)
+    meta = COLLECTIONS["chat_messages"]
+    items = []
+    for row in rows:
+        rec = _record_json("chat_messages", row)
+        # Сообщение «к утру» до срока видит только автор.
+        if _held(meta, rec) and rec.get("user_uid") != uid:
+            continue
+        items.append(rec)
+    return ORJSONResponse({"items": items, "more": len(rows) == limit})
+
+
 @app.post("/api/group/snowball")
 async def snowball(request: Request):
     """Бросок снежка `{groupId}`, непросмотренные мне `{groupId, pending: true}`,
@@ -3844,6 +3921,11 @@ async def app_time(request: Request):
     uid, _groups = auth
     try:
         body = await request.json()
+    except ClientDisconnect:
+        # Телефон отправил время и ушёл в фон, не дождавшись ответа: обрыв
+        # клиента, а не ошибка сервера. До 12.12.2026 это сыпало в журнал
+        # десятки «Exception in ASGI application» в час.
+        return _err(400, "client disconnected")
     except ValueError:
         body = None
     if not isinstance(body, dict):

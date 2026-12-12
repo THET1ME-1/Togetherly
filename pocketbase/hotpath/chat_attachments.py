@@ -154,6 +154,67 @@ def attachments_cover_photo(вложения) -> str:
     return ""
 
 
+# ── «Медиа чата»: вкладки, счёт, месяцы ──
+# Вкладка → виды вложений. Голосовые — не вложения, а свои колонки
+# сообщения, их считает отдельный запрос.
+ВКЛАДКИ = {
+    "visual": ["photo", "video"],
+    "file": ["file"],
+    "music": ["song", "audio"],
+    "voice": [],
+    "places": ["place", "live"],
+}
+
+# Счёт по видам: число вложений и вес. Частичный индекс по (group_id, ts)
+# с attachments IS NOT NULL держит запрос на строках со вложениями.
+СЧЁТ_ВИДОВ = (
+    "SELECT a->>'kind', count(*), coalesce(sum(CASE WHEN jsonb_typeof(a->'size') = 'number' "
+    "THEN (a->>'size')::bigint ELSE 0 END), 0) "
+    "FROM chat_messages m, jsonb_array_elements(m.attachments->'items') a "
+    "WHERE m.group_id = $1 AND m.attachments IS NOT NULL AND NOT m.deleted "
+    "GROUP BY 1"
+)
+СЧЁТ_ГОЛОСОВЫХ = (
+    "SELECT count(*) FROM chat_messages WHERE group_id = $1 AND voice_url <> '' AND NOT deleted"
+)
+# Месяцы по вкладкам — в поясе человека ($2, IANA), чтобы декабрьское фото в
+# полночь 1 января не ушло в январь.
+СЧЁТ_МЕСЯЦЕВ = (
+    "SELECT CASE WHEN a->>'kind' IN ('photo','video') THEN 'visual' "
+    "WHEN a->>'kind' IN ('song','audio') THEN 'music' "
+    "WHEN a->>'kind' IN ('place','live') THEN 'places' ELSE a->>'kind' END, "
+    "to_char(to_timestamp(m.ts / 1000) AT TIME ZONE $2, 'YYYY-MM'), count(*), "
+    "coalesce(sum(CASE WHEN jsonb_typeof(a->'size') = 'number' "
+    "THEN (a->>'size')::bigint ELSE 0 END), 0) "
+    "FROM chat_messages m, jsonb_array_elements(m.attachments->'items') a "
+    "WHERE m.group_id = $1 AND m.attachments IS NOT NULL AND NOT m.deleted "
+    "GROUP BY 1, 2"
+)
+
+
+def tab_kinds(вкладка: str) -> list[str]:
+    return list(ВКЛАДКИ.get(вкладка, []))
+
+
+def media_stats_json(строки_видов, голосовых: int, месяцы) -> dict:
+    """Ответ `/api/chat/media-stats`: вкладки `{n, bytes}`, всего байт и
+    месяцы каждой вкладки свежими сверху."""
+    по_виду = {str(k): (int(n), int(b)) for k, n, b in строки_видов}
+    tabs = {}
+    for вкладка, виды in ВКЛАДКИ.items():
+        n = sum(по_виду.get(v, (0, 0))[0] for v in виды)
+        b = sum(по_виду.get(v, (0, 0))[1] for v in виды)
+        tabs[вкладка] = {"n": n, "bytes": b}
+    tabs["voice"] = {"n": int(голосовых), "bytes": 0}
+    months: dict[str, list] = {k: [] for k in ВКЛАДКИ}
+    for вкладка, месяц, n, b in месяцы:
+        if вкладка in months:
+            months[вкладка].append({"month": str(месяц), "n": int(n), "bytes": int(b)})
+    for v in months.values():
+        v.sort(key=lambda m: m["month"], reverse=True)
+    return {"tabs": tabs, "bytes": sum(t["bytes"] for t in tabs.values()), "months": months}
+
+
 def attachments_media_ids(вложения) -> list[str]:
     """Номера записей `media`, которые уходят вместе с сообщением."""
     out: list[str] = []
