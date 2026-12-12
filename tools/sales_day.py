@@ -59,8 +59,9 @@ RATES = '/opt/income/.usd_rates.json' if ON_SERVER else os.path.expanduser('~/.c
 PACKAGE = 'com.togetherly.love'
 TZ = ZoneInfo('Europe/Chisinau')
 # Коннектор Finance (Cloudflare Worker, исходник finance-tracker/worker): секрет
-# адреса лежит рядом, только на сервере
-FINANCE_PUSH = 'https://finance-tracker.togetherly-support-worker.workers.dev/{secret}/sales_push'
+# адреса лежит рядом, только на сервере. Адрес свой, а не *.workers.dev: тот из
+# России не открывается (соединение виснет на TLS)
+FINANCE_PUSH = 'https://income.togetherly.day/{secret}/sales_push'
 FINANCE_SECRET = '/opt/income/.finance_connector_secret'
 
 
