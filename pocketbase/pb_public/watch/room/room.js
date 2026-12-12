@@ -137,8 +137,17 @@
     if (host.endsWith('rutube.ru')) {
       // Шортсы играют тем же встроенным плеером, что и обычные ролики, а путь
       // у них свой — раньше в комнату их было не поставить.
-      const m = url.pathname.match(/\/(?:video|shorts)\/([0-9a-f]+)/);
-      if (m) return { kind: 'rutube', id: m[1] };
+      // Ролик «доступ по ссылке» (/video/private/<номер>/?p=<ключ>) — так
+      // выкладывают мультфильмы и фильмы; без ключа плеер его не покажет,
+      // а без этой ветки комната отказывала ссылке целиком (письмо Муны,
+      // 12.12.2026). Ссылку на сам плеер (/play/embed/<номер>) тоже берём.
+      const m = url.pathname.match(/\/(?:video\/private|video|shorts|play\/embed)\/([0-9a-f]+)/i);
+      if (m) {
+        const key = url.searchParams.get('p') || '';
+        const src = { kind: 'rutube', id: m[1].toLowerCase() };
+        if (/^[A-Za-z0-9_-]{1,128}$/.test(key)) src.key = key;
+        return src;
+      }
     }
     if (host.endsWith('disk.yandex.ru') || host.endsWith('disk.yandex.com') || host === 'yadi.sk') {
       // Диск отдаёт настоящую ссылку на файл через открытый API, поэтому
@@ -191,7 +200,7 @@
         return `https://vk.com/video_ext.php?oid=${oid}&id=${id}&js_api=1`;
       }
       case 'rutube':
-        return `https://rutube.ru/play/embed/${src.id}/`;
+        return `https://rutube.ru/play/embed/${src.id}/` + (src.key ? `?p=${src.key}` : '');
       case 'drive':
         return `https://drive.google.com/file/d/${src.id}/preview`;
       case 'mega':

@@ -66,6 +66,27 @@ const CASES = [
     typed: 'https://rutube.ru/shorts/cd49dba03b95c4030b446156b638d892/',
     embed: /rutube\.ru\/play\/embed\/cd49dba03b95c4030b446156b638d892/,
   },
+  // Письмо Муны 12.12.2026: мультфильм «доступ по ссылке» комната не брала.
+  {
+    name: 'Rutube «доступ по ссылке» несёт ключ в плеер',
+    typed: 'https://rutube.ru/video/private/0a3c5bb6c9f1e7d2a4b8e6f0c1d2e3f4/?r=a&p=Ab3_x-9KqLzQ7wE',
+    embed: /rutube\.ru\/play\/embed\/0a3c5bb6c9f1e7d2a4b8e6f0c1d2e3f4\/\?p=Ab3_x-9KqLzQ7wE$/,
+  },
+  {
+    name: 'Rutube «доступ по ссылке» текстом из «Поделиться»',
+    typed: 'Смотрите видео на RUTUBE rutube.ru/video/private/0a3c5bb6c9f1e7d2a4b8e6f0c1d2e3f4/?p=Ab3_x-9KqLzQ7wE',
+    embed: /rutube\.ru\/play\/embed\/0a3c5bb6c9f1e7d2a4b8e6f0c1d2e3f4\/\?p=Ab3_x-9KqLzQ7wE$/,
+  },
+  {
+    name: 'Rutube ссылкой на сам плеер',
+    typed: 'https://rutube.ru/play/embed/af58ba5c14135de1ab71e5111ee7b3cb/',
+    embed: /rutube\.ru\/play\/embed\/af58ba5c14135de1ab71e5111ee7b3cb\/$/,
+  },
+  {
+    name: 'Rutube обычный ролик без лишнего ключа',
+    typed: 'https://rutube.ru/video/af58ba5c14135de1ab71e5111ee7b3cb/?r=wd',
+    embed: /rutube\.ru\/play\/embed\/af58ba5c14135de1ab71e5111ee7b3cb\/$/,
+  },
 ];
 
 let ok = true;
