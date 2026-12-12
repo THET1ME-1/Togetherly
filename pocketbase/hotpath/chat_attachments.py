@@ -218,6 +218,15 @@ def media_stats_json(строки_видов, голосовых: int, меся�
     return {"tabs": tabs, "bytes": sum(t["bytes"] for t in tabs.values()), "months": months}
 
 
+# Какие из номеров `media` ($2) держат живые воспоминания пары ($1): их
+# файлы при удалении сообщения остаются.
+ФАЙЛЫ_В_ВОСПОМИНАНИЯХ = (
+    "SELECT n FROM unnest($2::text[]) AS n WHERE EXISTS ("
+    "SELECT 1 FROM memories m WHERE m.group_id = $1 AND NOT coalesce(m.deleted, false) "
+    "AND m.data::text LIKE '%pb://media/' || n || '/%')"
+)
+
+
 def attachments_media_ids(вложения) -> list[str]:
     """Номера записей `media`, которые уходят вместе с сообщением."""
     out: list[str] = []

@@ -93,7 +93,7 @@ class ChatAttachment {
   /// Файл уже на сервере.
   bool get isUploaded => url.startsWith('pb://') || url.startsWith('http');
 
-  ChatAttachment copyWith({String? url, String? thumb}) => ChatAttachment(
+  ChatAttachment copyWith({String? url, String? thumb, int? until}) => ChatAttachment(
         kind: kind,
         url: url ?? this.url,
         thumb: thumb ?? this.thumb,
@@ -112,7 +112,7 @@ class ChatAttachment {
         lat: lat,
         lng: lng,
         addr: addr,
-        until: until,
+        until: until ?? this.until,
       );
 
   /// Пустые поля не пишем: сообщение уходит в пуш и в канал пары, лишние

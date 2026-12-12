@@ -256,6 +256,29 @@ class ChatMsg {
   }
 }
 
+/// Поля правки подписи к вложениям: пустая подпись возвращает заглушку для
+/// старых сборок и флаг `auto`, чтобы пузырь её не показывал.
+Map<String, dynamic> captionEditFields(ChatMsg msg, String caption, int now) {
+  final c = caption.trim();
+  return {
+    'text': c.isEmpty ? attachmentsFallbackText(msg.attachments) : c,
+    'edited_ts': now,
+    'attachments': encodeAttachments(msg.attachments, auto: c.isEmpty, spoiler: msg.attachSpoiler),
+  };
+}
+
+/// Поля «Остановить» у живого места: срок, который ещё идёт, кончается сейчас.
+Map<String, dynamic> liveEndFields(ChatMsg msg, int now) => {
+      'attachments': encodeAttachments(
+        [
+          for (final a in msg.attachments)
+            a.kind == ChatAttachKind.live && a.until > now ? a.copyWith(until: now) : a,
+        ],
+        auto: msg.attachTextAuto,
+        spoiler: msg.attachSpoiler,
+      ),
+    };
+
 /// Текст своего уведомления о сообщении со вложением: подпись, а без неё —
 /// «Фото», «Альбом · 3» на языке этого телефона. Заглушка в `text` написана
 /// на языке автора и тут не годится.

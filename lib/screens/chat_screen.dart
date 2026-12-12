@@ -1630,7 +1630,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final editing = _editing;
     final pin = _attachedPin;
     final reply = _replyingTo;
-    if (text.isEmpty && pin == null) return;
+    // Подпись к вложениям можно и стереть целиком.
+    if (text.isEmpty && pin == null && !(editing?.hasAttachments ?? false)) return;
 
     // Оптимистично очищаем ввод СРАЗУ (до сети). RTDB с offline-persistence
     // ставит одну запись в очередь и доставит её ровно один раз при реконнекте,
@@ -1648,7 +1649,10 @@ class _ChatScreenState extends State<ChatScreen> {
     });
 
     try {
-      if (editing != null) {
+      if (editing != null && editing.hasAttachments) {
+        await _chat.editCaption(msg: editing, caption: text);
+        if (mounted) setState(_restoreStyleSnap);
+      } else if (editing != null) {
         await _chat.edit(
           groupId: _groupId,
           messageId: editing.id,
@@ -1991,6 +1995,22 @@ class _ChatScreenState extends State<ChatScreen> {
         att = ChatAttachment(kind: ChatAttachKind.place, lat: p.lat, lng: p.lng, title: p.title, addr: p.addr);
       case PlaceLive l:
         final live = LiveLocationService.instance;
+        // Сперва доступ и точка, потом срок: иначе без точки доступ остался
+        // бы включён весь срок, а сообщение так и не ушло.
+        if (!await live.ensurePermission()) {
+          if (mounted) _toast(trKey('ca.liveNoAccess'));
+          return;
+        }
+        Position? fix = live.myFix.value ?? await Geolocator.getLastKnownPosition();
+        if (fix == null) {
+          try {
+            fix = await Geolocator.getCurrentPosition().timeout(const Duration(seconds: 10));
+          } catch (_) {}
+        }
+        if (fix == null) {
+          if (mounted) _toast(trKey('ca.liveNoFix'));
+          return;
+        }
         final until = await live.chatTimer.start(
           l.duration,
           turnOn: () => live.setSharingEnabled(true, pairId: _groupId, partnerUid: widget.pairData.partnerUid),
@@ -1999,8 +2019,7 @@ class _ChatScreenState extends State<ChatScreen> {
           if (mounted) _toast(trKey('ca.liveNoAccess'));
           return;
         }
-        final fix = live.myFix.value ?? await Geolocator.getLastKnownPosition();
-        if (fix == null || !mounted) return;
+        if (!mounted) return;
         att = ChatAttachment(kind: ChatAttachKind.live, lat: fix.latitude, lng: fix.longitude, until: until);
     }
     final reply = _replyingTo;
@@ -2086,11 +2105,14 @@ class _ChatScreenState extends State<ChatScreen> {
               foreground: fg,
               points: _liveStreamFor(msg, isMine),
               onOpen: open,
-              // «Остановить» — только у своего и только этого срока.
-              onStop: isMine && timer.active && timer.until == a.until
+              // «Остановить» — у своего, пока срок не вышел. Доступ выключает
+              // только тот срок, что его включил; срок в сообщении кончается
+              // всегда, и у обоих пузырь пишет «больше не делится».
+              onStop: isMine
                   ? () async {
                       ChatHaptics.cancel();
-                      await timer.stop();
+                      if (timer.active && timer.until == a.until) await timer.stop();
+                      await _chat.endLiveShare(msg);
                       if (mounted) setState(() {});
                     }
                   : null,
@@ -2202,7 +2224,8 @@ class _ChatScreenState extends State<ChatScreen> {
       _selectedFaceX = msg.faceX ?? 0.5;
       _selectedFaceY = msg.faceY ?? 0.78;
     });
-    _controller.text = msg.text;
+    // У вложений правится подпись; заглушку «Фото» в поле не подставляем.
+    _controller.text = msg.hasAttachments ? msg.caption : msg.text;
     _controller.selection = TextSelection.collapsed(
       offset: _controller.text.length,
     );
@@ -2708,6 +2731,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
             if (msg.uid == _myUid) ...[
+              // Пока вложения грузятся, править нечего: в сообщении ещё пути
+              // с телефона, сервер такую правку не примет.
+              if (!msg.attachments.any((a) => a.url.isNotEmpty && !a.isUploaded))
               ListTile(
                 leading: Icon(Icons.edit_rounded, color: _t.primary),
                 title: Text(s.chatEditMessage),

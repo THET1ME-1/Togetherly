@@ -59,6 +59,7 @@ const Map<String, String> chatAttachUk = {
   'ca.liveUntil': 'Ділиться до {t}',
   'ca.liveEnded': 'Більше не ділиться',
   'ca.liveStop': 'Зупинити',
+  'ca.liveNoFix': 'Телефон поки не знає, де ти, — вийди на відкрите місце й спробуй ще раз',
   'ca.liveNoAccess': 'Без доступу до місця ділитися не вийде — його можна дати в налаштуваннях телефона',
   'ca.todayAt': 'Сьогодні о {t}',
   'ca.yesterdayAt': 'Учора о {t}',

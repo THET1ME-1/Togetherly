@@ -59,6 +59,7 @@ const Map<String, String> chatAttachZh = {
   'ca.liveUntil': '共享至 {t}',
   'ca.liveEnded': '已停止共享',
   'ca.liveStop': '停止',
+  'ca.liveNoFix': '手机还不知道你在哪里，请到开阔处再试一次',
   'ca.liveNoAccess': '没有位置权限无法共享，可以在手机设置中开启',
   'ca.todayAt': '今天 {t}',
   'ca.yesterdayAt': '昨天 {t}',

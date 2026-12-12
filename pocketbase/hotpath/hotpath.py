@@ -66,6 +66,7 @@ import restore_keys
 from push_texts import пуш
 from chunk_upload import CHUNK, ChunkStore, UploadError
 from chat_attachments import (ВКЛАДКИ, СЧЁТ_ВИДОВ, СЧЁТ_ГОЛОСОВЫХ, СЧЁТ_МЕСЯЦЕВ,
+                              ФАЙЛЫ_В_ВОСПОМИНАНИЯХ,
                               attachments_cover_photo, attachments_media_ids,
                               attachments_push_text, media_stats_json, tab_kinds,
                               valid_attachments)
@@ -5928,7 +5929,8 @@ async def update_record(col: str, rid: str, request: Request):
     rec = _record_json(col, row)
     if файлы_на_удаление:
         asyncio.get_running_loop().create_task(_убрать_файлы_чата(
-            файлы_на_удаление, request.headers.get("authorization", "")))
+            файлы_на_удаление, request.headers.get("authorization", ""),
+            str(rec.get("group_id") or "")))
     if col == "groups" and "members" in body:
         # Состав пары сократили (человек вышел сам, когда серверный роут не
         # ответил) — зеркало и списки групп обязаны догнать сразу, иначе
@@ -5945,15 +5947,29 @@ async def update_record(col: str, rid: str, request: Request):
     return rec
 
 
-async def _убрать_файлы_чата(номера: list[str], токен: str) -> None:
+async def _убрать_файлы_чата(номера: list[str], токен: str, group_id: str = "") -> None:
     """Удалить записи `media` вложений удалённого сообщения.
 
     Идёт токеном самого человека: правило `media` пускает автора и пару,
-    чужое PocketBase не отдаст. Не вышло — файл останется сиротой, его
-    подберёт общая уборка сирот (`s3_drop_orphans.py`), сообщение уже удалено.
+    чужое PocketBase не отдаст. Не вышло — файл останется сиротой в бакете,
+    сообщение уже удалено.
+
+    Файл, который держит воспоминание пары («В воспоминания» из просмотра
+    кладёт в запись ту же ссылку `pb://media/<id>/…`), не трогаем: иначе
+    удаление сообщения стёрло бы фото и в ленте воспоминаний.
     """
     if not токен or pb_client is None:
         return
+    if group_id and номера:
+        try:
+            async with pg.acquire() as c:
+                нужные = await c.fetch(ФАЙЛЫ_В_ВОСПОМИНАНИЯХ, group_id, номера)
+            занятые = {r[0] for r in нужные}
+            номера = [н for н in номера if н not in занятые]
+        except Exception as e:
+            # Не смогли проверить — не удаляем ничего: сирота лучше дыры.
+            log.warning("проверка файлов воспоминаний не удалась: %s", e)
+            return
     for номер in номера:
         try:
             r = await pb_client.delete(

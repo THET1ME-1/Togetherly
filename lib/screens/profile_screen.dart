@@ -3103,6 +3103,20 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ),
                 ),
               ),
+              // Убрать фото совсем: до 12.12.2026 его можно было только
+              // заменить, а люди просили «мне больше нравилось без фото».
+              if (widget.userData.avatarUrl.isNotEmpty)
+                Center(
+                  child: TextButton(
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      await widget.userData.updateProfile(avatarUrl: '');
+                      await widget.widgetService.refreshProfileOnWidget();
+                      if (mounted) setState(() {});
+                    },
+                    child: Text(trKey('deletePhoto')),
+                  ),
+                ),
               const SizedBox(height: 24),
               // Name field
               TextField(

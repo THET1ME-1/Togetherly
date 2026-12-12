@@ -126,6 +126,34 @@ void main() {
     test('живое место', () => expect(attachmentsFallbackText([const ChatAttachment(kind: ChatAttachKind.live)]), 'Делюсь, где я'));
   });
 
+  group('правка подписи и остановка живого места', () {
+    ChatMsg msg(List<ChatAttachment> items, {String text = 'Фото', bool auto = true}) => ChatMsg.fromPb(RecordModel.fromJson({
+          'id': 'e1',
+          'ts': 1,
+          'text': text,
+          'attachments': encodeAttachments(items, auto: auto),
+        }));
+
+    test('подпись появилась — текст она, заглушка снята', () {
+      final f = captionEditFields(msg([photo]), '  Море ', 5);
+      expect(f['text'], 'Море');
+      final back = parseAttachments(f['attachments']);
+      expect((back.auto, back.items.length), (false, 1));
+    });
+
+    test('подпись стёрли — снова заглушка и auto', () {
+      final f = captionEditFields(msg([photo], text: 'Море', auto: false), '', 5);
+      expect(f['text'], 'Фото');
+      expect(parseAttachments(f['attachments']).auto, isTrue);
+    });
+
+    test('«Остановить» кончает срок сейчас, прошедший не трогает', () {
+      const live = ChatAttachment(kind: ChatAttachKind.live, lat: 1, lng: 2, until: 10000);
+      expect(parseAttachments(liveEndFields(msg([live]), 4000)['attachments']).items.single.until, 4000);
+      expect(parseAttachments(liveEndFields(msg([live]), 20000)['attachments']).items.single.until, 10000);
+    });
+  });
+
   group('своё уведомление о сообщении со вложением', () {
     ChatMsg msg(List<ChatAttachment> items, {String text = '', bool auto = true}) => ChatMsg.fromPb(RecordModel.fromJson({
           'id': 'p1',

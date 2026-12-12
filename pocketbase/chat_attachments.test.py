@@ -121,6 +121,28 @@ def main():
     check("файл вложения удалён с сервера", code == 404, str(code))
 
     api(f"/api/collections/chat_messages/records/{msg_id}", token=ta, method="DELETE")
+
+    # «В воспоминания» из просмотра: запись держит тот же файл, и удаление
+    # сообщения его не стирает.
+    media2, ref2 = upload(ta, ua, group)
+    msg2 = new_id()
+    api("/api/collections/chat_messages/records", {
+        "id": msg2, "group_id": group, "user_uid": ua, "user_name": "Тест", "text": "Фото",
+        "ts": int(time.time() * 1000),
+        "attachments": {"items": [{"kind": "photo", "url": ref2, "w": 1, "h": 1}], "auto": True}}, ta)
+    mem_id = new_id()
+    code, res = api("/api/collections/memories/records", {
+        "id": mem_id, "group_id": group, "type": "photo", "author_uid": ua, "author_name": "Тест",
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S.000Z", time.gmtime()), "deleted": False,
+        "data": {"type": "photo", "imageUrl": ref2}}, ta)
+    check("воспоминание с файлом из чата создано", code == 200, f"{code} {res}")
+    code, _ = api(f"/api/collections/chat_messages/records/{msg2}", {"deleted": True, "text": ""}, ta, method="PATCH")
+    time.sleep(2)
+    code, _ = api(f"/api/collections/media/records/{media2}", token=ta)
+    check("файл, который держит воспоминание, остался", code == 200, str(code))
+    api(f"/api/collections/chat_messages/records/{msg2}", token=ta, method="DELETE")
+    api(f"/api/collections/memories/records/{mem_id}", token=ta, method="DELETE")
+    api(f"/api/collections/media/records/{media2}", token=ta, method="DELETE")
     print(f"итог: {len(OK)} верно, {len(FAIL)} провалов" + (f" — {FAIL}" if FAIL else ""))
     return 1 if FAIL else 0
 

@@ -549,6 +549,22 @@ class ChatService {
         {'id': messageId, 'fields': fields});
   }
 
+  /// Подпись к вложениям. Пустая — в тексте снова заглушка для старых сборок
+  /// («Фото», «Альбом · 3»), и пузырь её не показывает (`auto`).
+  Future<void> editCaption({required ChatMsg msg, required String caption}) async {
+    final fields = captionEditFields(msg, caption, DateTime.now().millisecondsSinceEpoch);
+    await _patchCachedMessage(msg.id, fields);
+    await OutboxService.instance.enqueue('chatUpdate', {'id': msg.id, 'fields': fields});
+  }
+
+  /// «Остановить» живое место раньше срока: срок в сообщении — сейчас, и у
+  /// обоих пузырь пишет «больше не делится».
+  Future<void> endLiveShare(ChatMsg msg) async {
+    final fields = liveEndFields(msg, DateTime.now().millisecondsSinceEpoch);
+    await _patchCachedMessage(msg.id, fields);
+    await OutboxService.instance.enqueue('chatUpdate', {'id': msg.id, 'fields': fields});
+  }
+
   /// Мягко удалить сообщение (томбстоун — партнёр видит «сообщение удалено»).
   Future<void> delete({
     required String groupId,
