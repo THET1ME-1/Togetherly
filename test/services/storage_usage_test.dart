@@ -53,9 +53,32 @@ void main() {
     });
   });
 
+  group('чат по видам', () {
+    late Directory root;
+    setUp(() => root = Directory.systemTemp.createTempSync('chat_breakdown'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    test('фото, видео, песни — по расширению в кэше; файлы — своя папка', () {
+      final cache = Directory('${root.path}/cache')..createSync();
+      File('${cache.path}/a.webp').writeAsBytesSync(List.filled(100, 1));
+      File('${cache.path}/b.jpg').writeAsBytesSync(List.filled(50, 1));
+      File('${cache.path}/c.mp4').writeAsBytesSync(List.filled(300, 1));
+      File('${cache.path}/d.m4a').writeAsBytesSync(List.filled(40, 1));
+      File('${cache.path}/e.file').writeAsBytesSync(List.filled(5, 1));
+      final files = Directory('${root.path}/chat_files/x')..createSync(recursive: true);
+      File('${files.path}/doc.pdf').writeAsBytesSync(List.filled(70, 1));
+      // Песня, открытая как файл, — всё равно «Файлы»: это скачанное для открытия.
+      File('${files.path}/song.mp3').writeAsBytesSync(List.filled(30, 1));
+
+      final b = chatBreakdownOf([cache.path], ['${root.path}/chat_files', '${root.path}/missing']);
+      expect((b.photos, b.videos, b.songs, b.files), (155, 300, 40, 100));
+      expect(b.total, 595);
+    });
+  });
+
   group('очистка', () {
     test('отдаёт освобождённое, итог раздела обновляется', () async {
-      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200, StorageBucket.chatFiles: 0};
+      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200, StorageBucket.chat: 0};
       final cleared = <StorageBucket>[];
       final usage = StorageUsage(
         measureBucket: (bucket) async => sizes[bucket]!,
@@ -68,7 +91,7 @@ void main() {
       expect(await usage.measure(), {
         StorageBucket.pictures: 300,
         StorageBucket.media: 200,
-        StorageBucket.chatFiles: 0,
+        StorageBucket.chat: 0,
       });
       expect(usage.total.value, 500);
 
@@ -82,7 +105,7 @@ void main() {
     });
 
     test('сбой очистки одной части не мешает другой', () async {
-      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200, StorageBucket.chatFiles: 0};
+      final sizes = {StorageBucket.pictures: 300, StorageBucket.media: 200, StorageBucket.chat: 0};
       final usage = StorageUsage(
         measureBucket: (bucket) async => sizes[bucket]!,
         clearBucket: (bucket) async {

@@ -13,6 +13,7 @@ import '../../../services/chat/attach_send_status.dart';
 import '../../../services/locale_service.dart';
 import '../../../services/offline/storage_usage.dart' show storageSizeLabel;
 import '../../../theme/profile_theme.dart';
+import '../../../services/offline/media_view_cache.dart' show ChatMediaCacheManager;
 import '../../storage_image.dart';
 import '../chat_haptics.dart';
 
@@ -306,6 +307,7 @@ class MediaTile extends StatelessWidget {
             )
           : StorageImage(
               imageUrl: src,
+              cacheManager: ChatMediaCacheManager.instance,
               fit: BoxFit.cover,
               width: size.width,
               height: size.height,

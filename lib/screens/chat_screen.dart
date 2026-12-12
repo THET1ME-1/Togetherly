@@ -48,6 +48,7 @@ import '../widgets/chat/chat_haptics.dart';
 import '../services/chat/auto_download.dart';
 import '../services/offline/connectivity_service.dart';
 import '../services/offline/media_file_fetch.dart';
+import '../services/offline/media_view_cache.dart' show ChatMediaCacheManager;
 import '../services/pb_media_service.dart';
 import '../models/chat_attachment.dart';
 import '../services/chat/chat_attach_flow.dart';
@@ -455,10 +456,16 @@ class _ChatScreenState extends State<ChatScreen> {
     _captureUnreadAnchor();
     _watchPartnerReads();
     _chat.ensureMember(_groupId);
-    // Скачанные файлы чата старше срока из «Память телефона» уходят.
+    // Медиа чата старше срока из «Память телефона» уходят с телефона: и
+    // кэш вложений, и скачанные файлы. На сервере всё остаётся.
     unawaited(() async {
-      final p = await AutoDownloadPrefs.load();
-      await pruneOlderThan(await ChatFileService.filesDir(), p.keep);
+      try {
+        final p = await AutoDownloadPrefs.load();
+        final dirs = await StorageUsage.chatDirs();
+        for (final d in [...dirs.media, ...dirs.files]) {
+          await pruneOlderThan(Directory(d), p.keep);
+        }
+      } catch (_) {}
     }());
     _watchPins();
     _loadBackground();
@@ -810,10 +817,8 @@ class _ChatScreenState extends State<ChatScreen> {
           loadCachedStats: () => repo.cachedStats(_groupId),
           loadStats: () => repo.freshStats(_groupId),
           loadPage: (tab, before) => repo.page(_groupId, tab, before: before),
-          phoneBytes: () async {
-            final all = await StorageUsage.instance.measure();
-            return all.values.fold<int>(0, (a, b) => a + b);
-          },
+          // «На этом телефоне» — сколько занимает именно чат.
+          phoneBytes: () async => (await StorageUsage.instance.measure())[StorageBucket.chat] ?? 0,
           onOpenVisual: (msg, media, i) => openChatMediaViewer(
             ctx,
             messageId: msg.id,
@@ -1940,6 +1945,7 @@ class _ChatScreenState extends State<ChatScreen> {
       title: a.title.isNotEmpty ? a.title : a.name,
       artist: a.artist,
       cover: a.cover,
+      cache: ChatMediaCacheManager.instance,
     );
   }
 
@@ -2086,12 +2092,14 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!a.isUploaded || !p.allows(a.kind, a.size, net)) continue;
       switch (a.kind) {
         case ChatAttachKind.photo:
-          await StorageImage.prefetch(a.url);
+          await StorageImage.prefetch(a.url, cacheManager: ChatMediaCacheManager.instance);
         case ChatAttachKind.file:
           await ChatFileService.instance.prefetch(msg.id, a);
         case ChatAttachKind.video || ChatAttachKind.audio:
           final src = await PbMediaService.instance.resolveUrlAuthed(a.url);
-          if (src != null && src.isNotEmpty) await cachedMediaPath(a.url, src);
+          if (src != null && src.isNotEmpty) {
+            await cachedMediaPath(a.url, src, cache: ChatMediaCacheManager.instance);
+          }
         default:
           break;
       }

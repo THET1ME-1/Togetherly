@@ -17,7 +17,7 @@ String _size(int bytes) =>
     storageSizeLabel(bytes, LocaleService.instance.language.code);
 
 class _Fake {
-  final sizes = {StorageBucket.pictures: 300 * _mb, StorageBucket.media: 40 * _mb, StorageBucket.chatFiles: 7 * _mb};
+  final sizes = {StorageBucket.pictures: 300 * _mb, StorageBucket.media: 40 * _mb, StorageBucket.chat: 7 * _mb};
   final cleared = <StorageBucket>[];
 
   StorageUsage usage() => StorageUsage(
@@ -48,6 +48,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     fake = _Fake();
     StorageUsage.instance = fake.usage();
+    StorageUsage.instance.debugBreakdown =
+        const ChatStorageBreakdown(photos: 3 * _mb, videos: 2 * _mb, files: _mb, songs: _mb);
   });
 
   testWidgets('показывает размер каждой части и итог', (tester) async {
@@ -59,13 +61,30 @@ void main() {
     expect(find.text(trKey('mem.media')), findsOneWidget);
     expect(find.text(_size(300 * _mb)), findsOneWidget);
     expect(find.text(_size(40 * _mb)), findsOneWidget);
-    expect(find.text(trKey('mem.chatFiles')), findsOneWidget);
-    expect(find.text(_size(7 * _mb)), findsOneWidget);
     expect(
       find.text(trKey('mem.used').replaceAll('{size}', _size(347 * _mb))),
       findsOneWidget,
     );
     expect(find.text(trKey('mem.note')), findsOneWidget);
+    // Карточка сверху и кнопка чата — как в макете.
+    String t(String key, int bytes) => trKey(key).replaceAll('{size}', _size(bytes));
+    expect(find.text(t('mem.usedShort', 347 * _mb)), findsOneWidget);
+    expect(find.text(t('mem.chatPart', 7 * _mb)), findsOneWidget);
+    expect(find.text('${trKey('mem.chatPhotos')} ${_size(3 * _mb)}'), findsOneWidget);
+    expect(find.text(t('mem.clearChat', 7 * _mb)), findsOneWidget);
+  });
+
+  testWidgets('«Очистить медиа чата» стирает только чат', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_page(const StorageSettingsBody()));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('storage-clear-chat')), 300);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('storage-clear-chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(trKey('mem.clear')));
+    await tester.pumpAndSettle();
+    expect(fake.cleared, [StorageBucket.chat]);
   });
 
   testWidgets('очистка фото — после подтверждения и только фото',
@@ -120,12 +139,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.cleared.toSet(), StorageBucket.values.toSet());
-    expect(find.text(trKey('mem.empty')), findsNWidgets(3));
+    expect(find.text(trKey('mem.empty')), findsNWidgets(2));
   });
 
   testWidgets('пустое не предлагает очистку', (tester) async {
     fake.sizes[StorageBucket.media] = 0;
-    StorageUsage.instance = fake.usage();
+    StorageUsage.instance = fake.usage()..debugBreakdown = const ChatStorageBreakdown();
     _phone(tester);
     await tester.pumpWidget(_page(const StorageSettingsBody()));
     await tester.pumpAndSettle();

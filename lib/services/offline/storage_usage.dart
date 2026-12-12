@@ -28,8 +28,51 @@ enum StorageBucket {
   /// Ролики воспоминаний и голосовые.
   media,
 
-  /// Файлы из чата, скачанные для открытия (`cache/chat_files`).
-  chatFiles,
+  /// Медиа чата: свой кэш вложений (фото, видео, песни), скачанные для
+  /// открытия файлы (`cache/chat_files`) и снимки карт мест (`map_snaps`).
+  chat,
+}
+
+/// Чат по видам — карточка «Память телефона» (экран 10 макета).
+class ChatStorageBreakdown {
+  const ChatStorageBreakdown({this.photos = 0, this.videos = 0, this.files = 0, this.songs = 0});
+  final int photos;
+  final int videos;
+  final int files;
+  final int songs;
+  int get total => photos + videos + files + songs;
+}
+
+const _videoExts = {'mp4', 'mov', 'm4v', 'webm', '3gp', 'mkv'};
+const _audioExts = {'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac'};
+
+/// Разложить кэш чата по видам: в кэше вложений — по расширению файла
+/// (что не видео и не звук — картинка: миниатюры, фото, снимки карт),
+/// всё в папках файлов — «Файлы».
+ChatStorageBreakdown chatBreakdownOf(List<String> mediaDirs, List<String> fileDirs) {
+  var photos = 0, videos = 0, songs = 0;
+  for (final path in {for (final d in mediaDirs) p.normalize(d)}) {
+    final dir = Directory(path);
+    if (!dir.existsSync()) continue;
+    for (final e in dir.listSync(recursive: true, followLinks: false)) {
+      if (e is! File) continue;
+      int size;
+      try {
+        size = e.lengthSync();
+      } on FileSystemException {
+        continue;
+      }
+      final ext = p.extension(e.path).replaceFirst('.', '').toLowerCase();
+      if (_videoExts.contains(ext)) {
+        videos += size;
+      } else if (_audioExts.contains(ext)) {
+        songs += size;
+      } else {
+        photos += size;
+      }
+    }
+  }
+  return ChatStorageBreakdown(photos: photos, videos: videos, songs: songs, files: folderBytes(fileDirs));
 }
 
 class StorageUsage {
@@ -104,19 +147,49 @@ class StorageUsage {
 
   // Папки кэшей. Картинки на Android лежат в постоянной папке
   // (`imageCacheDirFor`), остальное — во временной, куда кладёт пакет.
+  static Future<String Function(String key)> _persistent() async {
+    final temp = (await getTemporaryDirectory()).path;
+    final android = Platform.isAndroid;
+    final support = android ? (await getApplicationSupportDirectory()).path : temp;
+    return (key) => imageCacheDirFor(android: android, temp: temp, support: support, key: key);
+  }
+
+  /// Папки чата: кэш вложений и папки файлов. По ним же «Хранить на
+  /// телефоне» стирает старое (все, кто читает кэш, проверяют, что файл есть).
+  static Future<({List<String> media, List<String> files})> chatDirs() => _chatDirs();
+
+  static Future<({List<String> media, List<String> files})> _chatDirs() async {
+    final temp = (await getTemporaryDirectory()).path;
+    final persistent = await _persistent();
+    return (
+      media: [persistent(ChatMediaCacheManager.key), p.join(temp, 'map_snaps')],
+      files: [p.join(temp, 'chat_files')],
+    );
+  }
+
+  /// Чат по видам для карточки «Память телефона».
+  Future<ChatStorageBreakdown> chatBreakdown() async {
+    if (_debugBreakdown != null) return _debugBreakdown!;
+    try {
+      final dirs = await _chatDirs();
+      return await Isolate.run(() => chatBreakdownOf(dirs.media, dirs.files));
+    } catch (e) {
+      debugPrint('StorageUsage: чат не разложился — $e');
+      return const ChatStorageBreakdown();
+    }
+  }
+
+  /// Подмена разбивки чата в тестах.
+  @visibleForTesting
+  ChatStorageBreakdown? _debugBreakdown;
+  @visibleForTesting
+  set debugBreakdown(ChatStorageBreakdown? b) => _debugBreakdown = b;
+
   static Future<List<String>> _dirsOf(StorageBucket bucket) async {
     final temp = (await getTemporaryDirectory()).path;
     switch (bucket) {
       case StorageBucket.pictures:
-        final android = Platform.isAndroid;
-        final support =
-            android ? (await getApplicationSupportDirectory()).path : temp;
-        String persistent(String key) => imageCacheDirFor(
-              android: android,
-              temp: temp,
-              support: support,
-              key: key,
-            );
+        final persistent = await _persistent();
         return [
           persistent(OfflineImageCacheManager.key),
           persistent(BannerCacheManager.key),
@@ -125,8 +198,9 @@ class StorageUsage {
         ];
       case StorageBucket.media:
         return [p.join(temp, OfflineMediaCacheManager.key)];
-      case StorageBucket.chatFiles:
-        return [p.join(temp, 'chat_files'), p.join(temp, 'map_snaps')];
+      case StorageBucket.chat:
+        final dirs = await _chatDirs();
+        return [...dirs.media, ...dirs.files];
     }
   }
 
@@ -147,9 +221,11 @@ class StorageUsage {
         await DefaultCacheManager().emptyCache();
       case StorageBucket.media:
         await OfflineMediaCacheManager.instance.emptyCache();
-      case StorageBucket.chatFiles:
-        // Своя папка без базы записей — стирается целиком. Неотправленные
-        // файлы лежат в другой (`chat_outbox`) и не трогаются.
+      case StorageBucket.chat:
+        // Кэш вложений — пакетом (файлы и база записей), папки файлов и
+        // снимков карт — целиком. Неотправленные файлы лежат в другой
+        // (`chat_outbox`) и не трогаются.
+        await ChatMediaCacheManager.instance.emptyCache();
         final temp = (await getTemporaryDirectory()).path;
         for (final name in ['chat_files', 'map_snaps']) {
           final dir = Directory(p.join(temp, name));

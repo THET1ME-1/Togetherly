@@ -76,9 +76,17 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
     _measure();
   }
 
+  ChatStorageBreakdown? _breakdown;
+
   Future<void> _measure() async {
     final sizes = await StorageUsage.instance.measure();
-    if (mounted) setState(() => _sizes = sizes);
+    final breakdown = await StorageUsage.instance.chatBreakdown();
+    if (mounted) {
+      setState(() {
+        _sizes = sizes;
+        _breakdown = breakdown;
+      });
+    }
   }
 
   int _sizeOf(Iterable<StorageBucket> buckets) =>
@@ -100,10 +108,12 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
     setState(() => _clearing.addAll(buckets));
     final freed = await StorageUsage.instance.clear(buckets);
     final sizes = await StorageUsage.instance.measure();
+    final breakdown = await StorageUsage.instance.chatBreakdown();
     if (!mounted) return;
     setState(() {
       _clearing.removeAll(buckets);
       _sizes = sizes;
+      _breakdown = breakdown;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -160,9 +170,13 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
     final hasAny = _sizes != null && total > 0;
     final showChat = widget.showChat;
 
+    final chatSize = _sizeOf(const [StorageBucket.chat]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Сколько занято и сколько из этого чат, полосой по видам.
+        _UsageCard(total: _sizes == null ? null : total, chat: chatSize, breakdown: _breakdown),
+        const SizedBox(height: 16),
         SettingsGroup([
           _part(
             context,
@@ -177,13 +191,6 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
             icon: Icons.video_library_rounded,
             title: trKey('mem.media'),
             hint: trKey('mem.mediaHint'),
-          ),
-          _part(
-            context,
-            bucket: StorageBucket.chatFiles,
-            icon: Icons.description_rounded,
-            title: trKey('mem.chatFiles'),
-            hint: trKey('mem.chatFilesHint'),
           ),
         ]),
         const SizedBox(height: 20),
@@ -215,7 +222,116 @@ class _StorageSettingsBodyState extends State<StorageSettingsBody> {
         ),
         // Чат: сколько держать скачанное, что качать сразу, как отправлять.
         if (showChat) const ChatStorageSection(),
+        const SizedBox(height: 20),
+        FilledButton.tonal(
+          key: const ValueKey('storage-clear-chat'),
+          onPressed: _sizes == null || chatSize == 0 || _clearing.isNotEmpty
+              ? null
+              : () => _clear(const [StorageBucket.chat], trKey('mem.clearChatTitle')),
+          style: FilledButton.styleFrom(
+            backgroundColor: scheme.errorContainer,
+            foregroundColor: scheme.onErrorContainer,
+            minimumSize: const Size.fromHeight(52),
+            textStyle: const TextStyle(fontFamily: 'Onest', fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          child: Text(trKey('mem.clearChat').replaceAll('{size}', _size(chatSize))),
+        ),
       ],
+    );
+  }
+}
+
+/// Карточка сверху: «Занято 512 МБ · из них чат 340», полоса по видам
+/// чата и подписи с размерами.
+class _UsageCard extends StatelessWidget {
+  const _UsageCard({required this.total, required this.chat, required this.breakdown});
+  final int? total;
+  final int chat;
+  final ChatStorageBreakdown? breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final b = breakdown;
+    final t = total;
+    final parts = [
+      (trKey('mem.chatPhotos'), b?.photos ?? 0, cs.primary),
+      (trKey('mem.chatVideos'), b?.videos ?? 0, cs.tertiary),
+      (trKey('mem.chatFilesShort'), b?.files ?? 0, const Color(0xFF3B5BA5)),
+      (trKey('mem.chatSongs'), b?.songs ?? 0, const Color(0xFF9A5B00)),
+    ];
+    final text = TextStyle(fontFamily: 'Onest', color: cs.onSurface);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(24)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(
+                  t == null ? trKey('mem.counting') : trKey('mem.usedShort').replaceAll('{size}', _size(t)),
+                  style: text.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (t != null)
+                Text(trKey('mem.chatPart').replaceAll('{size}', _size(chat)),
+                    style: text.copyWith(fontSize: 12.5, color: cs.onSurfaceVariant)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: SizedBox(
+              height: 10,
+              child: ColoredBox(
+                color: cs.surfaceContainerHighest,
+                child: Row(
+                  children: [
+                    for (final (_, size, color) in parts)
+                      if (t != null && t > 0 && size > 0)
+                        Expanded(
+                          flex: (size * 1000 ~/ t).clamp(1, 1000),
+                          child: ColoredBox(color: color),
+                        ),
+                    if (t != null && t > 0)
+                      Expanded(
+                        flex: ((t - parts.fold<int>(0, (s, x) => s + x.$2)) * 1000 ~/ t).clamp(0, 1000),
+                        child: const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              for (final (label, size, color) in parts)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+                    ),
+                    const SizedBox(width: 6),
+                    Text('$label ${_size(size)}', style: text.copyWith(fontSize: 13)),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(trKey('mem.chatNote'),
+              style: text.copyWith(fontSize: 12.5, height: 1.35, color: cs.onSurfaceVariant)),
+        ],
+      ),
     );
   }
 }

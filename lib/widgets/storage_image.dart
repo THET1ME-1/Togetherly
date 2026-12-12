@@ -28,7 +28,12 @@ class StorageImage extends StatefulWidget {
     this.memCacheHeight,
     this.fadeInDuration = const Duration(milliseconds: 300),
     this.onSize,
+    this.cacheManager,
   });
+
+  /// Свой кэш вместо общего: у вложений чата он отдельный, чтобы «Память
+  /// телефона» считала и чистила медиа чата отдельно от воспоминаний.
+  final BaseCacheManager? cacheManager;
 
   final String imageUrl;
   final double? width;
@@ -78,16 +83,17 @@ class StorageImage extends StatefulWidget {
 
   /// Скачать снимок в кэш заранее тем же ключом, что у показа: «Скачивать
   /// сразу» в чате. Уже лежит — ничего не делает. true — снимок на диске.
-  static Future<bool> prefetch(String ref) async {
+  static Future<bool> prefetch(String ref, {BaseCacheManager? cacheManager}) async {
     final key = 'v2|$ref';
+    final cache = debugCacheManager ?? cacheManager ?? _cache;
     try {
-      final hit = await _cache.getFileFromCache(key).timeout(const Duration(seconds: 3));
+      final hit = await cache.getFileFromCache(key).timeout(const Duration(seconds: 3));
       if (hit != null && hit.file.existsSync()) return true;
       final url = PbMediaService().needsFileToken(ref)
           ? await (debugResolve ?? PbMediaService().resolveUrlAuthed)(ref)
           : ref;
       if (url == null || url.isEmpty) return false;
-      final got = await _cache.downloadFile(url, key: key);
+      final got = await cache.downloadFile(url, key: key);
       _remember(key, got.file.path);
       return true;
     } catch (_) {
@@ -130,6 +136,9 @@ class _StorageImageState extends State<StorageImage> {
 
   String get _cacheKey => 'v2|${widget.imageUrl}';
 
+  BaseCacheManager get _manager =>
+      StorageImage.debugCacheManager ?? widget.cacheManager ?? StorageImage._cache;
+
   @override
   void initState() {
     super.initState();
@@ -158,7 +167,7 @@ class _StorageImageState extends State<StorageImage> {
     try {
       // База кэша изредка не отвечает вовсе (widget_photo_store.dart) — тогда
       // лучше сходить в сеть, чем стоять заглушкой.
-      final hit = await StorageImage._cache
+      final hit = await _manager
           .getFileFromCache(key)
           .timeout(const Duration(seconds: 3));
       final path = hit?.file.path;
@@ -218,7 +227,7 @@ class _StorageImageState extends State<StorageImage> {
       imageUrl: url,
       cacheKey: _cacheKey,
       // Долгоживущий кэш → уже виденное фото гарантированно открывается офлайн.
-      cacheManager: StorageImage._cache,
+      cacheManager: _manager,
       width: widget.width,
       height: widget.height,
       fit: widget.fit,
@@ -292,7 +301,7 @@ class _StorageImageState extends State<StorageImage> {
     StorageImage._onDisk.remove(key);
     _network ??= () async {
       try {
-        await StorageImage._cache.removeFile(key);
+        await _manager.removeFile(key);
       } catch (_) {}
       return _resolve(widget.imageUrl);
     }();

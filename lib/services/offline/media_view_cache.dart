@@ -32,6 +32,26 @@ class OfflineImageCacheManager extends CacheManager with ImageCacheManager {
         ));
 }
 
+/// Кэш вложений чата: миниатюры, фото целиком, видео и звук из скрепки.
+///
+/// Свой, а не общий с воспоминаниями: «Память телефона» показывает, сколько
+/// занимает чат («Фото чата», «Видео чата», «Песни»), и чистит его отдельно.
+/// Срок хранения задаёт человек («неделя / месяц / всегда»), его применяет
+/// уборка по дате файла, поэтому сам кэш файлы не устаревает.
+class ChatMediaCacheManager extends CacheManager with ImageCacheManager {
+  static const key = 'chatMediaV1';
+
+  static final ChatMediaCacheManager instance = ChatMediaCacheManager._();
+
+  ChatMediaCacheManager._()
+      : super(Config(
+          key,
+          stalePeriod: const Duration(days: 3650),
+          maxNrOfCacheObjects: 3000,
+          fileSystem: _PersistentFileSystem(key),
+        ));
+}
+
 /// Кэш баннеров профиля, хозяин — `BannerCache`.
 ///
 /// Отдельный от [OfflineImageCacheManager], чтобы лента воспоминаний не

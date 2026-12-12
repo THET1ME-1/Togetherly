@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import 'media_file_cache.dart';
 
@@ -12,9 +13,11 @@ import 'media_file_cache.dart';
 ///
 /// Возвращает null, если скачать не вышло: зовущий тогда играет прямо из сети,
 /// как раньше. Кэш — ускорение и экономия, а не условие работы.
-Future<String?> cachedMediaPath(String stableKey, String httpUrl) async {
+/// [cache] — свой кэш (у вложений чата — `ChatMediaCacheManager`).
+Future<String?> cachedMediaPath(String stableKey, String httpUrl, {BaseCacheManager? cache}) async {
+  final manager = cache ?? OfflineMediaCacheManager.instance;
   try {
-    final hit = await OfflineMediaCacheManager.instance.getFileFromCache(
+    final hit = await manager.getFileFromCache(
       stableKey,
     );
     if (hit != null && hit.file.existsSync()) return hit.file.path;
@@ -22,7 +25,7 @@ Future<String?> cachedMediaPath(String stableKey, String httpUrl) async {
     debugPrint('cachedMediaPath: кэш не прочитался — $e');
   }
   try {
-    final got = await OfflineMediaCacheManager.instance.downloadFile(
+    final got = await manager.downloadFile(
       httpUrl,
       key: stableKey,
     );

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart' show BaseCacheManager;
 import 'package:just_audio/just_audio.dart';
 
 import 'network/server_route.dart';
@@ -109,6 +110,7 @@ class VoicePlayerService extends ChangeNotifier {
     String title = '',
     String artist = '',
     String cover = '',
+    BaseCacheManager? cache,
   }) async {
     if (isCurrent(messageId)) {
       if (_state.playing) {
@@ -144,7 +146,7 @@ class VoicePlayerService extends ChangeNotifier {
         // Голосовое просят в среднем четыре раза, и раньше каждое включение
         // качало его заново. Ключ кэша — исходная pb://-ссылка: адрес с
         // file-токеном меняется каждые пару минут и кэш бы промахивался.
-        final local = await cachedMediaPath(url, src);
+        final local = await cachedMediaPath(url, src, cache: cache);
         if (local != null) {
           await _player.setFilePath(local);
         } else {

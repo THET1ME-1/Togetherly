@@ -9,7 +9,7 @@ import '../../models/memory_media.dart';
 import '../../services/media_save_queue.dart';
 import '../../services/media_share.dart';
 import '../../services/network/server_route.dart';
-import '../../services/offline/media_file_cache.dart';
+import '../../services/offline/media_view_cache.dart' show ChatMediaCacheManager;
 import '../../services/pb_media_service.dart';
 import '../../theme/profile_theme.dart';
 import '../../widgets/chat/attach/album_grid.dart' show MediaTile, chatMediaHeroTag;
@@ -488,6 +488,7 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
             errorBuilder: (_, _, _) => const SizedBox.shrink())
         : StorageImage(
             imageUrl: a.url,
+            cacheManager: ChatMediaCacheManager.instance,
             fit: BoxFit.contain,
             memCacheWidth: px,
             fadeInDuration: const Duration(milliseconds: 200),
@@ -548,7 +549,7 @@ class _VideoPageState extends State<_VideoPage> {
       VideoPlayerController c;
       // Скачано заранее («Скачивать сразу») — играем с диска, без сети.
       final cached = a.isUploaded
-          ? await OfflineMediaCacheManager.instance.getFileFromCache(a.url).catchError((_) => null)
+          ? await ChatMediaCacheManager.instance.getFileFromCache(a.url).catchError((_) => null)
           : null;
       if (cached != null && cached.file.existsSync()) {
         c = VideoPlayerController.file(File(cached.file.path));
