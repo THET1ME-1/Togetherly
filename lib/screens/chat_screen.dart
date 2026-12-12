@@ -91,6 +91,7 @@ import '../widgets/chat/voice_bubble.dart';
 import '../widgets/chat/chat_drawing_card.dart';
 import '../models/chat_drawing.dart';
 import '../widgets/chat/bubble_looks.dart';
+import '../widgets/chat/bubble_shell.dart';
 import '../widgets/chat/chat_look_sheet.dart';
 import '../widgets/chat/reaction_art.dart';
 import '../widgets/memory_save/floating_note.dart';
@@ -128,13 +129,6 @@ import '../widgets/common/coin_image.dart';
 const int _kChatBgPrice = 20;
 const String _kChatBgAction = 'chat_background';
 
-/// Детерминированный псевдо-рандом [0..1) из seed+salt — стабилен при
-/// перерисовке (форма/наклон бабла не «прыгают» между кадрами).
-double _seededUnit(int seed, int salt) {
-  var x = (seed ^ (salt * 0x9E3779B1)) & 0x7fffffff;
-  x = (x * 1103515245 + 12345) & 0x7fffffff;
-  return (x % 100000) / 100000.0;
-}
 
 /// true — кодпоинт принадлежит эмодзи (символы, пиктограммы, флаги, стрелки-
 /// символы). Грубо по диапазонам — достаточно, чтобы отличить «только эмодзи».
@@ -4074,27 +4068,8 @@ class _ChatScreenState extends State<ChatScreen> {
         : (msg.textColor != null ? Color(msg.textColor!) : readableTextOn(bg));
     final metaColor = fg.withOpacity(0.65);
 
-    // Кривые углы + лёгкий наклон (детерминированный псевдо-рандом по id —
-    // стабильно между кадрами, двух одинаковых пузырей нет).
-    // Обычный вид: ровные 20 и подрезанный угол со стороны отправителя — так
-    // выглядят пузыри в M3. Наш вид оставляет кривые углы и лёгкий наклон.
-    final corners = _materialLook
-        ? BorderRadius.only(
-            topLeft: const Radius.circular(20),
-            topRight: const Radius.circular(20),
-            bottomLeft: Radius.circular(isMine ? 20 : 6),
-            bottomRight: Radius.circular(isMine ? 6 : 20),
-          )
-        : BorderRadius.only(
-            topLeft: Radius.circular(15 + _seededUnit(seed, 1) * 17),
-            topRight: Radius.circular(15 + _seededUnit(seed, 2) * 17),
-            bottomLeft: Radius.circular(15 + _seededUnit(seed, 3) * 17),
-            bottomRight: Radius.circular(15 + _seededUnit(seed, 4) * 17),
-          );
-    final tilt = switch (_look) {
-      ChatLook.material || ChatLook.pixel => 0.0,
-      _ => (_seededUnit(seed, 5) - 0.5) * 0.045,
-    };
+    // Форма, поля и наклон пузыря — ChatBubbleShell (bubble_shell.dart).
+    final tilt = ChatBubbleShell.tiltOf(_look, seed);
     // Выражение мордочки — то, что ВЫБРАЛ отправитель (msg.face). Нет → без
     // лица. В обычном виде мордочек нет вовсе: это украшение нашего чата.
     final expr = (_look == ChatLook.cozy || _look == ChatLook.sticker)
@@ -4297,12 +4272,6 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     }
 
-    // Хвостик — примета нашего вида; в обычном пузырь просто прямоугольный.
-    final tailDrop = switch (_look) {
-      ChatLook.cozy => 9.0,
-      ChatLook.pixel => PixelBubblePainter.tailDrop,
-      _ => 0.0,
-    };
     final hasReactions = msg.reactions.isNotEmpty;
 
     final Widget tilted;
@@ -4322,49 +4291,18 @@ class _ChatScreenState extends State<ChatScreen> {
     } else {
       // Пузырь: форма (кривые углы + хвостик-клювик со стороны отправителя)
       // рисуется painter'ом, текст/лицо — поверх. Тап — реакции, долгое — меню.
-      final CustomPainter shell = switch (_look) {
-        ChatLook.sticker => StickerBubblePainter(
-            color: bg,
-            seed: seed,
-            frame: StickerBoilScope.of(context),
-          ),
-        ChatLook.pixel => PixelBubblePainter(color: bg, tailLeft: !isMine),
-        _ => _BubblePainter(
-            color: bg,
-            corners: corners,
-            tailLeft: !isMine,
-            tailDrop: tailDrop,
-          ),
-      };
-      // Наклейке нужны поля под кайму и контур, пикселю — под хвостик-лесенку.
-      final extra = _look == ChatLook.sticker ? kStickerInset : 0.0;
-      // У нашего и обычного низ прежний (+9 под хвостик, у обычного — воздух).
-      final low = switch (_look) {
-        ChatLook.cozy || ChatLook.material => 9.0,
-        _ => tailDrop,
-      };
-      final core = CustomPaint(
-        painter: shell,
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth:
-                MediaQuery.of(context).size.width * (hasReactions ? 0.6 : 0.72),
-          ),
-          // С мордочкой — заметно больше воздуха вокруг текста, чтобы лицу было
-          // куда встать; без неё — компактно (низ = padding + tailDrop 9).
-          // Альбом стоит почти вплотную к краю пузыря: рамка в 4 точки, как
-          // у фото в мессенджерах. Мордочке на фото места нет. Так же стоит
-          // карта места.
-          padding: media.isNotEmpty || placeAtt?.kind == ChatAttachKind.place
-              ? EdgeInsets.fromLTRB(kMediaInset + extra, kMediaInset + extra,
-                  kMediaInset + extra, kMediaInset + low + extra)
-              : expr == null
-              ? EdgeInsets.fromLTRB(14 + extra, 10 + extra, 14 + extra,
-                  10 + low + extra)
-              : EdgeInsets.fromLTRB(18 + extra, 22 + extra, 18 + extra,
-                  22 + low + extra),
-          child: content,
-        ),
+      // Альбом и карта стоят почти вплотную к краю пузыря (рамка 4 точки,
+      // мордочке там места нет); с мордочкой — больше воздуха.
+      final tight = media.isNotEmpty || placeAtt?.kind == ChatAttachKind.place;
+      final core = ChatBubbleShell(
+        look: _look,
+        color: bg,
+        seed: seed,
+        isMine: isMine,
+        maxWidth: MediaQuery.of(context).size.width * (hasReactions ? 0.6 : 0.72),
+        tight: tight,
+        faceRoom: expr != null && !tight,
+        child: content,
       );
       final bubble = GestureDetector(
         onDoubleTapDown: (d) => _doubleTapAt = d.globalPosition,
@@ -4988,63 +4926,6 @@ class _PinNote {
   const _PinNote(this.msg);
 }
 
-/// Форма пузыря: прямоугольник с кривыми (детерминированными) углами + хвостик-
-/// клювик, свисающий из нижнего угла со стороны отправителя (левый бабл → слева,
-/// правый → справа). Плоская заливка, без тени.
-class _BubblePainter extends CustomPainter {
-  final Color color;
-  final BorderRadius corners;
-  final bool tailLeft;
-  final double tailDrop;
-  const _BubblePainter({
-    required this.color,
-    required this.corners,
-    required this.tailLeft,
-    required this.tailDrop,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bodyH = size.height - tailDrop;
-    final body = Path()
-      ..addRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTWH(0, 0, size.width, bodyH),
-          topLeft: corners.topLeft,
-          topRight: corners.topRight,
-          bottomLeft: corners.bottomLeft,
-          bottomRight: corners.bottomRight,
-        ),
-      );
-    final tail = Path();
-    final by = bodyH;
-    if (tailLeft) {
-      final cx = corners.bottomLeft.x.clamp(8.0, 26.0);
-      tail.moveTo(cx, by - 5);
-      tail.quadraticBezierTo(2, by + tailDrop, cx + 11, by);
-      tail.close();
-    } else {
-      final cx = size.width - corners.bottomRight.x.clamp(8.0, 26.0);
-      tail.moveTo(cx, by - 5);
-      tail.quadraticBezierTo(size.width - 2, by + tailDrop, cx - 11, by);
-      tail.close();
-    }
-    final full = Path.combine(PathOperation.union, body, tail);
-    canvas.drawPath(
-      full,
-      Paint()
-        ..color = color
-        ..isAntiAlias = true,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BubblePainter old) =>
-      old.color != color ||
-      old.corners != corners ||
-      old.tailLeft != tailLeft ||
-      old.tailDrop != tailDrop;
-}
 
 /// Милая мордочка под текстом: две точки-глаза + выражение рта (в тон текста).
 /// Влюблённость добавляет щёчки, подмигивание — глаз-чёрточку, playful — язычок.
@@ -5529,12 +5410,12 @@ class _StyleSheetState extends State<_StyleSheet> {
     // Та же геометрия, что у настоящего пузыря: кривые углы + наклон по сиду.
     final seed = widget.seed;
     final corners = BorderRadius.only(
-      topLeft: Radius.circular(15 + _seededUnit(seed, 1) * 17),
-      topRight: Radius.circular(15 + _seededUnit(seed, 2) * 17),
-      bottomLeft: Radius.circular(15 + _seededUnit(seed, 3) * 17),
-      bottomRight: Radius.circular(15 + _seededUnit(seed, 4) * 17),
+      topLeft: Radius.circular(15 + seededUnit(seed, 1) * 17),
+      topRight: Radius.circular(15 + seededUnit(seed, 2) * 17),
+      bottomLeft: Radius.circular(15 + seededUnit(seed, 3) * 17),
+      bottomRight: Radius.circular(15 + seededUnit(seed, 4) * 17),
     );
-    final tilt = (_seededUnit(seed, 5) - 0.5) * 0.045;
+    final tilt = ChatBubbleShell.tiltOf(ChatLook.cozy, seed);
     final metaColor = _fg.withOpacity(0.65);
     final s = LocaleService.current;
     // Превью в листе оформления всегда показывает наш вид: настраивают тут
@@ -5571,7 +5452,7 @@ class _StyleSheetState extends State<_StyleSheet> {
     final textW = tp.width.ceilToDouble() + 3;
 
     final core = CustomPaint(
-      painter: _BubblePainter(
+      painter: ChatBubblePainter(
         color: _bg,
         corners: corners,
         tailLeft: false, // своё сообщение — хвостик справа

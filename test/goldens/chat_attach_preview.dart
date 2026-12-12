@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:latlong2/latlong.dart';
 import 'package:love_app/models/chat_attachment.dart';
+import 'package:love_app/models/chat_look.dart';
+import 'package:love_app/widgets/chat/bubble_shell.dart';
 import 'package:love_app/models/chat_msg.dart';
 import 'package:love_app/screens/chat/attach_preview_screen.dart';
 import 'package:love_app/screens/chat/chat_media_screen.dart';
@@ -142,20 +144,34 @@ void main() {
     await _shot(tester, key, name);
   }
 
-  // Лента: альбомы, файл, песня, место, живое место — в розовых пузырях.
+  // Лента: альбомы, файл, песня, место, живое место — в настоящей оболочке
+  // пузыря (ChatBubbleShell), во всех четырёх видах чата.
   testWidgets('лента', (tester) async {
-    Widget bubble(Widget child, {bool mine = true, double pad = 4}) => Align(
-          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 10),
-            padding: EdgeInsets.all(pad),
-            decoration: BoxDecoration(
-              color: mine ? cs.primary : cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(22),
+    var look = ChatLook.cozy;
+    var seed = 0;
+    Widget bubble(Widget child, {bool mine = true, double pad = 4}) {
+      final s = ++seed * 7919;
+      return Align(
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 10),
+          child: Transform.rotate(
+            angle: ChatBubbleShell.tiltOf(look, s),
+            child: ChatBubbleShell(
+              look: look,
+              color: look == ChatLook.material
+                  ? (mine ? cs.primary : cs.surfaceContainerHigh)
+                  : (mine ? cs.primary : Color.lerp(cs.primary, Colors.white, 0.62)!),
+              seed: s,
+              isMine: mine,
+              maxWidth: 390 * 0.72,
+              tight: pad == 4,
+              child: child,
             ),
-            child: child,
           ),
-        );
+        ),
+      );
+    }
     List<ChatAttachment> album(List<int> idx) => [
           for (final i in idx)
             ChatAttachment(
@@ -246,8 +262,16 @@ void main() {
             ],
           ),
         );
-    await sheet(tester, 'feed', [phone(feed(390, 1), h: 1700), phone(feed(320, 1.3), w: 320, h: 1700, scale: 1.3)],
-        height: 3500);
+    final phones = <Widget>[];
+    for (final l in ChatLook.values) {
+      look = l;
+      seed = 0;
+      phones.add(phone(feed(390, 1), h: 1750));
+    }
+    look = ChatLook.cozy;
+    seed = 0;
+    phones.add(phone(feed(320, 1.3), w: 320, h: 1750, scale: 1.3));
+    await sheet(tester, 'feed', phones, height: 3600);
   });
 
   testWidgets('лист, отправка, песня, место', (tester) async {
