@@ -26,7 +26,9 @@
 Работает и на сервере (там лежат база, ключ Play и токен РСЯ), и с
 ноутбука (база через ssh, ключи из `~/keys`). На сервере крон раз в пять
 минут кладёт готовый ответ за сегодня и вчера в `SAVED`, а команда
-`продажи` на ноутбуке только читает файл — ответ мгновенный.
+`продажи` на ноутбуке только читает файл — ответ мгновенный. Тот же итог
+крон отправляет в коннектор Finance (`FINANCE_PUSH`, инструмент
+`sales_day`): оттуда его берёт Claude Duet для вечернего отчёта.
 
     python3 sales_day.py               сегодня, посчитать сейчас
     python3 sales_day.py 2026-11-08    этот день
@@ -56,6 +58,10 @@ PLAY_PRICES = '/opt/income/.play_prices.json'
 RATES = '/opt/income/.usd_rates.json' if ON_SERVER else os.path.expanduser('~/.cache/usd_rates.json')
 PACKAGE = 'com.togetherly.love'
 TZ = ZoneInfo('Europe/Chisinau')
+# Коннектор Finance (Cloudflare Worker, исходник finance-tracker/worker): секрет
+# адреса лежит рядом, только на сервере
+FINANCE_PUSH = 'https://finance-tracker.togetherly-support-worker.workers.dev/{secret}/sales_push'
+FINANCE_SECRET = '/opt/income/.finance_connector_secret'
 
 
 def window(day: dt.date) -> tuple[dt.datetime, dt.datetime]:
@@ -315,12 +321,30 @@ def main():
         tmp = SAVED + '.tmp'
         json.dump(out, open(tmp, 'w'), ensure_ascii=False)
         os.replace(tmp, SAVED)
+        # Сбой отправки файл не трогает: команда «продажи» читает его как раньше,
+        # а коннектор получит свежий итог через пять минут
+        try:
+            push_to_finance(out)
+        except Exception as error:
+            print(f'Итог не ушёл в Finance: {error}')
         return
     day = dt.date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else today
     google = admob([day])
     if google is None and str(day) in (previous_admob() or {}):
         google = previous_admob()
     print(answer(day, rate, rsya([day]), auth, google))
+
+
+def push_to_finance(out: dict):
+    """Итог дня — в коннектор Finance, откуда его берёт Claude Duet."""
+    secret = open(FINANCE_SECRET).read().strip()
+    request = urllib.request.Request(
+        FINANCE_PUSH.format(secret=secret),
+        data=json.dumps(out, ensure_ascii=False).encode(),
+        # Cloudflare отбивает подпись Python-urllib как бота (403)
+        headers={'content-type': 'application/json', 'user-agent': 'curl/8.0'},
+    )
+    urllib.request.urlopen(request, timeout=20).read()
 
 
 def previous_admob() -> dict | None:
