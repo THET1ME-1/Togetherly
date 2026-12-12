@@ -4614,37 +4614,49 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// Кнопка оформления внутри поля: кружок цвета сообщения с выбранной
-  /// мордочкой. Круг 26 в области нажатия 44 — та же сетка, что у поля.
+  /// мордочкой. Левая половина блока «мордочка + микрофон» (сплит-кнопка):
+  /// 44 на 44, справа малые углы к микрофону.
   Widget _buildStyleButton(AppStrings s, ColorScheme cs) {
     final fill = _selectedColor ?? cs.primary;
-    return IconButton(
-      onPressed: () {
-        ChatHaptics.open();
-        _showStyleSheet();
-      },
-      tooltip: s.chatStyleTooltip,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(
-          width: kComposerInner, height: kComposerInner),
-      icon: AnimatedContainer(
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.horizontal(
+        left: Radius.circular(kComposerInner / 2),
+        right: Radius.circular(kComposerSplitInner),
+      ),
+    );
+    return Tooltip(
+      message: s.chatStyleTooltip,
+      child: AnimatedContainer(
+        key: const ValueKey('composer-style'),
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
-        // Ровно как круг микрофона рядом — 44.
         width: kComposerInner,
         height: kComposerInner,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-        child: _selectedFace == null
-            ? null
-            : CustomPaint(
-                size: const Size(30, 17),
-                painter: _FacePainter(
-                  color: fill.computeLuminance() > 0.55
-                      ? cs.onSurface
-                      : Colors.white,
-                  expr: _selectedFace!,
-                ),
-              ),
+        decoration: ShapeDecoration(color: fill, shape: shape),
+        child: Material(
+          type: MaterialType.transparency,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              ChatHaptics.open();
+              _showStyleSheet();
+            },
+            child: Center(
+              child: _selectedFace == null
+                  ? null
+                  : CustomPaint(
+                      size: const Size(30, 17),
+                      painter: _FacePainter(
+                        color: fill.computeLuminance() > 0.55
+                            ? cs.onSurface
+                            : Colors.white,
+                        expr: _selectedFace!,
+                      ),
+                    ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -4658,6 +4670,8 @@ class _ChatScreenState extends State<ChatScreen> {
         noteShape: _noteShape,
         onModeToggle: _toggleNoteMode,
         handsFree: _noteMode,
+        // Пока нет записи, слева вплотную мордочка — один блок.
+        joined: !_recording,
         primary: cs.primary,
         onPrimary: cs.onPrimary,
         idleBackground: cs.surfaceContainerHigh,

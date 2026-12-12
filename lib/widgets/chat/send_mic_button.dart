@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'chat_haptics.dart';
-import 'composer/chat_composer_bar.dart' show kComposerInner;
+import 'composer/chat_composer_bar.dart' show kComposerInner, kComposerSplitInner;
 import 'note_shape_view.dart';
 import 'note_shapes.dart';
 
@@ -52,6 +52,9 @@ class SendMicButton extends StatefulWidget {
   /// этого дрожит. У голосовых прежний порядок: отпустил — отправилось.
   final bool handsFree;
 
+  /// Слева вплотную кнопка оформления: одним блоком на две кнопки.
+  final bool joined;
+
   final Color primary;
   final Color onPrimary;
   final Color idleBackground;
@@ -80,6 +83,7 @@ class SendMicButton extends StatefulWidget {
     this.noteShape,
     this.onModeToggle,
     this.handsFree = false,
+    this.joined = false,
     required this.primary,
     required this.onPrimary,
     required this.idleBackground,
@@ -347,7 +351,17 @@ class _SendMicButtonState extends State<SendMicButton> {
                   curve: Curves.easeOutCubic,
                   width: kComposerInner,
                   height: kComposerInner,
-                  decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                  // В блоке с мордочкой левые углы малые; под пальцем и на
+                  // записи (мордочки рядом нет) — снова круг.
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: widget.joined && !_pressing
+                        ? const BorderRadius.horizontal(
+                            left: Radius.circular(kComposerSplitInner),
+                            right: Radius.circular(kComposerInner / 2),
+                          )
+                        : BorderRadius.circular(kComposerInner / 2),
+                  ),
                   alignment: Alignment.center,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),

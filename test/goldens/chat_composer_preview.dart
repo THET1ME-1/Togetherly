@@ -48,9 +48,10 @@ void main() {
     final cs = ProfileTheme.schemeFor(AppThemes.pink);
     final key = GlobalKey();
 
-    Widget send({bool text = false}) => SendMicButton(
+    Widget send({bool text = false, bool joined = true}) => SendMicButton(
           hasText: text,
           editing: false,
+          joined: joined,
           primary: cs.primary,
           onPrimary: cs.onPrimary,
           idleBackground: cs.surfaceContainerHigh,
@@ -65,7 +66,13 @@ void main() {
           child: Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: cs.primary,
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(22),
+                right: Radius.circular(kComposerSplitInner),
+              ),
+            ),
           ),
         );
 
@@ -163,7 +170,7 @@ void main() {
                           onCancel: () {},
                           onSend: () {},
                         ),
-                        sendButton: send(),
+                        sendButton: send(joined: false),
                       ),
                     ),
                   state(

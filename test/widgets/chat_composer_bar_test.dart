@@ -23,7 +23,7 @@ void main() {
           maxLines: 5,
           decoration: composerFieldDecoration(hint: 'Сообщение'),
         ),
-        fieldTrailing: const SizedBox(width: 44, height: 44),
+        fieldTrailing: const SizedBox(key: ValueKey('style'), width: 44, height: 44),
         sendButton: const SizedBox(width: 44, height: 44),
         banners: banners,
         filled: text.isNotEmpty,
@@ -61,6 +61,14 @@ void main() {
     expect(send.center.dy, closeTo(capsule.center.dy, 0.01));
     expect(attach.left - capsule.left, closeTo(4, 0.01));
     expect(capsule.right - send.right, closeTo(4, 0.01));
+  });
+
+  testWidgets('мордочка и микрофон — один блок: щель 2', (tester) async {
+    await pump(tester, bar());
+    final style = rectOf(tester, 'style');
+    final send = rectOf(tester, 'composer-send');
+    expect(send.left - style.right, closeTo(kComposerSplitGap, 0.01));
+    expect(kComposerSplitGap, 2);
   });
 
   testWidgets('несколько строк: капсула растёт, кружки держатся её низа',

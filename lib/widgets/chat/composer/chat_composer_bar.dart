@@ -14,6 +14,11 @@ const double kComposerInner = 44;
 const double kComposerInset = 4;
 const double kComposerRadius = kComposerHeight / 2;
 
+/// Мордочка и микрофон — один блок на две кнопки (сплит-кнопка M3
+/// Expressive): щель между половинами и малые внутренние углы.
+const double kComposerSplitGap = 2;
+const double kComposerSplitInner = 6;
+
 /// Отступ текста в поле небольшой: высоту строки 44 держит минимум, а текст
 /// встаёт по центру. Так капсула в одну строку выходит ровно 52 и со шрифтом
 /// 16, и с крупным шрифтом системы до строки в 24 точки.
@@ -122,7 +127,9 @@ class ChatComposerBar extends StatelessWidget {
           if (fieldTrailing != null) round(fieldTrailing!),
         ],
         if (sendButton != null) ...[
-          const SizedBox(width: kComposerInset),
+          SizedBox(
+            width: replaceField == null && fieldTrailing != null ? kComposerSplitGap : kComposerInset,
+          ),
           KeyedSubtree(key: const ValueKey('composer-send'), child: round(sendButton!)),
         ],
       ],
