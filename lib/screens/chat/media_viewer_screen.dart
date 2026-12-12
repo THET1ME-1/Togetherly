@@ -295,17 +295,19 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
         : '';
     final when = viewerWhen(widget.at, DateTime.now());
 
-    // Действия — M3-панель (12.12.2026, владелец: «кнопки не в материал
-    // стиле»): плашка цвета круглых кнопок шапки, четыре пункта поровну,
-    // значок в пилюле-индикаторе 56×32, подпись под ним. Главное действие —
-    // «В воспоминания» — с залитой пилюлей, как выбранный пункт панели.
+    // Действия — четыре отдельные M3-кнопки (12.12.2026, владелец: «кнопки
+    // не в материал стиле», потом «это не вкладки навигации, это просто
+    // отдельные кнопки»): каждая — своя тональная кнопка со значком над
+    // подписью, поровну на всю ширину, зазор 8. Главное действие —
+    // «В воспоминания» — залитая.
     const accent = Color(0xFFFFB3BB), onAccent = Color(0xFF5A1A27);
+    const gap = 8.0;
     // Подписи одного кегля на весь ряд: его подбирает самая длинная
     // («В воспоминания»), иначе она одна выходила мельче соседей.
     const labelKeys = ['ca.reply', 'ca.save', 'ca.toMemory', 'ca.share'];
-    final labelStyle = text.copyWith(fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: .2);
+    final labelStyle = text.copyWith(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: .1);
     final scaler = MediaQuery.textScalerOf(context);
-    final itemWidth = (MediaQuery.sizeOf(context).width - 24 - 8) / 4 - 8;
+    final itemWidth = (MediaQuery.sizeOf(context).width - 24 - 3 * gap) / 4 - 12;
     final labelK = labelKeys.map((k) => fitFactor(trKey(k), labelStyle, itemWidth, scaler: scaler, minScale: .6)).reduce(math.min);
     final label = labelStyle.copyWith(fontSize: 12 * labelK);
     Widget action(IconData icon, String key, VoidCallback onTap, {bool main = false}) => Expanded(
@@ -313,30 +315,31 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
             button: true,
             label: trKey(key),
             child: ExcludeSemantics(
-              child: InkWell(
-                key: ValueKey('viewer-$key'),
+              child: Material(
+                color: main ? accent : const Color(0x1FFFFFFF),
                 borderRadius: BorderRadius.circular(20),
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: main ? accent : Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Icon(icon, size: 22, color: main ? onAccent : Colors.white),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: ValueKey('viewer-$key'),
+                  onTap: onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 64),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon, size: 22, color: main ? onAccent : Colors.white),
+                          const SizedBox(height: 6),
+                          Text(trKey(key),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: label.copyWith(color: main ? onAccent : Colors.white)),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(trKey(key), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: label),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -521,25 +524,20 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                     ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                    child: Material(
-                      color: const Color(0x1FFFFFFF),
-                      borderRadius: BorderRadius.circular(28),
-                      clipBehavior: Clip.antiAlias,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        child: Row(
-                          children: [
-                            action(Icons.reply_rounded, 'ca.reply', () {
-                              ChatHaptics.tap();
-                              Navigator.of(context).pop();
-                              widget.onReply?.call();
-                            }),
-                            action(Icons.download_rounded, 'ca.save', _save),
-                            action(Icons.auto_stories_rounded, 'ca.toMemory', _toMemory, main: true),
-                            action(Icons.share_rounded, 'ca.share', _share),
-                          ],
-                        ),
-                      ),
+                    child: Row(
+                      children: [
+                        action(Icons.reply_rounded, 'ca.reply', () {
+                          ChatHaptics.tap();
+                          Navigator.of(context).pop();
+                          widget.onReply?.call();
+                        }),
+                        const SizedBox(width: gap),
+                        action(Icons.download_rounded, 'ca.save', _save),
+                        const SizedBox(width: gap),
+                        action(Icons.auto_stories_rounded, 'ca.toMemory', _toMemory, main: true),
+                        const SizedBox(width: gap),
+                        action(Icons.share_rounded, 'ca.share', _share),
+                      ],
                     ),
                   ),
                 ],
