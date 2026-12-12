@@ -298,7 +298,8 @@ class _ChatMediaScreenState extends State<ChatMediaScreen> {
     final p = key.split('-');
     final y = int.tryParse(p.first) ?? 0;
     final m = p.length > 1 ? int.tryParse(p[1]) ?? 1 : 1;
-    final name = m < genitive.length ? genitive[m] : key;
+    // Родительный падеж идёт с нуля: январь — [0].
+    final name = m >= 1 && m <= genitive.length ? genitive[m - 1] : key;
     return '$name $y';
   }
 

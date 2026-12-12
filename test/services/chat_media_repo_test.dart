@@ -1,5 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/chat_msg.dart';
+import 'package:love_app/screens/chat/chat_media_screen.dart';
 import 'package:love_app/services/chat/chat_media_repo.dart';
+import 'package:love_app/services/locale_service.dart';
 
 /// «Медиа чата» (экран 9 макета): ответ сервера и раскладка по месяцам.
 void main() {
@@ -49,6 +53,26 @@ void main() {
     ], (x) => x.ts);
     expect(groups.map((g) => g.month), ['2026-12', '2026-11']);
     expect(groups.first.items.map((x) => x.v), ['a', 'b']);
+  });
+
+  testWidgets('«общее с» — месяц в родительном падеже, тот самый', (t) async {
+    LocaleService.instance.setLanguage(AppLanguage.ru);
+    final s = ChatMediaStats.fromJson({
+      'months': {
+        'visual': [
+          {'month': '2026-11', 'n': 1, 'bytes': 0},
+        ],
+      },
+    });
+    await t.pumpWidget(MaterialApp(
+      home: ChatMediaScreen(
+        myUid: 'me',
+        loadStats: () async => s,
+        loadPage: (_, _) async => (items: <ChatMsg>[], more: false),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Общее у вас двоих · с ноября 2026'), findsOneWidget);
   });
 
   test('подпись месяца: этот год без года, прошлые — с годом', () {

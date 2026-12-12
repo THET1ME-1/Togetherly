@@ -244,11 +244,14 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                 children: [
                   Icon(icon, color: color ?? Colors.white),
                   const SizedBox(height: 6),
-                  Text(trKey(key),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: text.copyWith(fontSize: 12.5, color: color ?? Colors.white)),
+                  // «В воспоминания» на узком экране ужимается, а не режется.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(trKey(key),
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
+                        style: text.copyWith(fontSize: 12.5, color: color ?? Colors.white)),
+                  ),
                 ],
               ),
             ),

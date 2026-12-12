@@ -197,18 +197,21 @@ class _Cover extends StatelessWidget {
                     memCacheWidth: 168,
                     placeholder: (_, _) => const SizedBox.shrink(),
                     errorWidget: (_, _, _) => const SizedBox.shrink(),
-                  )
-                else
-                  Icon(Icons.music_note_rounded, color: foreground.withValues(alpha: 0.45)),
+                  ),
+                // На обложке кнопка — тёмный кружок; без обложки — сама
+                // плитка цвета пузыря с крупным значком, без пятна поверх ноты.
                 Center(
                   child: Container(
                     width: 34,
                     height: 34,
-                    decoration: const BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle),
+                    decoration: cover.isEmpty
+                        ? null
+                        : const BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle),
                     child: loading
-                        ? const Padding(
-                            padding: EdgeInsets.all(9),
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        ? Padding(
+                            padding: const EdgeInsets.all(9),
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: cover.isEmpty ? foreground : Colors.white),
                           )
                         : AnimatedSwitcher(
                             duration: const Duration(milliseconds: 180),
@@ -216,8 +219,8 @@ class _Cover extends StatelessWidget {
                             child: Icon(
                               playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                               key: ValueKey(playing),
-                              color: Colors.white,
-                              size: 22,
+                              color: cover.isEmpty ? foreground : Colors.white,
+                              size: cover.isEmpty ? 30 : 22,
                             ),
                           ),
                   ),

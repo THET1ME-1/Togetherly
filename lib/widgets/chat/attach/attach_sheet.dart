@@ -66,8 +66,20 @@ Future<bool?> showCameraModeSheet(BuildContext context, {ColorScheme? scheme}) {
           child: Row(
             children: [
               for (final (video, icon, title, bg, fg) in [
-                (false, Icons.photo_camera_rounded, 'ca.shootPhoto', cs.primary, cs.onPrimary),
-                (true, Icons.videocam_rounded, 'ca.shootVideo', cs.primaryContainer, cs.onPrimaryContainer),
+                (
+                  false,
+                  Icons.photo_camera_rounded,
+                  'ca.shootPhoto',
+                  cs.primary,
+                  cs.onPrimary,
+                ),
+                (
+                  true,
+                  Icons.videocam_rounded,
+                  'ca.shootVideo',
+                  cs.primaryContainer,
+                  cs.onPrimaryContainer,
+                ),
               ]) ...[
                 if (video) const SizedBox(width: 10),
                 Expanded(
@@ -75,7 +87,9 @@ Future<bool?> showCameraModeSheet(BuildContext context, {ColorScheme? scheme}) {
                     key: ValueKey('camera-${video ? 'video' : 'photo'}'),
                     icon: icon,
                     title: trKey(title),
-                    subtitle: trKey(video ? 'ca.shootVideoSub' : 'ca.shootPhotoSub'),
+                    subtitle: trKey(
+                      video ? 'ca.shootVideoSub' : 'ca.shootPhotoSub',
+                    ),
                     background: bg,
                     foreground: fg,
                     onTap: () {
@@ -94,7 +108,11 @@ Future<bool?> showCameraModeSheet(BuildContext context, {ColorScheme? scheme}) {
 }
 
 class AttachSheetBody extends StatefulWidget {
-  const AttachSheetBody({super.key, required this.scheme, required this.onPick});
+  const AttachSheetBody({
+    super.key,
+    required this.scheme,
+    required this.onPick,
+  });
 
   final ColorScheme scheme;
   final ValueChanged<AttachChoice> onPick;
@@ -133,13 +151,20 @@ class _AttachSheetBodyState extends State<AttachSheetBody>
     final start = (index * 0.09).clamp(0.0, 0.6);
     final anim = CurvedAnimation(
       parent: _enter,
-      curve: Interval(start, (start + 0.55).clamp(0.0, 1.0), curve: Curves.easeOutCubic),
+      curve: Interval(
+        start,
+        (start + 0.55).clamp(0.0, 1.0),
+        curve: Curves.easeOutCubic,
+      ),
     );
     return AnimatedBuilder(
       animation: anim,
       builder: (context, child) => Opacity(
         opacity: anim.value,
-        child: Transform.translate(offset: Offset(0, (1 - anim.value) * 14), child: child),
+        child: Transform.translate(
+          offset: Offset(0, (1 - anim.value) * 14),
+          child: child,
+        ),
       ),
       child: child,
     );
@@ -149,55 +174,82 @@ class _AttachSheetBodyState extends State<AttachSheetBody>
   Widget build(BuildContext context) {
     final cs = widget.scheme;
     final dark = cs.brightness == Brightness.dark;
-    Color tint(double hue) =>
-        HSLColor.fromAHSL(1, hue, dark ? 0.32 : 0.7, dark ? 0.24 : 0.92).toColor();
-    Color ink(double hue) =>
-        HSLColor.fromAHSL(1, hue, dark ? 0.55 : 0.5, dark ? 0.8 : 0.36).toColor();
+    Color tint(double hue) => HSLColor.fromAHSL(
+      1,
+      hue,
+      dark ? 0.32 : 0.7,
+      dark ? 0.24 : 0.92,
+    ).toColor();
+    Color ink(double hue) => HSLColor.fromAHSL(
+      1,
+      hue,
+      dark ? 0.55 : 0.5,
+      dark ? 0.8 : 0.36,
+    ).toColor();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: _stagger(
-                  0,
-                  _BigTile(
-                    icon: Icons.photo_library_rounded,
-                    title: trKey('ca.photos'),
-                    subtitle: trKey('ca.photosSub'),
-                    background: cs.primary,
-                    foreground: cs.onPrimary,
-                    onTap: () => widget.onPick(AttachChoice.photos),
+          // Плитки одной высоты, даже если подпись одной в две строки.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _stagger(
+                    0,
+                    _BigTile(
+                      icon: Icons.photo_library_rounded,
+                      title: trKey('ca.photos'),
+                      subtitle: trKey('ca.photosSub'),
+                      background: cs.primary,
+                      foreground: cs.onPrimary,
+                      onTap: () => widget.onPick(AttachChoice.photos),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _stagger(
-                  1,
-                  _BigTile(
-                    icon: Icons.photo_camera_rounded,
-                    title: trKey('ca.camera'),
-                    subtitle: trKey('ca.cameraSub'),
-                    background: cs.primaryContainer,
-                    foreground: cs.onPrimaryContainer,
-                    onTap: () => widget.onPick(AttachChoice.camera),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _stagger(
+                    1,
+                    _BigTile(
+                      icon: Icons.photo_camera_rounded,
+                      title: trKey('ca.camera'),
+                      subtitle: trKey('ca.cameraSub'),
+                      background: cs.primaryContainer,
+                      foreground: cs.onPrimaryContainer,
+                      onTap: () => widget.onPick(AttachChoice.camera),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
               for (final (i, item) in [
-                (Icons.description_rounded, 'ca.file', 220.0, AttachChoice.file),
-                (Icons.location_on_rounded, 'ca.place', 130.0, AttachChoice.place),
+                (
+                  Icons.description_rounded,
+                  'ca.file',
+                  220.0,
+                  AttachChoice.file,
+                ),
+                (
+                  Icons.location_on_rounded,
+                  'ca.place',
+                  130.0,
+                  AttachChoice.place,
+                ),
                 (Icons.music_note_rounded, 'ca.song', 35.0, AttachChoice.song),
-                (Icons.auto_stories_rounded, 'ca.memory', 270.0, AttachChoice.memory),
+                (
+                  Icons.auto_stories_rounded,
+                  'ca.memory',
+                  270.0,
+                  AttachChoice.memory,
+                ),
               ].indexed)
                 Expanded(
                   child: _stagger(
@@ -269,22 +321,22 @@ class _PressableState extends State<_Pressable> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: widget.label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => _set(true),
-          onTapCancel: () => _set(false),
-          onTapUp: (_) => _set(false),
-          onTap: widget.onTap,
-          child: AnimatedScale(
-            scale: _down ? 0.95 : 1,
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            child: widget.child,
-          ),
-        ),
-      );
+    button: true,
+    label: widget.label,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _set(true),
+      onTapCancel: () => _set(false),
+      onTapUp: (_) => _set(false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _down ? 0.95 : 1,
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
+    ),
+  );
 }
 
 class _BigTile extends StatelessWidget {
@@ -307,43 +359,43 @@ class _BigTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Pressable(
-        onTap: onTap,
-        label: title,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 132),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(26),
+    onTap: onTap,
+    label: title,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 132),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Icon(icon, size: 30, color: foreground),
+          const SizedBox(height: 24),
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: ProfileTheme.bodyFont,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: foreground,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Icon(icon, size: 30, color: foreground),
-              const SizedBox(height: 24),
-              Text(
-                title,
-                style: TextStyle(
-                  fontFamily: ProfileTheme.bodyFont,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: foreground,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontFamily: ProfileTheme.bodyFont,
-                  fontSize: 13,
-                  color: foreground.withValues(alpha: 0.85),
-                ),
-              ),
-            ],
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontFamily: ProfileTheme.bodyFont,
+              fontSize: 13,
+              color: foreground.withValues(alpha: 0.85),
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }
 
 class _RoundItem extends StatelessWidget {
@@ -365,36 +417,39 @@ class _RoundItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Pressable(
-        onTap: onTap,
-        label: label,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: background,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Icon(icon, color: foreground),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: ProfileTheme.bodyFont,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: labelColor,
-                ),
-              ),
-            ],
+    onTap: onTap,
+    label: label,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Icon(icon, color: foreground),
           ),
-        ),
-      );
+          const SizedBox(height: 6),
+          // Длинное слово («Воспоминания») ужимается, а не режется.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: ProfileTheme.bodyFont,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: labelColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

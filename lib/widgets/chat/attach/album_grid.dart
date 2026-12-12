@@ -288,7 +288,16 @@ class MediaTile extends StatelessWidget {
             base,
           ?picture,
           if (isVideo)
-            Positioned(left: 6, bottom: 6, child: _DurationChip(ms: att.ms)),
+            // В узкой плитке плашка уменьшается, а не обрезается.
+            Positioned(
+              left: 6,
+              right: 6,
+              bottom: 6,
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: FittedBox(fit: BoxFit.scaleDown, child: _DurationChip(ms: att.ms)),
+              ),
+            ),
         ],
       ),
     );

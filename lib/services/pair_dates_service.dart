@@ -84,8 +84,15 @@ List<PairDate> pairDatesFor({
 }) {
   if (!isPaired) return const [];
   final start = coupleStartDate(timerStart: timerStart, groupStart: groupStart, anniversary: anniversary);
+  // Только участники этой пары: карта дней рождения переживает смену пары
+  // (пустую карту новой пары приложение не применяет), и после расставания
+  // в датах стоял день рождения бывшей (обращение 749, 12.12.2026).
+  final members = {
+    for (final e in birthdays.entries)
+      if (e.key == myUid || names.containsKey(e.key)) e.key: e.value,
+  };
   return [
     ...own,
-    ...autoDates(start: start, birthdays: birthdays, myUid: myUid, names: names),
+    ...autoDates(start: start, birthdays: members, myUid: myUid, names: names),
   ];
 }
