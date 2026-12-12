@@ -937,7 +937,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
               key: const ValueKey('live-title'),
               height: 48,
               padding: const EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecoration(color: cs.surface, borderRadius: BorderRadius.circular(24)),
+              // На ступень темнее фона экрана: над шаром фон и есть
+              // `surface`, и плашка того же цвета пропадала.
+              decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(24)),
               child: Row(
                 children: [
                   Icon(Icons.public_rounded, color: cs.primary, size: 22),
@@ -1535,7 +1537,7 @@ class _ActionRow extends StatelessWidget {
   }
 }
 
-/// Кнопка поверх карты по макету «Б»: светлая поверхность темы, без теней.
+/// Кнопка поверх карты по макету «Б»: светлый контейнер темы, без теней.
 /// [accent] — значок цветом темы (возврат на шар).
 class _RoundButton extends StatelessWidget {
   final IconData icon;
@@ -1561,7 +1563,8 @@ class _RoundButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: cs.surface,
+        // Как плашка сверху: видна и на фоне за шаром, и на плитках карты.
+        color: cs.surfaceContainerHigh,
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
