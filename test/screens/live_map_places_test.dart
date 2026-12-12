@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/memory.dart';
+import 'package:love_app/screens/live_map_screen.dart';
+import 'package:love_app/services/live_ask_service.dart';
+import 'package:love_app/services/locale_service.dart';
+import 'package:love_app/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// «Где мы» с местами воспоминаний (макет «Б. Всё на одной карте»): экран
+/// работает без точки партнёра — глобус с метками, строка «не делится
+/// местом» с «Попросить», лента мест; касание места — его карточка.
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    LocaleService.instance.setLanguage(AppLanguage.ru);
+  });
+
+  Memory m(String id, double lat, double lng, {String? place, DateTime? at, String? title}) => Memory(
+        id: id,
+        groupId: 'g',
+        authorUid: 'a',
+        authorName: 'А',
+        type: MemoryType.photo,
+        createdAt: at ?? DateTime(2025, 5, 1),
+        latitude: lat,
+        longitude: lng,
+        locationName: place,
+        title: title,
+      );
+
+  // Как на скриншоте владельца: девять у дома, Париж, Крит, Луксор.
+  final memories = [
+    for (var i = 0; i < 9; i++) m('home$i', 47.01 + i * .002, 28.86 + i * .002, place: 'Кишинёв'),
+    m('paris', 48.8566, 2.3522, place: 'Париж', title: 'Ужин у Сены'),
+    m('crete', 35.24, 24.81, place: 'Крит'),
+    m('luxor', 25.69, 32.64, place: 'Луксор'),
+  ];
+
+  Future<void> pump(WidgetTester t, {double width = 390, double scale = 1, ValueChanged<Memory>? onOpen}) async {
+    t.view.physicalSize = Size(width * 3, 844 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(size: Size(width, 844), textScaler: TextScaler.linear(scale)),
+        child: LiveMapScreen(
+          pairId: 'g',
+          partnerUid: '',
+          partnerName: 'Аня',
+          partnerAvatarUrl: '',
+          myAvatarUrl: '',
+          theme: AppThemes.newYear,
+          memories: memories,
+          onOpenMemory: onOpen,
+        ),
+      ),
+    ));
+    // Ожидание второй точки — 4 с, потом экран открывается тем, что есть.
+    await t.pump(const Duration(seconds: 5));
+    await t.pump(const Duration(seconds: 2));
+  }
+
+  // Экран снят, его таймеры (ожидание своей точки 15 с) догорают.
+  Future<void> finish(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 20));
+  }
+
+  testWidgets('без партнёра: «не делится местом», «Попросить», 12 мест и 4 страны', (t) async {
+    await pump(t);
+    expect(find.text('Аня пока не делится местом'), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-ask')), findsOneWidget);
+    expect(find.text('Наши места'), findsOneWidget);
+    expect(find.textContaining('12 мест'), findsOneWidget);
+    expect(find.textContaining('4 страны'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('«Попросить» — просьба уходит, кнопка гаснет', (t) async {
+    final sent = <String>[];
+    LiveAskService.instance.debugSend = (g) async => sent.add(g);
+    addTearDown(() => LiveAskService.instance.debugSend = null);
+    await pump(t);
+    await t.tap(find.byKey(const ValueKey('live-ask')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(sent, ['g']);
+    expect(find.textContaining('Аня получит уведомление'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    await finish(t);
+  });
+
+  testWidgets('касание места в ленте — карточка, «Открыть воспоминание» открывает', (t) async {
+    final opened = <String>[];
+    await pump(t, onOpen: (mem) => opened.add(mem.id));
+    await t.tap(find.text('Париж'));
+    await t.pump(const Duration(seconds: 2));
+    expect(find.byKey(const ValueKey('place-card-open')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('place-card-open')));
+    expect(opened, ['paris']);
+    await t.tap(find.byKey(const ValueKey('place-card-close')));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Наши места'), findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('320 точек, шрифт 1,3 — без переполнений', (t) async {
+    await pump(t, width: 320, scale: 1.3);
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+}

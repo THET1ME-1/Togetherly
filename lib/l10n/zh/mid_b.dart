@@ -134,7 +134,7 @@ const Map<String, String> midBZh = {
   'framePushBody': '送给你“{frame}”头像框',
 
   // live_location_map
-  'liveMapTitle': '我们在哪',
+  'liveMapTitle': '共享地图',
   'liveMapEnableCta': '共享我的位置',
   'liveMapEnableHint': '打开后，你们能在地图上实时看到彼此',
   'liveMapPermissionDenied': '没有定位权限，请在手机设置里允许。',
@@ -148,7 +148,7 @@ const Map<String, String> midBZh = {
   'liveMapStopCta': '停止共享',
   'liveMapStopped': '位置共享已关闭',
   'liveLocationServiceTitle': '位置共享已开启',
-  'liveLocationServiceText': '另一半能在“我们在哪”地图上看到你',
+  'liveLocationServiceText': '另一半能在共享地图上看到你',
   'liveLocationJustNow': '刚刚',
   'unitCm': '厘米',
   'unitM': '米',
@@ -204,6 +204,6 @@ const Map<String, String> midBZh = {
   'mapWidgetShareMineShort': '打开你的位置共享',
   'mapWidgetNoPairTitle': '这里会显示你们两个人的地图',
   'mapWidgetNoPairSub': '在应用里邀请另一半',
-  'mapWidgetNoPointsTitle': '打开“我们在哪”',
+  'mapWidgetNoPointsTitle': '打开共享地图',
   'mapWidgetNoPointsSub': '你们都共享位置后，地图就会动起来',
 };

@@ -45,7 +45,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Открыть с Togetherly+'), findsOneWidget);
-    expect(find.text('Карта «Где мы»'), findsOneWidget);
+    expect(find.text('Совместная карта'), findsOneWidget);
     expect(find.byIcon(Icons.drag_indicator_rounded), findsNothing);
   });
 
@@ -133,7 +133,7 @@ void main() {
         width: 400,
       );
       final row = find.ancestor(
-        of: find.text('Карта «Где мы»'),
+        of: find.text('Совместная карта'),
         matching: find.byType(Row),
       );
       await tester.tap(

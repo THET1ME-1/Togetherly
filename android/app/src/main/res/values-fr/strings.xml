@@ -26,7 +26,7 @@
     <string name="tg_desc_grid_2x2">Calendrier des années : un point par mois, une ligne par an</string>
     <string name="tg_desc_grid_4x2">Calendrier des années et compte à rebours avant l’anniversaire</string>
     <string name="tg_widget_no_start_date">Indiquez la date de début</string>
-    <string name="tg_map_label">Où nous sommes : une carte à deux</string>
+    <string name="tg_map_label">Carte partagée</string>
     <string name="tg_desc_map_2x2">Vous deux et la distance entre vous</string>
     <string name="tg_desc_map_4x2">Carte à deux : arc, distance et quand votre partenaire y était</string>
     <string name="tg_desc_map_4x4">Carte du quartier et qui est où : zones et heure</string>

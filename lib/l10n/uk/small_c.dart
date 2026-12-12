@@ -217,7 +217,7 @@ const Map<String, String> smallCUk = {
   'homeActionPost': 'Фото',
   'homeBlockChest': 'Скриня тижня',
   'homeBlockMascot': 'Маскоти',
-  'homeBlockMap': 'Карта «Де ми»',
+  'homeBlockMap': 'Спільна карта',
   'homeBlockTasks': 'Завдання дня',
   'homeBlockWishes': 'Хочу з тобою',
   'homeBlockLane': 'Стрічка спогадів',

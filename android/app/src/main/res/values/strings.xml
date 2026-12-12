@@ -31,7 +31,7 @@
     <string name="tg_desc_grid_2x2">Years calendar: a dot is a month, a row is a year</string>
     <string name="tg_desc_grid_4x2">Years calendar and countdown to your anniversary</string>
     <string name="tg_widget_no_start_date">Set your start date</string>
-    <string name="tg_map_label">Where we are: a map for two</string>
+    <string name="tg_map_label">Shared map</string>
     <string name="tg_desc_map_2x2">You two and the distance between you</string>
     <string name="tg_desc_map_4x2">Map for two: arc, distance and when your partner was there</string>
     <string name="tg_desc_map_4x4">Map with the area and who is where: districts and time</string>

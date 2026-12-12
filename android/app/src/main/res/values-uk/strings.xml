@@ -27,7 +27,7 @@
     <string name="tg_desc_grid_2x2">Календар років: крапка — місяць, ряд — рік</string>
     <string name="tg_desc_grid_4x2">Календар років і зворотний відлік до річниці</string>
     <string name="tg_widget_no_start_date">Вкажіть дату початку</string>
-    <string name="tg_map_label">Де ми — карта на двох</string>
+    <string name="tg_map_label">Спільна карта</string>
     <string name="tg_desc_map_2x2">Ви двоє і відстань між вами</string>
     <string name="tg_desc_map_4x2">Карта на двох: дуга, відстань і коли партнер був на місці</string>
     <string name="tg_desc_map_4x4">Карта з околицею і хто де: райони й час</string>

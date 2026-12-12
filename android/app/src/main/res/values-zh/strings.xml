@@ -26,7 +26,7 @@
     <string name="tg_desc_grid_2x2">年历：一点一个月，一行一年</string>
     <string name="tg_desc_grid_4x2">年历和纪念日倒计时</string>
     <string name="tg_widget_no_start_date">设置开始日期</string>
-    <string name="tg_map_label">我们在哪：两人地图</string>
+    <string name="tg_map_label">共享地图</string>
     <string name="tg_desc_map_2x2">你们两人和彼此之间的距离</string>
     <string name="tg_desc_map_4x2">两人地图：弧线、距离和伴侣何时在那里</string>
     <string name="tg_desc_map_4x4">带周边的地图和谁在哪：街区和时间</string>

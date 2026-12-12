@@ -211,7 +211,7 @@ const Map<String, String> smallCZh = {
   'homeActionPost': '照片',
   'homeBlockChest': '每周宝箱',
   'homeBlockMascot': '萌宠',
-  'homeBlockMap': '“我们在哪”地图',
+  'homeBlockMap': '共享地图',
   'homeBlockTasks': '今日任务',
   'homeBlockWishes': '想和你一起',
   'homeBlockLane': '回忆长廊',

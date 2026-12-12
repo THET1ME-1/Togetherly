@@ -26,7 +26,7 @@
     <string name="tg_desc_grid_2x2">Jahreskalender: ein Punkt ist ein Monat, eine Reihe ein Jahr</string>
     <string name="tg_desc_grid_4x2">Jahreskalender und Countdown bis zum Jahrestag</string>
     <string name="tg_widget_no_start_date">Lege das Startdatum fest</string>
-    <string name="tg_map_label">Wo wir sind: Karte für zwei</string>
+    <string name="tg_map_label">Gemeinsame Karte</string>
     <string name="tg_desc_map_2x2">Ihr zwei und die Entfernung zwischen euch</string>
     <string name="tg_desc_map_4x2">Karte für zwei: Bogen, Entfernung und wann dein Partner dort war</string>
     <string name="tg_desc_map_4x4">Karte mit Umgebung und wer wo ist: Viertel und Zeit</string>

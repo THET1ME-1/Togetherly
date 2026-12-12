@@ -143,7 +143,7 @@ const Map<String, String> midBUk = {
   'framePushBody': 'Дарує тобі рамку «{frame}»',
 
   // live_location_map
-  'liveMapTitle': 'Де ми',
+  'liveMapTitle': 'Спільна карта',
   'liveMapEnableCta': 'Показувати мою геопозицію',
   'liveMapEnableHint': 'Увімкніть, щоб бачити одне одного на карті в реальному часі',
   'liveMapPermissionDenied':
@@ -158,7 +158,7 @@ const Map<String, String> midBUk = {
   'liveMapStopCta': 'Вимкнути',
   'liveMapStopped': 'Геопозицію вимкнено',
   'liveLocationServiceTitle': 'Геопозицію ввімкнено',
-  'liveLocationServiceText': 'Партнер бачить вас на карті «Де ми»',
+  'liveLocationServiceText': 'Партнер бачить вас на спільній карті',
   'liveLocationJustNow': 'щойно',
   'unitCm': 'см',
   'unitM': 'м',
@@ -216,6 +216,6 @@ const Map<String, String> midBUk = {
   'mapWidgetShareMineShort': 'Увімкніть своє місце',
   'mapWidgetNoPairTitle': 'Тут буде карта на двох',
   'mapWidgetNoPairSub': 'Покличте партнера в застосунку',
-  'mapWidgetNoPointsTitle': 'Увімкніть «Де ми»',
+  'mapWidgetNoPointsTitle': 'Увімкніть спільну карту',
   'mapWidgetNoPointsSub': 'Карта оживе, коли ви обоє поділитеся місцем',
 };

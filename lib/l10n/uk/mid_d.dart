@@ -137,7 +137,7 @@ const Map<String, String> midDUk = {
   'help.tasks.q': 'Де завдання дня',
   'help.tasks.path': '{home} → {tasks_title}',
   'help.tasks.s1': 'Відкрийте вкладку «{home}» і прогорніть униз.',
-  'help.tasks.s2': 'Картка «{tasks_title}» стоїть під картою «{liveMapTitle}».',
+  'help.tasks.s2': 'Картка «{tasks_title}» стоїть під блоком «{liveMapTitle}».',
   'help.tasks.s3':
       'Натисніть на завдання, і відкриється потрібна форма. Картку видно, тільки коли ви в парі.',
   'help.widgetPhoto.q': 'Як прибрати фото з віджета',

@@ -26,7 +26,7 @@
     <string name="tg_desc_grid_2x2">Calendario degli anni: un punto è un mese, una riga è un anno</string>
     <string name="tg_desc_grid_4x2">Calendario degli anni e conto alla rovescia all’anniversario</string>
     <string name="tg_widget_no_start_date">Imposta la data di inizio</string>
-    <string name="tg_map_label">Dove siamo: una mappa per due</string>
+    <string name="tg_map_label">Mappa condivisa</string>
     <string name="tg_desc_map_2x2">Voi due e la distanza tra voi</string>
     <string name="tg_desc_map_4x2">Mappa per due: arco, distanza e quando il partner era lì</string>
     <string name="tg_desc_map_4x4">Mappa con la zona e chi è dove: quartieri e ora</string>

@@ -6,14 +6,16 @@
 // на экране не бывает.
 
 const Map<String, Map<String, String>> liveLocationMapStrings = {
+  // Совместная карта: до 12.12.2026 — «Где мы» (переименовал владелец, когда
+  // на неё переехали места воспоминаний).
   'liveMapTitle': {
-    'ru': 'Где мы',
-    'en': 'Where we are',
-    'pt': 'Onde estamos',
-    'it': 'Dove siamo',
-    'es': 'Dónde estamos',
-    'fr': 'Où on est',
-    'de': 'Wo wir sind',
+    'ru': 'Совместная карта',
+    'en': 'Shared map',
+    'pt': 'Mapa compartilhado',
+    'it': 'Mappa condivisa',
+    'es': 'Mapa compartido',
+    'fr': 'Carte partagée',
+    'de': 'Gemeinsame Karte',
   },
   'liveMapEnableCta': {
     'ru': 'Показывать мою геопозицию',
@@ -138,13 +140,13 @@ const Map<String, Map<String, String>> liveLocationMapStrings = {
     'de': 'Standort wird geteilt',
   },
   'liveLocationServiceText': {
-    'ru': 'Партнёр видит вас на карте «Где мы»',
-    'en': 'Your partner can see you on the “Where we are” map',
-    'pt': 'Seu par te vê no mapa «Onde estamos»',
-    'it': 'Il partner ti vede sulla mappa «Dove siamo»',
-    'es': 'Tu pareja te ve en el mapa «Dónde estamos»',
-    'fr': 'Ton partenaire te voit sur la carte « Où on est »',
-    'de': 'Dein Partner sieht dich auf der Karte „Wo wir sind“',
+    'ru': 'Партнёр видит вас на совместной карте',
+    'en': 'Your partner can see you on the shared map',
+    'pt': 'Seu par te vê no mapa compartilhado',
+    'it': 'Il partner ti vede sulla mappa condivisa',
+    'es': 'Tu pareja te ve en el mapa compartido',
+    'fr': 'Ton partenaire te voit sur la carte partagée',
+    'de': 'Dein Partner sieht dich auf der gemeinsamen Karte',
   },
   'liveLocationJustNow': {
     'ru': 'только что',
@@ -654,13 +656,13 @@ const Map<String, Map<String, String>> liveLocationMapStrings = {
     'de': 'Lade deinen Partner in der App ein',
   },
   'mapWidgetNoPointsTitle': {
-    'ru': 'Включите «Где мы»',
-    'en': 'Turn on “Where we are”',
-    'pt': 'Ative “Onde estamos”',
-    'it': 'Attiva «Dove siamo»',
-    'es': 'Activa «Dónde estamos»',
-    'fr': 'Active « Où sommes-nous »',
-    'de': 'Schalte „Wo wir sind“ ein',
+    'ru': 'Включите совместную карту',
+    'en': 'Turn on the shared map',
+    'pt': 'Ative o mapa compartilhado',
+    'it': 'Attiva la mappa condivisa',
+    'es': 'Activa el mapa compartido',
+    'fr': 'Active la carte partagée',
+    'de': 'Schalte die gemeinsame Karte ein',
   },
   'mapWidgetNoPointsSub': {
     'ru': 'Карта оживёт, когда вы оба поделитесь местом',

@@ -9,10 +9,17 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_new_shapes/material_new_shapes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../dict_strings.dart' show trKey;
+import '../l10n/where_places_text.dart';
 import '../models/geo_arc.dart';
 import '../models/globe_math.dart';
 import '../models/live_point_age.dart';
+import '../models/memory.dart';
+import '../models/pair_places.dart';
+import '../services/live_ask_service.dart';
 import '../services/live_location_service.dart';
+import '../services/map/country_shapes.dart';
+import '../services/memory_repository.dart';
 import '../services/locale_service.dart';
 import '../services/map/directions.dart';
 import '../services/map/map_palette.dart';
@@ -28,6 +35,7 @@ import '../widgets/map/globe_view.dart';
 import '../widgets/map/land_shapes.dart';
 import '../widgets/map/map_arc_layer.dart';
 import '../widgets/map/map_balloon.dart';
+import '../widgets/map/place_marker.dart';
 
 /// Дальше этого экран открывается глобусом: на плоской карте двое из разных
 /// стран видят поле между собой и ни одной своей улицы.
@@ -56,6 +64,15 @@ class LiveMapScreen extends StatefulWidget {
   final LatLng? initialCenter;
   final double initialZoom;
 
+  /// Воспоминания для меток мест. null — экран сам берёт ленту пары из
+  /// кэша ([MemoryRepository.watch]); лента передаёт свой список, где
+  /// секретные открыты замком ([secretUnlocked]).
+  final List<Memory>? memories;
+  final bool secretUnlocked;
+
+  /// «Открыть воспоминание» в карточке места; null — кнопки нет.
+  final ValueChanged<Memory>? onOpenMemory;
+
   const LiveMapScreen({
     super.key,
     required this.pairId,
@@ -66,6 +83,9 @@ class LiveMapScreen extends StatefulWidget {
     required this.theme,
     this.initialCenter,
     this.initialZoom = 13,
+    this.memories,
+    this.secretUnlocked = false,
+    this.onOpenMemory,
   });
 
   @override
@@ -98,9 +118,30 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   ]).animate(_bump);
 
   GlobeTransition? _transition;
-  Offset _drag = Offset.zero; // поворот шара пальцем, градусы (долгота, широта)
+
+  /// Поворот шара пальцем, градусы (долгота, широта). Уведомителем: кадр
+  /// поворота перерисовывает шар и метки, а не весь экран с панелью.
+  final ValueNotifier<Offset> _drag = ValueNotifier(Offset.zero);
   bool _scaledToMap = false;
   double? _fitZoom;
+
+  // ── Места воспоминаний ──────────────────────────────────────────────────
+  StreamSubscription<List<Memory>>? _memSub;
+  List<Memory> _places = const [];
+  CountryShapes? _countries;
+  PlacesSummary _summary = PlacesSummary.empty;
+
+  /// Карточки ленты мест: стопки по 25 км.
+  List<PlaceCluster> _strip = const [];
+
+  /// Выбранное место — панель показывает его карточку.
+  PlaceCluster? _selected;
+
+  /// Зум карты для стопок меток; пересчёт — когда он сдвинулся на четверть.
+  double _markerZoom = 13;
+
+  /// Стопки меток на шаре под радиус (ключ — радиус, округлённый по шагам).
+  ({int bucket, List<PlaceCluster> clusters})? _globeClusters;
 
   List<LandRing>? _land110, _land50;
   RoundedPolygon _partnerShape = kAvatarShapes.first;
@@ -116,7 +157,13 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   Offset _focus = Offset.zero;
 
   bool get _inMap => _mode.value >= 1 && !_mode.isAnimating;
+
+  /// Оба на карте — есть дуга, «Скучаю» и маршрут к партнёру.
   bool get _paired => _me != null && _partner != null;
+
+  /// Есть что показать: я, партнёр или места. Экран и глобус работают и
+  /// без точки партнёра (раньше ждали её на весь экран).
+  bool get _hasAnything => _me != null || _partner != null || _places.isNotEmpty;
 
   @override
   void initState() {
@@ -139,15 +186,69 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       }
     });
     // Без второй точки дольше четырёх секунд — открываемся тем, что есть.
-    _decideTimer = Timer(const Duration(seconds: 4), () => _decide(force: true));
+    // Тогда же «Ждём геопозицию» сменяется строкой «не делится местом».
+    _decideTimer = Timer(const Duration(seconds: 4), () {
+      _decide(force: true);
+      if (mounted) setState(() => _waited = true);
+    });
+    _startPlaces();
+  }
+
+  void _startPlaces() {
+    CountryShapes.load().then((c) {
+      if (!mounted) return;
+      _countries = c;
+      _setPlaces(_places);
+    }).catchError((Object e) => debugPrint('LiveMap countries: $e'));
+    final given = widget.memories;
+    if (given != null) {
+      _setPlaces(mappableMemories(given, secretUnlocked: widget.secretUnlocked));
+      return;
+    }
+    if (widget.pairId.isEmpty) return;
+    _memSub = MemoryRepository.instance.watch(widget.pairId).listen(
+          (all) => _setPlaces(mappableMemories(all)),
+          onError: (Object e) => debugPrint('LiveMap memories: $e'),
+        );
+  }
+
+  void _setPlaces(List<Memory> places) {
+    if (!mounted) return;
+    final c = _countries;
+    setState(() {
+      _places = places;
+      _globeClusters = null;
+      _summary = summarizePlaces(places, countryOf: (lat, lng) => c?.countryOf(lat, lng));
+      _strip = _stripOf(places);
+      final sel = _selected;
+      if (sel != null && !places.any((m) => m.id == sel.memories.first.id)) _selected = null;
+    });
+    _decide();
+  }
+
+  /// Лента мест: рядом со мной первой, дальше — где больше воспоминаний.
+  List<PlaceCluster> _stripOf(List<Memory> places) {
+    final list = clusterPlaces(places, meters: 25000);
+    final me = _me;
+    double near(PlaceCluster c) => me == null ? 0 : (c.metersFrom(me) < 25000 ? -1 : 0);
+    list.sort((a, b) {
+      final n = near(a).compareTo(near(b));
+      if (n != 0) return n;
+      final k = b.count.compareTo(a.count);
+      if (k != 0) return k;
+      return b.memories.first.createdAt.compareTo(a.memories.first.createdAt);
+    });
+    return list;
   }
 
   @override
   void dispose() {
     _partnerSub?.cancel();
+    _memSub?.cancel();
     _meFeed?.dispose();
     _decideTimer?.cancel();
     _toastTimer?.cancel();
+    _drag.dispose();
     _mode.dispose();
     _fly.dispose();
     _bump.dispose();
@@ -183,9 +284,21 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   void _onMe(LatLng p) {
     if (!mounted) return;
-    setState(() => _me = p);
+    final first = _me == null;
+    setState(() {
+      _me = p;
+      // «Рядом с тобой» встаёт первой, как только стала известна своя точка.
+      if (first) _strip = _stripOf(_places);
+    });
     _decide();
   }
+
+  /// Всё, что стоит на карте: я, партнёр, центры мест.
+  List<LatLng> _allPoints() => [
+        ?_me,
+        ?_partner?.latLng,
+        for (final c in _strip) c.center,
+      ];
 
   void _onPartner(LivePoint? p) {
     if (!mounted) return;
@@ -193,15 +306,24 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     _decide();
   }
 
-  /// С чего начать: далеко — глобус, близко — карта с обоими в кадре.
+  /// Четыре секунды ожидания второй точки прошли.
+  bool _waited = false;
+
+  /// С чего начать: далеко — глобус, близко — карта. Оба на карте — решает
+  /// расстояние между ними; иначе — разброс всего, что есть (я, партнёр,
+  /// места): места в разных странах открывают глобус.
   void _decide({bool force = false}) {
     if (_decided) return;
+    if (force) _waited = true;
     final me = _me, partner = _partner?.latLng;
-    if (!force && (me == null || partner == null)) return;
-    if (me == null && partner == null) return;
+    if (!_waited && (me == null || partner == null)) return;
+    if (!_hasAnything) return;
     _decided = true;
     _decideTimer?.cancel();
-    if (me != null && partner != null && LiveLocationService.distanceMeters(me, partner) > kGlobeStartMeters) {
+    final spread = me != null && partner != null
+        ? LiveLocationService.distanceMeters(me, partner)
+        : _spreadOf(_allPoints());
+    if (spread > kGlobeStartMeters) {
       _mode.value = 0;
       setState(() {});
     } else {
@@ -209,13 +331,25 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     }
   }
 
+  static double _spreadOf(List<LatLng> pts) {
+    var best = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      for (var j = i + 1; j < pts.length; j++) {
+        best = math.max(best, LiveLocationService.distanceMeters(pts[i], pts[j]));
+      }
+    }
+    return best;
+  }
+
   // ── Камера карты ────────────────────────────────────────────────────────
 
   EdgeInsets get _fitPadding => EdgeInsets.fromLTRB(72, _topBar + 100, 72, _size.height - _panelTop + 36);
 
-  MapCamera? _fitCamera() {
+  /// Кадр карты: люди, если они есть; без людей — места.
+  MapCamera? _fitCamera([List<LatLng>? only]) {
     if (!_mapReady) return null;
-    final coords = [?_me, ?_partner?.latLng];
+    var coords = only ?? [?_me, ?_partner?.latLng];
+    if (coords.isEmpty) coords = [for (final c in _strip) c.center];
     if (coords.isEmpty) return null;
     try {
       return CameraFit.coordinates(coordinates: coords, padding: _fitPadding, maxZoom: 16).fit(_map.camera);
@@ -242,7 +376,12 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   }
 
   void _onMapMoved(MapCamera camera, bool hasGesture) {
-    if (!hasGesture || !_inMap || !_paired) return;
+    // Стопки меток пересобираются, когда зум сдвинулся на четверть шага, а не
+    // на каждом кадре движения.
+    if ((camera.zoom - _markerZoom).abs() >= .25 && _places.isNotEmpty) {
+      setState(() => _markerZoom = camera.zoom);
+    }
+    if (!hasGesture || !_inMap || !_hasAnything) return;
     final threshold = math.min(3.0, (_fitZoom ?? 6) - 1.5);
     if (camera.zoom < threshold) _goGlobe();
   }
@@ -251,16 +390,41 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   double get _gap => math.max(60, _focus.dy - (_topBar + 20));
 
+  /// Шар в покое. Оба на карте — посередине дуги, размер по расстоянию между
+  /// ними. Иначе — посередине всего, что есть (я, партнёр, места), размер
+  /// по разбросу: самая дальняя точка от середины — как половина дуги.
   GlobeView _restView() {
     final me = _me, partner = _partner?.latLng;
-    final a = me ?? partner!, b = partner ?? me!;
-    final mid = greatCircle(a, b, segments: 2)[1];
-    final ang = LiveLocationService.distanceMeters(a, b) / 6371008.8;
+    final LatLng mid;
+    final double ang;
+    if (me != null && partner != null) {
+      mid = greatCircle(me, partner, segments: 2)[1];
+      ang = LiveLocationService.distanceMeters(me, partner) / 6371008.8;
+    } else {
+      final pts = _allPoints();
+      var x = 0.0, y = 0.0, z = 0.0;
+      for (final p in pts) {
+        final v = Vec3.fromLatLng(p.latitude, p.longitude);
+        x += v.x;
+        y += v.y;
+        z += v.z;
+      }
+      final n = math.sqrt(x * x + y * y + z * z);
+      mid = n < 1e-9
+          ? (pts.isEmpty ? const LatLng(47.0105, 28.8638) : pts.first)
+          : LatLng(math.asin(z / n) * 180 / math.pi, math.atan2(y, x) * 180 / math.pi);
+      var far = 0.0;
+      for (final p in pts) {
+        far = math.max(far, LiveLocationService.distanceMeters(mid, p));
+      }
+      ang = 2 * far / 6371008.8;
+    }
     final w = _size.width;
     final r = (.42 * w / math.max(ang, 1e-4)).clamp(.42 * w, 1.45 * w).toDouble();
+    final drag = _drag.value;
     return GlobeView(
-      lat: (mid.latitude + _drag.dy).clamp(-80.0, 80.0).toDouble(),
-      lon: mid.longitude + _drag.dx,
+      lat: (mid.latitude + drag.dy).clamp(-80.0, 80.0).toDouble(),
+      lon: mid.longitude + drag.dx,
       radius: r,
     );
   }
@@ -287,9 +451,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   Duration _timeFor(double distance) => _transitionTime * distance.abs().clamp(.2, 1.0);
 
-  Future<void> _goMap() async {
-    if (_mode.isAnimating || _mode.value >= 1 || !_paired) return;
-    final fit = _fitCamera();
+  /// С шара на карту. [only] — в кадр только эти точки (касание места).
+  Future<void> _goMap([List<LatLng>? only]) async {
+    if (_mode.isAnimating || _mode.value >= 1 || !_hasAnything) return;
+    final fit = _fitCamera(only);
     if (fit == null) return;
     _fitZoom = fit.zoom;
     try {
@@ -301,8 +466,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   }
 
   void _goGlobe() {
-    if (_mode.isAnimating || _mode.value <= 0 || !_paired || !_mapReady) return;
-    _drag = Offset.zero;
+    if (_mode.isAnimating || _mode.value <= 0 || !_hasAnything || !_mapReady) return;
+    _drag.value = Offset.zero;
     _transition = _transitionFor(_map.camera, _restView());
     HapticFeedback.selectionClick();
     setState(() {});
@@ -311,7 +476,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   /// Как точка сферы попадает на экран в этот кадр.
   GlobeScene? _scene() {
-    if (!_paired || _size.isEmpty) return null;
+    if (!_hasAnything || _size.isEmpty) return null;
     final p = _mode.value;
     if (p <= 0 && !_mode.isAnimating) {
       final rest = _restView();
@@ -379,6 +544,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
             children: [
               Positioned.fill(child: _globeLayer(palette)),
               Positioned.fill(child: _mapLayer(palette, cs)),
+              Positioned.fill(child: _overlayPlaces()),
               Positioned.fill(child: _overlayBalloons(cs, palette)),
               _topControls(cs),
               _sideButtons(cs),
@@ -403,13 +569,13 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   Widget _globeLayer(MapPalette palette) {
     return AnimatedBuilder(
-      animation: Listenable.merge([_mode, _flyValue]),
+      animation: Listenable.merge([_mode, _flyValue, _drag]),
       builder: (context, _) {
         if (_inMap) return const SizedBox.shrink();
         final scene = _scene();
         if (scene == null) return const SizedBox.shrink();
         final land = scene.radius > 700 ? (_land50 ?? _land110) : (_land110 ?? _land50);
-        final arc = scene.arc(greatCircle(_me!, _partner!.latLng, segments: 64));
+        final arc = _paired ? scene.arc(greatCircle(_me!, _partner!.latLng, segments: 64)) : const <Offset>[];
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onDoubleTap: _goMap,
@@ -424,12 +590,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
               return;
             }
             final r = _restView().radius;
-            setState(() {
-              _drag += Offset(
-                -d.focalPointDelta.dx / r * 180 / math.pi,
-                d.focalPointDelta.dy / r * 180 / math.pi,
-              );
-            });
+            _drag.value += Offset(
+              -d.focalPointDelta.dx / r * 180 / math.pi,
+              d.focalPointDelta.dy / r * 180 / math.pi,
+            );
           },
           child: CustomPaint(
             size: Size.infinite,
@@ -474,6 +638,19 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
           ),
           children: [
             ThemedMapLayer(theme: widget.theme),
+            if (_inMap && _places.isNotEmpty)
+              MarkerLayer(
+                markers: [
+                  for (final c in _mapClusters())
+                    Marker(
+                      key: ValueKey('place-${c.key}'),
+                      point: c.center,
+                      width: kPlaceMarkerSize + 26,
+                      height: kPlaceMarkerSize + 26,
+                      child: Center(child: _placeMarker(c)),
+                    ),
+                ],
+              ),
             if (_inMap && me != null && partner != null)
               MapArcLayer(from: me, to: partner.latLng, palette: palette, fly: _flyValue),
             if (_inMap)
@@ -503,16 +680,117 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     );
   }
 
+  // ── Метки мест ──────────────────────────────────────────────────────────
+
+  /// Меньше этого между центрами меток — одна стопка.
+  static const double _clusterPx = 52;
+
+  /// Стопки меток на карте под текущий зум.
+  List<PlaceCluster> _mapClusters() {
+    final lat = _me?.latitude ?? (_strip.isEmpty ? 45.0 : _strip.first.center.latitude);
+    return clusterPlaces(_places, meters: mapMetersPerPx(_markerZoom, lat) * _clusterPx);
+  }
+
+  /// Стопки меток на шаре: пересобираются, когда радиус сдвинулся на 15%, а
+  /// не на каждом кадре поворота или перехода.
+  List<PlaceCluster> _globeClustersFor(double radius) {
+    final bucket = (math.log(radius) / math.log(1.15)).round();
+    final cached = _globeClusters;
+    if (cached != null && cached.bucket == bucket) return cached.clusters;
+    final clusters = clusterPlaces(_places, meters: globeMetersPerPx(radius) * _clusterPx);
+    _globeClusters = (bucket: bucket, clusters: clusters);
+    return clusters;
+  }
+
+  Widget _placeMarker(PlaceCluster c) => PlaceMarker(
+        cluster: c,
+        selected: _selected?.key == c.key,
+        onTap: () => _onPlaceTap(c),
+      );
+
+  /// Касание метки. Стопка, которая раскладывается при приближении, —
+  /// приближаем к ней; одно место (или всё в одной точке) — карточка.
+  void _onPlaceTap(PlaceCluster c) {
+    HapticFeedback.selectionClick();
+    final pts = [for (final m in c.memories) LatLng(m.latitude!, m.longitude!)];
+    final splits = c.count > 1 && _spreadOf(pts) > kSamePlaceMeters;
+    if (!_inMap) {
+      setState(() => _selected = splits ? null : c);
+      unawaited(_goMap(pts));
+      return;
+    }
+    if (splits) {
+      final fit = _fitCamera(pts);
+      if (fit != null) {
+        try {
+          _map.move(fit.center, math.max(fit.zoom, _map.camera.zoom + 1));
+        } catch (_) {}
+      }
+      return;
+    }
+    setState(() => _selected = c);
+    try {
+      _map.move(c.center, math.max(_map.camera.zoom, 14));
+    } catch (_) {}
+  }
+
+  /// Касание карточки ленты: место крупно и его карточка.
+  void _onStripTap(PlaceCluster c) {
+    HapticFeedback.selectionClick();
+    setState(() => _selected = c);
+    final pts = [for (final m in c.memories) LatLng(m.latitude!, m.longitude!)];
+    if (!_inMap) {
+      unawaited(_goMap(pts));
+      return;
+    }
+    final fit = _fitCamera(pts);
+    if (fit == null) return;
+    try {
+      _map.move(fit.center, fit.zoom);
+    } catch (_) {}
+  }
+
+  /// Метки поверх шара и развёртки: там карты ещё нет. Обратная сторона
+  /// шара меток не показывает.
+  Widget _overlayPlaces() {
+    if (_places.isEmpty) return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: Listenable.merge([_mode, _drag]),
+      builder: (context, _) {
+        if (_inMap) return const SizedBox.shrink();
+        final scene = _scene();
+        if (scene == null) return const SizedBox.shrink();
+        const half = (kPlaceMarkerSize + 26) / 2;
+        return Stack(
+          children: [
+            for (final c in _globeClustersFor(scene.radius))
+              if (scene.toScreen(c.center) case final at?)
+                Positioned(
+                  key: ValueKey('place-${c.key}'),
+                  left: at.dx - half,
+                  top: at.dy - half,
+                  width: half * 2,
+                  height: half * 2,
+                  child: Center(child: _placeMarker(c)),
+                ),
+          ],
+        );
+      },
+    );
+  }
+
   /// Шарики поверх глобуса и развёртки — там, где карта ещё не видна.
   Widget _overlayBalloons(ColorScheme cs, MapPalette palette) {
     return IgnorePointer(
       child: AnimatedBuilder(
-        animation: _mode,
+        animation: Listenable.merge([_mode, _drag]),
         builder: (context, _) {
           if (_inMap) return const SizedBox.shrink();
           final scene = _scene();
           if (scene == null) return const SizedBox.shrink();
-          final m = scene.toScreen(_me!), p = scene.toScreen(_partner!.latLng);
+          final me = _me, partner = _partner?.latLng;
+          final m = me == null ? null : scene.toScreen(me);
+          final p = partner == null ? null : scene.toScreen(partner);
           return Stack(
             children: [
               if (m != null)
@@ -584,16 +862,24 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
             cs: cs,
           ),
           const Spacer(),
-          if (_paired)
-            AnimatedBuilder(
-              animation: _mode,
-              builder: (context, _) => _ModeSwitch(
-                cs: cs,
-                globe: _mode.value < .5,
-                globeLabel: s.liveMapGlobe,
-                mapLabel: s.liveMapMapMode,
-                onGlobe: _goGlobe,
-                onMap: _goMap,
+          // На узком экране с крупным шрифтом переключатель ужимается, а не
+          // вылезает за край.
+          if (_hasAnything)
+            Flexible(
+              flex: 6,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: AnimatedBuilder(
+                  animation: _mode,
+                  builder: (context, _) => _ModeSwitch(
+                    cs: cs,
+                    globe: _mode.value < .5,
+                    globeLabel: s.liveMapGlobe,
+                    mapLabel: s.liveMapMapMode,
+                    onGlobe: _goGlobe,
+                    onMap: _goMap,
+                  ),
+                ),
               ),
             ),
           const Spacer(),
@@ -611,7 +897,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       child: AnimatedBuilder(
         animation: _mode,
         builder: (context, _) {
-          final globe = _mode.value < .5 && _paired;
+          final globe = _mode.value < .5 && _hasAnything;
           return AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
             child: globe
@@ -634,14 +920,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                           cs: cs,
                           squircle: true,
                         ),
-                      if (_paired) const SizedBox(height: 8),
-                      _RoundButton(
-                        icon: Icons.my_location_rounded,
-                        tooltip: s.liveMapCenterMe,
-                        onTap: _centerOnMe,
-                        cs: cs,
-                        squircle: true,
-                      ),
+                      if (_paired && _me != null) const SizedBox(height: 8),
+                      if (_me != null)
+                        _RoundButton(
+                          icon: Icons.my_location_rounded,
+                          tooltip: s.liveMapCenterMe,
+                          onTap: _centerOnMe,
+                          cs: cs,
+                          squircle: true,
+                        ),
                     ],
                   ),
           );
@@ -650,18 +937,70 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     );
   }
 
+  /// Панель снизу (макет «Б»): сверху мы — партнёр с расстоянием и «Скучаю»
+  /// или строка «не делится местом» с «Попросить»; ниже «Наши места» и лента.
+  /// Выбрано место — вместо этого его карточка.
   Widget _panel(ColorScheme cs, double bottomInset) {
-    final s = LocaleService.current;
-    final me = _me, partner = _partner;
-    final fill = widget.theme.fillColor;
-    final onFill = AppThemes.onColor(fill, mode: widget.theme.brightness);
+    final sel = _selected;
+    final calm = MediaQuery.disableAnimationsOf(context);
     return Container(
       decoration: BoxDecoration(
         color: cs.surfaceContainer,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       ),
-      padding: EdgeInsets.fromLTRB(22, 22, 20, 16 + bottomInset),
-      child: partner == null
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + bottomInset),
+      child: AnimatedSize(
+        duration: Duration(milliseconds: calm ? 0 : 280),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: Duration(milliseconds: calm ? 0 : 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: sel != null
+              ? KeyedSubtree(
+                  key: ValueKey('card-${sel.key}'),
+                  child: PlaceCard(
+                    cluster: sel,
+                    me: _me,
+                    onOpen: widget.onOpenMemory,
+                    onRoute: (m) => openDirections(
+                      context,
+                      LatLng(m.latitude!, m.longitude!),
+                      m.locationName?.trim().isNotEmpty == true ? m.locationName! : (m.title ?? ''),
+                    ),
+                    onClose: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _selected = null);
+                    },
+                  ),
+                )
+              : Column(
+                  key: const ValueKey('panel-main'),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _peopleBlock(cs),
+                    if (_strip.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      _placesBlock(cs),
+                    ],
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// Мы сейчас: ждём первые секунды, потом — партнёр на карте или строка
+  /// «не делится местом».
+  Widget _peopleBlock(ColorScheme cs) {
+    final s = LocaleService.current;
+    final me = _me, partner = _partner;
+    final fill = widget.theme.fillColor;
+    final onFill = AppThemes.onColor(fill, mode: widget.theme.brightness);
+    if (partner == null && _waited) return _notSharingRow(cs);
+    return partner == null
           ? Row(
               children: [
                 SizedBox(
@@ -761,7 +1100,135 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                   ),
                 ),
               ],
+            );
+  }
+
+  /// Партнёр не делится местом: строка с его лицом и «Попросить» — не
+  /// заглушка на весь экран.
+  Widget _notSharingRow(ColorScheme cs) {
+    final me = _me;
+    return Container(
+      key: const ValueKey('live-not-sharing'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(22)),
+      child: Row(
+        children: [
+          AvatarFace(
+            shape: _partnerShape,
+            size: 40,
+            avatarUrl: widget.partnerAvatarUrl,
+            name: widget.partnerName,
+            fill: cs.secondaryContainer,
+            onFill: cs.onSecondaryContainer,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  trKey('wp.notSharing').replaceAll('{name}', widget.partnerName),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.onest(size: 15, weight: 600, color: cs.onSurface, height: 1.25),
+                ),
+                if (me != null)
+                  Text(
+                    trKey('wp.youSharing'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.onest(size: 13, weight: 500, color: cs.onSurfaceVariant),
+                  ),
+              ],
             ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            key: const ValueKey('live-ask'),
+            onPressed: _asking || _asked ? null : _ask,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: const StadiumBorder(),
+              textStyle: AppFonts.onest(size: 14, weight: 600),
+            ),
+            child: _asked ? const Icon(Icons.check_rounded, size: 20) : Text(trKey('wp.ask')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _asking = false, _asked = false;
+
+  Future<void> _ask() async {
+    HapticFeedback.lightImpact();
+    setState(() => _asking = true);
+    final r = await LiveAskService.instance.ask(widget.pairId);
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      _asked = r != LiveAskResult.failed;
+    });
+    _showToast(switch (r) {
+      LiveAskResult.sent => trKey('wp.askSent').replaceAll('{name}', widget.partnerName),
+      LiveAskResult.tooSoon => trKey('wp.askWait'),
+      LiveAskResult.failed => trKey('wp.askFail'),
+    });
+  }
+
+  /// «Наши места · 12 мест · 5 стран» и лента мест.
+  Widget _placesBlock(ColorScheme cs) {
+    final sum = _summary;
+    final counts = [
+      wpCount('places', sum.places),
+      if (sum.countries > 0) wpCount('countries', sum.countries),
+    ].join(' · ');
+    return Column(
+      key: const ValueKey('live-places'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Flexible(
+              child: Text(trKey('wp.ourPlaces'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.unbounded(size: 17, weight: 700, color: cs.onSurface)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(counts,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.onest(size: 13.5, weight: 500, color: cs.onSurfaceVariant)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          // Плитка 116 и две строки подписи — по шрифту телефона.
+          height: 124 + MediaQuery.textScalerOf(context).scale(19) + MediaQuery.textScalerOf(context).scale(18),
+          child: ListView.separated(
+            key: const ValueKey('live-strip'),
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: _strip.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (_, i) => PlaceStripCard(
+              key: ValueKey('strip-${_strip[i].key}'),
+              cluster: _strip[i],
+              me: _me,
+              selected: _selected?.key == _strip[i].key,
+              onTap: () => _onStripTap(_strip[i]),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

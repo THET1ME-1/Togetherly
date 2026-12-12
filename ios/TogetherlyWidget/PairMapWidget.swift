@@ -111,7 +111,7 @@ struct PairMapWidget: Widget {
         StaticConfiguration(kind: "PairMapWidget", provider: RefreshProvider()) { _ in
             PairMapWidgetView().unredacted()
         }
-        .configurationDisplayName("Где мы")
+        .configurationDisplayName("Совместная карта")
         .description("Карта на двоих и расстояние между вами.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         // Карта идёт под край: системные поля iOS 17 оставили бы рамку.

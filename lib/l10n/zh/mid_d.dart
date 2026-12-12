@@ -132,7 +132,7 @@ const Map<String, String> midDZh = {
   'help.tasks.q': '今日任务在哪里',
   'help.tasks.path': '{home} → {tasks_title}',
   'help.tasks.s1': '打开“{home}”标签，往下滑。',
-  'help.tasks.s2': '“{tasks_title}”卡片在“{liveMapTitle}”地图下面。',
+  'help.tasks.s2': '“{tasks_title}”卡片在“{liveMapTitle}”下面。',
   'help.tasks.s3': '点一个任务，就会打开对应的页面。只有和另一半配对后才会显示这张卡片。',
   'help.widgetPhoto.q': '怎么去掉小组件里的照片',
   'help.widgetPhoto.path': '{widgets} → {myWidget} → {photo}',
