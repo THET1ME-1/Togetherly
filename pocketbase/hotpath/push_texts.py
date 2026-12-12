@@ -157,6 +157,21 @@ English»). Теперь приложение кладёт код языка в 
         "fr": "Ouvre l’app et renvoie-la", "es": "Abre la app y devuélvela", "it": "Apri l’app e rilanciala",
         "pt": "Abra o app e jogue de volta", "zh": "打开应用扔回去", "uk": "Відкрий і кинь у відповідь",
     },
+    # Совместная карта (12.12.2026): партнёр просит показать, где ты.
+    "live_ask_title": {
+        "ru": "Просит показать, где ты", "en": "Asks where you are", "de": "Möchte sehen, wo du bist",
+        "fr": "Demande où tu es", "es": "Pide ver dónde estás", "it": "Chiede dove sei",
+        "pt": "Pede para ver onde você está", "zh": "想看看你在哪", "uk": "Просить показати, де ти",
+    },
+    "live_ask_body": {
+        "ru": "Включи показ места на совместной карте", "en": "Turn on location sharing on the shared map",
+        "de": "Schalte die Standortfreigabe auf der gemeinsamen Karte ein",
+        "fr": "Active le partage de position sur la carte partagée",
+        "es": "Activa compartir ubicación en el mapa compartido",
+        "it": "Attiva la condivisione della posizione sulla mappa condivisa",
+        "pt": "Ative o compartilhamento de localização no mapa compartilhado",
+        "zh": "在共享地图上打开位置共享", "uk": "Увімкни показ місця на спільній карті",
+    },
     # Наши даты (TOG-61, 28.11.2026). Новая дата от партнёра: заголовок — имя.
     "date_added": {
         "ru": "Новая дата: {title}", "en": "New date: {title}", "de": "Neues Datum: {title}",
@@ -271,6 +286,11 @@ English»). Теперь приложение кладёт код языка в 
         "es": "Bola de nieve", "it": "Palla di neve", "pt": "Bola de neve", "zh": "雪球",
         "uk": "Сніжка",
     },
+    "c_map": {
+        "ru": "Совместная карта", "en": "Shared map", "de": "Gemeinsame Karte", "fr": "Carte partagée",
+        "es": "Mapa compartido", "it": "Mappa condivisa", "pt": "Mapa compartilhado", "zh": "共享地图",
+        "uk": "Спільна карта",
+    },
     "c_evening": {
         "ru": "Вечернее напоминание", "en": "Evening reminder", "de": "Abenderinnerung",
         "fr": "Rappel du soir", "es": "Recordatorio de la noche", "it": "Promemoria serale",
@@ -337,6 +357,10 @@ English»). Теперь приложение кладёт код языка в 
     "a_watch": {
         "ru": "Смотреть", "en": "View", "de": "Ansehen", "fr": "Voir", "es": "Ver",
         "it": "Guarda", "pt": "Ver", "zh": "查看", "uk": "Дивитися",
+    },
+    "a_show_place": {
+        "ru": "Показать", "en": "Show", "de": "Zeigen", "fr": "Montrer", "es": "Mostrar",
+        "it": "Mostra", "pt": "Mostrar", "zh": "共享", "uk": "Показати",
     },
     "a_throw": {
         "ru": "Кинуть в ответ", "en": "Throw back", "de": "Zurückwerfen", "fr": "Renvoyer",

@@ -162,6 +162,7 @@ String _memoryScreen(Map<String, Object?> ctx, {bool reply = false}) {
 /// его аватар в рамке слева. Как `ОТ_ПАРТНЁРА` сервера.
 const Set<String> kCoverFromPartner = {
   'miss', 'mood', 'chat', 'memory', 'date', 'snowball', 'gift', 'comment', 'draw', 'reels',
+  'live_ask',
 };
 
 /// Обложка вида [kind] на языке [lang] или null, если вид обложки не знает
@@ -302,6 +303,20 @@ Map<String, Object?>? _buildCover(
           ['throw', 'a_throw'],
         ]),
         'link': '${kCoverOpen}home',
+      };
+    // Совместная карта: партнёр просит показать, где ты.
+    case 'live_ask':
+      return {
+        ...base,
+        'kicker': '${_t('c_map', lang)} · $name',
+        'title': or(title, _t('live_ask_title', lang)),
+        'body': or(body, _t('live_ask_body', lang)),
+        'tone': 'date',
+        'art': {'symbol': 'near_me'},
+        'actions': _buttons(lang, [
+          ['open', 'a_show_place', 'map'],
+        ]),
+        'link': '${kCoverOpen}map',
       };
     case 'gift':
       final key = _s(ctx, 'gift_key');

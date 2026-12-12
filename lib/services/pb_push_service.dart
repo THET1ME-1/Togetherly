@@ -276,6 +276,23 @@ class PbPushService {
       }
     }));
 
+    // 3в) Партнёр просит показать, где я («Попросить» на совместной карте).
+    //     Пуш сервер шлёт только тем, кого нет в сети; в приложении — своё
+    //     уведомление на том же месте шторки (`live_ask`), нажатие — карта.
+    _subs.add(await CentrifugoService.instance
+        .subscribeDelta('pair:$groupId', 'live_asks', (e) {
+      try {
+        if (e.action != 'create') return;
+        final r = e.record;
+        if (r == null || r.data['from_uid'] != partnerUid) return;
+        _notify(('live${r.id}').hashCode, LocaleService.current.liveMapTitle,
+            trKey('wp.askedYou').replaceAll('{name}', partner),
+            thread: 'live_ask', cover: {'from_name': partner});
+      } catch (err) {
+        debugPrint('PbPush live_ask callback error: $err');
+      }
+    }));
+
     // 4) Новое воспоминание (memories партнёра)
     _subs.add(await CentrifugoService.instance
         .subscribeDelta('pair:$groupId', 'memories', (e) {

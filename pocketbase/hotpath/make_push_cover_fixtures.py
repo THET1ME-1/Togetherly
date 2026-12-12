@@ -52,6 +52,9 @@ F = "https://togetherly.day/api/files"
     ("memory", "fr", {"from_name": "Alina"}),
     ("date", "es", {"from_name": "Alina", "title": "Concierto", "symbol": "theater_comedy"}),
     ("snowball", "it", {"from_name": "Alina", "group_id": "g1"}),
+    ("live_ask", "ru", {"from_name": "Алина", "group_id": "g1", "from_uid": "u1",
+                        "avatar": "pb://media/r1/a.jpg"}),
+    ("live_ask", "en", {}),
     ("gift", "pt", {"from_name": "Alina", "gift_key": "bouquet", "title": "Buquê"}),
     ("gift", "ru", {"from_name": "Алина", "gift_key": "frame_hearts", "title": "Рамка"}),
     ("comment", "zh", {"from_name": "阿琳娜", "body": "想再去", "photo": "pb://media/r1/p.webp"}),
@@ -104,7 +107,8 @@ def look(item_id):
 
 
 # Подписи, которые обложка берёт помимо КЛЮЧИ_ТЕКСТОВ (общие с прежними пушами).
-ОБЩИЕ = ("partner", "message", "miss_title", "mood_title", "date_untitled", "snow_title", "snow_body")
+ОБЩИЕ = ("partner", "message", "miss_title", "mood_title", "date_untitled", "snow_title", "snow_body",
+         "live_ask_title", "live_ask_body")
 
 
 def dart_texts():

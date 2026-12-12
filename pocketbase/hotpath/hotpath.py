@@ -2888,6 +2888,71 @@ async def snowball(request: Request):
     return ORJSONResponse({"ok": True, "id": rid})
 
 
+# ── «Попросить» на совместной карте (12.12.2026) ─────────────────────────────
+#
+# Партнёр не делится местом — второй просит его показать, где он. Просьба
+# уходит событием в канал пары (в приложении — плашка) и пушем тому, кого нет
+# в сети. Не чаще раза в 30 минут на пару: просьба — не будильник.
+
+ПРОСЬБА_МЕСТА_НЕ_ЧАЩЕ_МИН = 30
+
+
+@app.post("/api/group/live-ask")
+async def live_ask(request: Request):
+    """Просьба показать место `{groupId}`. 429 — уже просили за 30 минут."""
+    try:
+        auth = await _auth(request)
+    except Exception:
+        return _err(429, "Try again later.")
+    if auth is None:
+        return _err(401, "The request requires valid record authorization token.")
+    uid, groups = auth
+    try:
+        body = await request.json()
+        assert isinstance(body, dict)
+    except Exception:
+        return _err(400, "bad params")
+    group_id = str(body.get("groupId") or "").strip()
+    if not group_id:
+        return _err(400, "bad params")
+    groups = await _догнать_пары(uid, groups, group_id)
+    if group_id not in groups:
+        return ORJSONResponse({"ok": False, "error": "not a member"}, status_code=403)
+
+    недавно = await pg.fetchval(
+        "SELECT 1 FROM live_asks WHERE group_id = $1 AND created > now() - make_interval(mins => $2)",
+        group_id, ПРОСЬБА_МЕСТА_НЕ_ЧАЩЕ_МИН)
+    if недавно:
+        return ORJSONResponse({"ok": False, "error": "too soon"}, status_code=429)
+
+    rid = _new_id()
+    row = await pg.fetchrow(
+        "INSERT INTO live_asks (id, group_id, from_uid) VALUES ($1, $2, $3) RETURNING created",
+        rid, group_id, uid)
+    await pg.execute("DELETE FROM live_asks WHERE group_id = $1 AND created < now() - interval '1 day'", group_id)
+
+    # Партнёру в приложении — сразу, каналом пары (коллекции в COLLECTIONS
+    # нет: просьбу не читают и не правят через REST).
+    if CENT_KEY:
+        запись = {"id": rid, "group_id": group_id, "from_uid": uid, "created": row["created"].isoformat()}
+        try:
+            await cent_client.post(
+                "/publish",
+                json={"channel": "pair:" + group_id,
+                      "data": {"event": "create", "collection": "live_asks", "record": запись}},
+                headers={"X-API-Key": CENT_KEY},
+            )
+        except httpx.HTTPError:
+            pass
+
+    # Не в приложении — пуш с обложкой: имя и аватар спрашивающего, кнопка
+    # «Показать» открывает карту.
+    await _notify_group(
+        group_id, uid, lambda язык: пуш("live_ask_title", язык), lambda язык: пуш("live_ask_body", язык),
+        "live_ask", cover=lambda язык: {})
+    return ORJSONResponse({"ok": True, "id": rid})
+
+
 # ── Разгрузка PocketBase: частые вопросы с редким ответом ────────────────────
 #
 # Вечер 14.08.2026: 400 запросов в секунду, из них 26 пишущих, а SQLite с

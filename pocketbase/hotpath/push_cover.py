@@ -64,6 +64,7 @@ def mood_ctx(rec: dict) -> dict:
     "c_capsule", "c_celebration", "c_mascot", "c_invite", "a_open_letter", "c_days", "c_how_now",
     "c_reels", "a_join", "c_badge", "a_plus_see", "a_cancel_reset", "c_reset_cancelled", "c_plus",
     "a_thank", "c_thanked",
+    "c_map", "a_show_place",
 )
 
 
@@ -203,7 +204,8 @@ def _кнопки(lang, *items):
 # События партнёра: у них в обложке отправитель (`person`) — iPhone ставит
 # его аватар в рамке слева, как у сообщения в мессенджере. У уведомлений
 # самого приложения и служебных (Плюс, пароль) слева иконка приложения.
-ОТ_ПАРТНЁРА = ("miss", "mood", "chat", "memory", "date", "snowball", "gift", "comment", "draw", "reels")
+ОТ_ПАРТНЁРА = ("miss", "mood", "chat", "memory", "date", "snowball", "gift", "comment", "draw", "reels",
+               "live_ask")
 
 
 def cover(kind, lang, ctx, look):
@@ -334,6 +336,19 @@ def _cover(kind, lang, ctx, look):
             "art": _картинка(_каталог(look, "art_act_wake")),
             "actions": _кнопки(lang, ("throw", "a_throw")),
             "link": ОТКРЫТЬ + "home",
+        }
+
+    # Совместная карта (12.12.2026): «Попросить», когда партнёр не делится
+    # местом. Нажатие и кнопка открывают карту, включить показ — там.
+    if kind == "live_ask":
+        return base | {
+            "kicker": f"{пуш('c_map', lang)} · {имя}",
+            "title": title or пуш("live_ask_title", lang),
+            "body": body or пуш("live_ask_body", lang),
+            "tone": "date",
+            "art": {"symbol": "near_me"},
+            "actions": _кнопки(lang, ("open", "a_show_place", "map")),
+            "link": ОТКРЫТЬ + "map",
         }
 
     # ── Из хуков PocketBase (`/internal/push-cover`) ──

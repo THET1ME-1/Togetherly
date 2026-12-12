@@ -885,6 +885,10 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       case 'mood' when paired:
         _runWidgetAction(Uri.parse('loveapp://mood'));
+      // «Показать» в просьбе партнёра: совместная карта, показ места
+      // включается в ней.
+      case 'map' when paired:
+        _openLiveMapFromWidget();
       case 'draw' when paired:
         unawaited(_openCanvasFromWidget(''));
       case 'miss' when paired:

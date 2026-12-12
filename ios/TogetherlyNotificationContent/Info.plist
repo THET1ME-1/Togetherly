@@ -36,6 +36,7 @@
 				<string>tg_memory</string>
 				<string>tg_date</string>
 				<string>tg_snowball</string>
+				<string>tg_live_ask</string>
 				<string>tg_gift</string>
 				<string>tg_comment</string>
 				<string>tg_draw</string>

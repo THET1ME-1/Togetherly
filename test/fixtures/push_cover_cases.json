@@ -509,6 +509,69 @@
    }
   },
   {
+   "kind": "live_ask",
+   "lang": "ru",
+   "ctx": {
+    "from_name": "Алина",
+    "group_id": "g1",
+    "from_uid": "u1",
+    "avatar": "pb://media/r1/a.jpg"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "live_ask",
+    "failed": "Не отправилось, открой приложение",
+    "group": "g1",
+    "kicker": "Совместная карта · Алина",
+    "title": "Просит показать, где ты",
+    "body": "Включи показ места на совместной карте",
+    "tone": "date",
+    "art": {
+     "symbol": "near_me"
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Показать",
+      "link": "loveapp://open/map"
+     }
+    ],
+    "link": "loveapp://open/map",
+    "person": {
+     "uid": "u1",
+     "name": "Алина",
+     "avatar": "https://togetherly.day/api/files/media/r1/a.jpg",
+     "frame": "",
+     "frame_hole": 31
+    }
+   }
+  },
+  {
+   "kind": "live_ask",
+   "lang": "en",
+   "ctx": {},
+   "cover": {
+    "v": 1,
+    "kind": "live_ask",
+    "failed": "Didn’t go through, open the app",
+    "kicker": "Shared map · Partner",
+    "title": "Asks where you are",
+    "body": "Turn on location sharing on the shared map",
+    "tone": "date",
+    "art": {
+     "symbol": "near_me"
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Show",
+      "link": "loveapp://open/map"
+     }
+    ],
+    "link": "loveapp://open/map"
+   }
+  },
+  {
    "kind": "gift",
    "lang": "pt",
    "ctx": {

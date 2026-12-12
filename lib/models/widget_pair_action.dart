@@ -57,6 +57,8 @@ const Set<String> kNotificationScreensNeedingPair = {
   'gifts',
   'task',
   'reels',
+  // Совместная карта: «Попросить» партнёра.
+  'map',
 };
 
 bool widgetActionNeedsPair(Uri uri) {
