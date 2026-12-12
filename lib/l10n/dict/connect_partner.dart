@@ -124,26 +124,20 @@ const Map<String, Map<String, String>> connectPartnerStrings = {
     'fr': 'là-bas {t}',
     'de': 'dort {t}',
   },
-  // Часы над кругом таймера на главной (12.12.2026), когда пояса разные:
-  // «Моё 16:52», «Партнёра 20:52» — так попросил владелец.
-  'homeClockMine': {
-    'ru': 'Моё',
-    'en': 'Mine',
-    'pt': 'Meu',
-    'it': 'Mio',
-    'es': 'Mío',
-    'fr': 'Chez moi',
-    'de': 'Meine',
-  },
-  'homeClockPartner': {
-    'ru': 'Партнёра',
-    'en': 'Partner',
-    'pt': 'Par',
-    'it': 'Partner',
-    'es': 'Pareja',
-    'fr': 'Chez l’autre',
-    'de': 'Partner',
-  },
+  // «Наше время» (12.12.2026): карточка выезжает, если потянуть аватарки на
+  // главной вниз, когда у пары разные пояса. «{name}: на 4 ч позже» — имя
+  // без падежа, иначе «у Аня».
+  'ptTitle': {'ru': 'Наше время', 'en': 'Our time', 'pt': 'Nosso horário', 'it': 'Il nostro orario', 'es': 'Nuestra hora', 'fr': 'Notre heure', 'de': 'Unsere Zeit'},
+  'ptYou': {'ru': 'Ты', 'en': 'You', 'pt': 'Você', 'it': 'Tu', 'es': 'Tú', 'fr': 'Toi', 'de': 'Du'},
+  'ptMorning': {'ru': 'Утро', 'en': 'Morning', 'pt': 'Manhã', 'it': 'Mattina', 'es': 'Mañana', 'fr': 'Matin', 'de': 'Morgen'},
+  'ptDay': {'ru': 'День', 'en': 'Day', 'pt': 'Tarde', 'it': 'Giorno', 'es': 'Día', 'fr': 'Journée', 'de': 'Tag'},
+  'ptEvening': {'ru': 'Вечер', 'en': 'Evening', 'pt': 'Noite', 'it': 'Sera', 'es': 'Tarde', 'fr': 'Soir', 'de': 'Abend'},
+  'ptNight': {'ru': 'Ночь', 'en': 'Night', 'pt': 'Madrugada', 'it': 'Notte', 'es': 'Noche', 'fr': 'Nuit', 'de': 'Nacht'},
+  'ptLater': {'ru': '{name}: на {d} позже', 'en': '{name}: {d} ahead', 'pt': '{name}: {d} à frente', 'it': '{name}: {d} avanti', 'es': '{name}: {d} más', 'fr': '{name} : {d} d’avance', 'de': '{name}: {d} später'},
+  'ptEarlier': {'ru': '{name}: на {d} раньше', 'en': '{name}: {d} behind', 'pt': '{name}: {d} atrás', 'it': '{name}: {d} indietro', 'es': '{name}: {d} menos', 'fr': '{name} : {d} de retard', 'de': '{name}: {d} früher'},
+  'ptH': {'ru': '{n} ч', 'en': '{n} h', 'pt': '{n} h', 'it': '{n} h', 'es': '{n} h', 'fr': '{n} h', 'de': '{n} Std.'},
+  'ptMin': {'ru': '{n} мин', 'en': '{n} min', 'pt': '{n} min', 'it': '{n} min', 'es': '{n} min', 'fr': '{n} min', 'de': '{n} Min.'},
+  'ptHint': {'ru': 'Потяни аватарки вниз — увидишь, который час у партнёра', 'en': 'Pull the avatars down to see your partner’s time', 'pt': 'Puxe os avatares para baixo para ver a hora do seu par', 'it': 'Tira giù gli avatar per vedere l’ora del partner', 'es': 'Desliza los avatares hacia abajo para ver la hora de tu pareja', 'fr': 'Tire les avatars vers le bas pour voir l’heure de ton partenaire', 'de': 'Zieh die Avatare nach unten, um die Uhrzeit deines Partners zu sehen'},
   'chatTypingShort': {
     'ru': 'печатает',
     'en': 'typing',

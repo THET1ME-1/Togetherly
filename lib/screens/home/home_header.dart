@@ -3,6 +3,7 @@ import '../../widgets/avatar_widget.dart';
 import '../../widgets/mood_image.dart';
 import '../../widgets/storage_image.dart';
 import '../../widgets/widget_content_view.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../utils/safe_text.dart';
 import '../../models/pair_data.dart';
@@ -49,6 +50,14 @@ class HomeHeader extends StatelessWidget {
   /// Нажали «Скучаю» в шапке.
   final VoidCallback? onMissYou;
 
+  /// «Наше время» (12.12.2026): аватарки тянут вниз — выезжает карточка с
+  /// часами пары. null — тянуть нечего (пояс один). [avatarsShift] опускает
+  /// аватарки вслед за пальцем и в подсказке; [avatarsKey] — цель подсказки.
+  final GestureDragUpdateCallback? onAvatarsDrag;
+  final GestureDragEndCallback? onAvatarsDragEnd;
+  final ValueListenable<double>? avatarsShift;
+  final GlobalKey? avatarsKey;
+
   const HomeHeader({
     super.key,
     required this.theme,
@@ -64,6 +73,10 @@ class HomeHeader extends StatelessWidget {
     required this.pairId,
     this.missKey,
     this.onMissYou,
+    this.onAvatarsDrag,
+    this.onAvatarsDragEnd,
+    this.avatarsShift,
+    this.avatarsKey,
   });
 
   @override
@@ -74,7 +87,7 @@ class HomeHeader extends StatelessWidget {
         height: kHeaderRowHeight,
         child: Row(
           children: [
-            _avatars(context),
+            _pullable(_avatars(context)),
             const SizedBox(width: 8),
             // Expanded, а не Flexible: строка обязана доходить до правого
             // края. При Flexible пилюля жалась к содержимому, и справа
@@ -105,6 +118,27 @@ class HomeHeader extends StatelessWidget {
   }
 
   // ── Аватары ────────────────────────────────────────────────────────────────
+
+  /// Аватарки, которые можно потянуть вниз. Нажатие по аватарке по-прежнему
+  /// открывает фото: жест вниз и касание не мешают друг другу.
+  Widget _pullable(Widget avatars) {
+    final shift = avatarsShift;
+    Widget child = KeyedSubtree(key: avatarsKey, child: avatars);
+    if (shift != null) {
+      child = ValueListenableBuilder<double>(
+        valueListenable: shift,
+        builder: (_, dy, c) => Transform.translate(offset: Offset(0, dy), child: c),
+        child: child,
+      );
+    }
+    if (onAvatarsDrag == null) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: onAvatarsDrag,
+      onVerticalDragEnd: onAvatarsDragEnd,
+      child: child,
+    );
+  }
 
   Widget _avatars(BuildContext context) {
     if (!isPaired) {

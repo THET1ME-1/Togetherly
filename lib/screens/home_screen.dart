@@ -13,6 +13,7 @@ import '../widgets/common/ailment_icon.dart';
 import '../widgets/common/email_typo_prompt.dart';
 import '../widgets/common/tab_fade.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geocoding/geocoding.dart';
@@ -193,6 +194,8 @@ import '../services/widget_anim_service.dart';
 import 'snap_capture_screen.dart';
 import '../services/offline/media_view_cache.dart';
 import '../dict_strings.dart' show trKey;
+import '../models/pair_time.dart';
+import '../widgets/home/pair_time_card.dart';
 import '../services/room_window_flag.dart';
 import '../services/wallet_teaser.dart';
 import '../services/media_save_queue.dart';
@@ -216,7 +219,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   // -- Theme --
   AppTheme get _t => widget.userData.theme;
   Color get primary => _t.primary;
@@ -330,11 +333,84 @@ class _HomeScreenState extends State<HomeScreen> {
   // -- Widget service --
   final WidgetService _widgetService = WidgetService();
 
-  /// Пояс партнёра из его записи виджета — для часов пары над таймером.
-  /// Уведомителем: приходит позже первого кадра, а перерисовать надо только
-  /// часы, не всю главную.
+  // ── «Наше время» (12.12.2026) ─────────────────────────────────────────────
+  // Аватарки в шапке тянут вниз — из-под шапки выезжает карточка с часами
+  // пары (макет https://claude.ai/artifact/UnLTU8hUD4Fe6zmkiwSXZR). Только
+  // когда пояса разные.
+
+  /// Пояс партнёра из его записи виджета. Уведомителем: приходит позже
+  /// первого кадра, а перерисовать надо только шапку.
   final ValueNotifier<String?> _partnerZone = ValueNotifier<String?>(null);
-  void _onWidgetData() => _partnerZone.value = _widgetService.firstPartnerData?.zone;
+  void _onWidgetData() {
+    _partnerZone.value = _widgetService.firstPartnerData?.zone;
+    if (pairTimeOf(_partnerZone.value) != null) unawaited(_hintPairTime());
+  }
+
+  /// 0 — карточки нет, 1 — выехала целиком.
+  late final AnimationController _timeOpen = AnimationController(vsync: this);
+
+  /// Насколько опущены аватарки, точки: вслед за пальцем и в подсказке.
+  late final AnimationController _avatarsShift =
+      AnimationController(vsync: this, lowerBound: 0, upperBound: 16);
+  final GlobalKey _avatarsKey = GlobalKey();
+  bool _pairTimeHinted = false;
+
+  /// Палец тянет вниз — карточка выезжает следом, аватарки опускаются.
+  void _onAvatarsDrag(DragUpdateDetails d) {
+    _timeOpen.value = (_timeOpen.value + d.delta.dy / 110).clamp(0.0, 1.0);
+    _avatarsShift.value = 14 * _timeOpen.value;
+  }
+
+  /// Отпустили: быстрый жест решает сам, медленный — ближняя сторона.
+  void _onAvatarsDragEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    _pairTimeTo(v > 300 || (v > -300 && _timeOpen.value > .4), velocity: v / 110);
+    unawaited(_avatarsShift.animateTo(0, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic));
+  }
+
+  void _pairTimeTo(bool open, {double velocity = 0}) {
+    final target = open ? 1.0 : 0.0;
+    if ((_timeOpen.value - target).abs() > .02) HapticFeedback.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _timeOpen.value = target;
+      return;
+    }
+    _timeOpen.animateWith(SpringSimulation(
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 380, ratio: 1),
+      _timeOpen.value,
+      target,
+      velocity,
+    ));
+  }
+
+  /// Жест скрытый: один раз аватарки сами чуть опускаются и возвращаются,
+  /// новичку ещё и Ту подсказывает словами.
+  Future<void> _hintPairTime() async {
+    if (_pairTimeHinted) return;
+    _pairTimeHinted = true;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('pair_time_bounce_v1') == true || !mounted) return;
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    if (!mounted || _selectedNavIndex != 0 || MediaQuery.disableAnimationsOf(context)) return;
+    await prefs.setBool('pair_time_bounce_v1', true);
+    for (final dy in [10.0, 0.0, 6.0, 0.0]) {
+      if (!mounted) return;
+      await _avatarsShift.animateTo(dy, duration: const Duration(milliseconds: 320), curve: Curves.easeInOutSine);
+    }
+    if (!mounted) return;
+    HintQueue.instance.enqueue(
+      context: context,
+      key: 'pair_time_pull',
+      targetKey: _avatarsKey,
+      text: trKey('ptHint'),
+      gotIt: LocaleService.current.gotIt,
+      icon: Icons.schedule_rounded,
+      theme: _t,
+      side: HintSide.below,
+      ready: () =>
+          mounted && _pairData.isPaired && _selectedNavIndex == 0 && (ModalRoute.of(context)?.isCurrent ?? true),
+    );
+  }
 
   // -- Mascot service --
   final MascotService _mascotService = MascotService();
@@ -705,6 +781,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _moodService.removeListener(_onMoodServiceChanged);
     _widgetService.removeListener(_onWidgetData);
     _partnerZone.dispose();
+    _timeOpen.dispose();
+    _avatarsShift.dispose();
     _widgetService.dispose();
     _pairData.dispose();
     super.dispose();
@@ -1891,7 +1969,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               child: Column(
               children: [
-                HomeHeader(
+                ValueListenableBuilder<String?>(
+                  valueListenable: _partnerZone,
+                  builder: (context, zone, _) => HomeHeader(
+                  // «Наше время»: тянуть аватарки можно, только когда пояса разные.
+                  onAvatarsDrag: _pairData.isPaired && pairTimeOf(zone) != null ? _onAvatarsDrag : null,
+                  onAvatarsDragEnd: _pairData.isPaired && pairTimeOf(zone) != null ? _onAvatarsDragEnd : null,
+                  avatarsShift: _avatarsShift,
+                  avatarsKey: _avatarsKey,
                   missKey: _missKey,
                   // Сезонный призрак за стеклом приходит по «Скучаю».
                   onMissYou: () {
@@ -1914,6 +1999,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onRelationshipTap: _showRelationshipTypeDialog,
                   pairId: _pairData.pairId,
                 ),
+                ),
                 _buildPartnerAilmentBanner(),
                 // «Не потеряйте аккаунт»: тем, кто входит только паролем.
                 if (_selectedNavIndex == 0)
@@ -1929,6 +2015,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             ),
           ),
+          // -- «Наше время»: карточка из-под аватарок --
+          if (_pairData.isPaired) _pairTimeLayer(),
           // -- Active mascot floating overlay --
           if (_pairData.isPaired)
             ActiveMascotWidget(
@@ -2474,7 +2562,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           : null,
                       editKey: _timerEditKey,
                       addKey: _timerAddKey,
-                      partnerZone: _partnerZone,
                     ),
                   ),
                 ),
@@ -4407,6 +4494,69 @@ class _HomeScreenState extends State<HomeScreen> {
   void _dismissLoveTest() {
     unawaited(UiPrefs.dismissLoveTestPrompt());
     setState(() => _loveDismissed = true);
+  }
+
+  /// Слой карточки «Наше время»: затемнение под ней (нажатие мимо закрывает)
+  /// и сама карточка под шапкой. Смахнуть вверх — тоже закрыть. Пока
+  /// карточка спрятана, слоя нет вовсе: касания идут главной.
+  Widget _pairTimeLayer() {
+    final top = MediaQuery.paddingOf(context).top + kHeaderRowHeight + 6;
+    final partners = _pairData.partners;
+    final partner = partners.isEmpty ? null : partners.first;
+    void dragClose(DragUpdateDetails d) => _timeOpen.value = (_timeOpen.value + d.delta.dy / 110).clamp(0.0, 1.0);
+    void dragEnd(DragEndDetails d) {
+      final v = d.primaryVelocity ?? 0;
+      _pairTimeTo(v > 300 || (v > -300 && _timeOpen.value > .6), velocity: v / 110);
+    }
+
+    return AnimatedBuilder(
+      animation: _timeOpen,
+      builder: (context, _) {
+        final v = _timeOpen.value;
+        if (v <= 0.001 || partner == null) return const SizedBox.shrink();
+        return Positioned.fill(
+          child: Stack(children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _pairTimeTo(false),
+                onVerticalDragUpdate: dragClose,
+                onVerticalDragEnd: dragEnd,
+                child: ColoredBox(color: _t.bgGradient.first.withValues(alpha: .55 * v)),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              top: top,
+              child: GestureDetector(
+                onVerticalDragUpdate: dragClose,
+                onVerticalDragEnd: dragEnd,
+                child: Opacity(
+                  opacity: v,
+                  child: Transform(
+                    alignment: Alignment.topLeft,
+                    transform: Matrix4.translationValues(0, -14 * (1 - v), 0)..scaleByDouble(.92 + .08 * v, .92 + .08 * v, 1, 1),
+                    child: ValueListenableBuilder<String?>(
+                      valueListenable: _partnerZone,
+                      builder: (_, zone, _) => PairTimeCard(
+                        theme: _t,
+                        myUid: widget.userData.uid,
+                        myAvatarUrl: widget.userData.avatarUrl,
+                        partnerUid: partner.uid,
+                        partnerAvatarUrl: partner.avatar,
+                        partnerName: partner.name,
+                        partnerZone: zone,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        );
+      },
+    );
   }
 
   Widget? _homePrompt() {
