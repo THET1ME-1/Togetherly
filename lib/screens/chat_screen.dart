@@ -61,6 +61,11 @@ import '../models/chat_audio_queue.dart';
 import '../services/chat/pending_attachment.dart';
 import '../services/chat/song_search.dart';
 import 'chat/song_pick_screen.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+import '../services/live_location_service.dart';
+import '../widgets/chat/attach/place_bubble.dart';
+import 'chat/chat_place_screen.dart';
 import '../services/chat/attach_send_status.dart';
 import '../services/chat/chat_file_service.dart';
 import '../services/sound_clip_service.dart';
@@ -1876,7 +1881,99 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
-  Future<void> _attachPlace() async {}
+  /// «Место»: точка с карты или из «Рядом», либо «Делиться, где я» на срок.
+  Future<void> _attachPlace() async {
+    final pick = await openChatPlace(
+      context,
+      memories: [
+        for (final m in _pins)
+          if (m.latitude != null && m.longitude != null)
+            (name: (m.locationName ?? '').isNotEmpty ? m.locationName! : (m.title ?? ''), lat: m.latitude!, lng: m.longitude!),
+      ],
+      scheme: ProfileTheme.themeFor(_t).colorScheme,
+    );
+    if (pick == null || !mounted) return;
+    final ChatAttachment att;
+    switch (pick) {
+      case PlacePoint p:
+        att = ChatAttachment(kind: ChatAttachKind.place, lat: p.lat, lng: p.lng, title: p.title, addr: p.addr);
+      case PlaceLive l:
+        final live = LiveLocationService.instance;
+        final until = await live.chatTimer.start(
+          l.duration,
+          turnOn: () => live.setSharingEnabled(true, pairId: _groupId, partnerUid: widget.pairData.partnerUid),
+        );
+        if (until == null) {
+          if (mounted) _toast(trKey('ca.liveNoAccess'));
+          return;
+        }
+        final fix = live.myFix.value ?? await Geolocator.getLastKnownPosition();
+        if (fix == null || !mounted) return;
+        att = ChatAttachment(kind: ChatAttachKind.live, lat: fix.latitude, lng: fix.longitude, until: until);
+    }
+    final reply = _replyingTo;
+    setState(() => _replyingTo = null);
+    final id = await _chat.sendAttachments(
+      groupId: _groupId,
+      senderName: widget.myDisplayName,
+      items: [PendingAttachment(kind: att.kind, att: att)],
+      replyToId: reply?.id,
+      replyToName: reply?.name,
+      replyToText: reply == null ? null : _replyQuoteText(reply),
+    );
+    if (id == null && mounted) _toast(LocaleService.current.chatSendFailed);
+    if (mounted) _jumpToBottom();
+  }
+
+  /// Потоки точек живого места — по сообщению, чтобы перестройка пузыря не
+  /// переподписывала его на каждом кадре.
+  final Map<String, Stream<LatLng?>> _liveStreams = {};
+
+  Stream<LatLng?> _liveStreamFor(ChatMsg msg, bool isMine) => _liveStreams[msg.id] ??= (isMine
+          ? LiveLocationService.instance.watchSelf(_groupId, widget.pairData.partnerUid)
+          : LiveLocationService.instance.watchPartner(_groupId, widget.pairData.partnerUid))
+      .map((p) => p == null ? null : LatLng(p.lat, p.lng))
+      .asBroadcastStream();
+
+  Widget _buildPlaceContent(ChatMsg msg, ChatAttachment a, bool isMine, Color fg, Color metaColor) {
+    final bubbleMax = MediaQuery.sizeOf(context).width * (msg.reactions.isNotEmpty ? 0.6 : 0.72);
+    final width = (bubbleMax - 2 * kMediaInset).clamp(180.0, 300.0);
+    final timer = LiveLocationService.instance.chatTimer;
+    void open() => launchUrl(mapsLinkFor(a.lat, a.lng, a.title, ios: Platform.isIOS),
+        mode: LaunchMode.externalApplication);
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (msg.replyToId != null)
+            Padding(padding: const EdgeInsets.fromLTRB(8, 6, 8, 6), child: _buildReplyQuote(msg, isMine, fg)),
+          if (a.kind == ChatAttachKind.live)
+            LiveBubble(
+              att: a,
+              foreground: fg,
+              points: _liveStreamFor(msg, isMine),
+              onOpen: open,
+              // «Остановить» — только у своего и только этого срока.
+              onStop: isMine && timer.active && timer.until == a.until
+                  ? () async {
+                      ChatHaptics.cancel();
+                      await timer.stop();
+                      if (mounted) setState(() {});
+                    }
+                  : null,
+            )
+          else
+            PlaceBubble(att: a, foreground: fg, onOpen: open),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+            child: Align(alignment: Alignment.centerRight, child: _metaRow(msg, isMine, metaColor)),
+          ),
+        ],
+      ),
+    );
+  }
   /// «Песня»: поиск и отрывок на 30 с, текст из поля — подписью.
   Future<void> _attachSong() async {
     final s = await openSongPick(context, scheme: ProfileTheme.themeFor(_t).colorScheme);
@@ -3710,7 +3807,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final media = msg.deleted
         ? const <ChatAttachment>[]
         : [for (final a in msg.attachments) if (a.isVisual) a];
-    // Файл, песня или аудиофайл — своя карточка (место — своей задачей).
+    final placeAtt = msg.deleted
+        ? null
+        : msg.attachments
+            .where((a) => a.kind == ChatAttachKind.place || a.kind == ChatAttachKind.live)
+            .firstOrNull;
+    // Файл, песня или аудиофайл — своя карточка.
     final fileAtt = msg.deleted
         ? null
         : msg.attachments
@@ -3817,6 +3919,8 @@ class _ChatScreenState extends State<ChatScreen> {
       content = _buildMediaContent(msg, media, isMine, fg, metaColor);
     } else if (fileAtt != null) {
       content = _buildFileAudioContent(msg, fileAtt, isMine, fg, metaColor);
+    } else if (placeAtt != null) {
+      content = _buildPlaceContent(msg, placeAtt, isMine, fg, metaColor);
     } else if (bigEmoji != null) {
       // Крупные эмодзи + мета снизу. Цвета меты — серые (фон-то не пузырь).
       final meta = _t.textMuted;
@@ -3948,8 +4052,9 @@ class _ChatScreenState extends State<ChatScreen> {
           // С мордочкой — заметно больше воздуха вокруг текста, чтобы лицу было
           // куда встать; без неё — компактно (низ = padding + tailDrop 9).
           // Альбом стоит почти вплотную к краю пузыря: рамка в 4 точки, как
-          // у фото в мессенджерах. Мордочке на фото места нет.
-          padding: media.isNotEmpty
+          // у фото в мессенджерах. Мордочке на фото места нет. Так же стоит
+          // карта места.
+          padding: media.isNotEmpty || placeAtt != null
               ? EdgeInsets.fromLTRB(kMediaInset + extra, kMediaInset + extra,
                   kMediaInset + extra, kMediaInset + low + extra)
               : expr == null
@@ -3966,7 +4071,7 @@ class _ChatScreenState extends State<ChatScreen> {
         onLongPress: msg.deleted ? null : () => _showMessageMenu(msg),
         // Мордочка — оверлеем в выбранной автором позиции (доли 0..1), по
         // умолчанию низ-центр. IgnorePointer — чтобы не перехватывала тапы.
-        child: expr == null || media.isNotEmpty
+        child: expr == null || media.isNotEmpty || placeAtt != null
             ? core
             : Stack(
                 children: [

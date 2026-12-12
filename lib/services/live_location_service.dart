@@ -11,6 +11,7 @@ import '../models/live_location_tuning.dart';
 import '../models/map_distance.dart';
 import 'locale_service.dart';
 import 'centrifugo_service.dart';
+import 'chat/live_share_timer.dart';
 import 'pb_data_service.dart';
 import 'pb_realtime_service.dart';
 import 'pocketbase_service.dart';
@@ -93,11 +94,24 @@ class LiveLocationService with WidgetsBindingObserver {
   /// (см. `MyPositionFeed`, обращение 383).
   final ValueNotifier<Position?> myFix = ValueNotifier<Position?>(null);
 
+  /// «Делиться, где я» из чата на срок: выключает доступ, когда срок вышел,
+  /// если сам его и включал (`live_share_timer.dart`).
+  late final LiveShareTimer chatTimer = LiveShareTimer(
+    isOn: () => sharingEnabled.value,
+    turnOff: () async {
+      await _persist(false);
+      await stopSharing(removePoint: true);
+    },
+  );
+
   /// Загружает сохранённое состояние флага. Вызывать на старте приложения.
   Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       sharingEnabled.value = prefs.getBool(_kSharingEnabledKey) ?? false;
+      // Срок из чата мог выйти, пока приложение было закрыто.
+      await chatTimer.load();
+      await chatTimer.check();
     } catch (_) {}
   }
 
@@ -359,6 +373,12 @@ class LiveLocationService with WidgetsBindingObserver {
   int? _storedAtMs;
 
   Future<void> _push(String channel, Position pos) async {
+    // Срок «делиться из чата» вышел, а служба ещё шлёт (приложение было
+    // закрыто, таймер не жил) — точку не отдаём и выключаемся.
+    if (chatTimer.expired) {
+      unawaited(chatTimer.check());
+      return;
+    }
     myFix.value = pos;
     if (_uid.isEmpty) return;
     // Пишем только конечные числа (heading/accuracy бывают NaN/Infinity, когда

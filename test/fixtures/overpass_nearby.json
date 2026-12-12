@@ -1,0 +1,411 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-12T08:53:21Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 289533092,
+  "lat": 47.0231792,
+  "lon": 28.8357131,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "134",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada Vlaicu Pârcălab",
+    "amenity": "cafe",
+    "check_date": "2023-06-01",
+    "internet_access": "yes",
+    "name": "Rock'n'Roll Cafe",
+    "opening_hours": "24/7"
+  }
+},
+{
+  "type": "node",
+  "id": 293756508,
+  "lat": 47.0278638,
+  "lon": 28.8334908,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "100",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada Mitropolit Dosoftei",
+    "air_conditioning": "yes",
+    "amenity": "restaurant",
+    "check_date": "2026-07-24",
+    "cuisine": "regional",
+    "delivery": "yes",
+    "diet:vegetarian": "yes",
+    "indoor_seating": "yes",
+    "internet_access": "wlan",
+    "internet_access:fee": "customers",
+    "name": "La Plăcinte",
+    "name:ru": "Ла Плэчинте",
+    "opening_hours": "Mo-Su 09:00-22:00",
+    "outdoor_seating": "yes",
+    "payment:cash": "yes",
+    "payment:contactless": "yes",
+    "payment:mastercard": "yes",
+    "payment:visa": "yes",
+    "phone": "+373 22 265 430",
+    "smoking": "no",
+    "takeaway": "yes",
+    "toilets": "yes",
+    "website": "https://www.laplacinte.md/"
+  }
+},
+{
+  "type": "node",
+  "id": 666801578,
+  "lat": 47.0227375,
+  "lon": 28.8328161,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "24",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada Aleksandr Pușkin",
+    "amenity": "restaurant",
+    "check_date": "2023-08-23",
+    "cuisine": "czech",
+    "name": "Kozlovna Česká Pivní Restaurace",
+    "website": "https://kozlovna.md/"
+  }
+},
+{
+  "type": "node",
+  "id": 875666358,
+  "lat": 47.0222733,
+  "lon": 28.8321976,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "22",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada Aleksandr Pușkin",
+    "amenity": "cafe",
+    "check_date": "2023-02-01",
+    "name": "Gălbenuș",
+    "name:ro": "Gălbenuș",
+    "name:ru": "Желток",
+    "opening_hours": "Mo-Fr 09:00-20:00; Sa-Su 10:00-19:00",
+    "operator": "Vijelios SRL",
+    "wheelchair": "no"
+  }
+},
+{
+  "type": "node",
+  "id": 891696178,
+  "lat": 47.0257230,
+  "lon": 28.8365669,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "32",
+    "addr:street": "Strada Aleksandr Pușkin",
+    "amenity": "cafe",
+    "check_date": "2023-08-01",
+    "name": "Provence Café"
+  }
+},
+{
+  "type": "node",
+  "id": 1068284844,
+  "lat": 47.0220205,
+  "lon": 28.8345037,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "amenity": "cafe",
+    "cuisine": "coffee_shop",
+    "name": "Fursecuri"
+  }
+},
+{
+  "type": "node",
+  "id": 1809864707,
+  "lat": 47.0264326,
+  "lon": 28.8281239,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "103/2",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Bulevardul Ștefan cel Mare și Sfânt",
+    "amenity": "cafe",
+    "check_date": "2023-09-01",
+    "name": "The Penthouse Café",
+    "name:en": "The Penthouse Café",
+    "name:fr": "The Penthouse Café",
+    "name:ro": "The Penthouse Café"
+  }
+},
+{
+  "type": "node",
+  "id": 1920733335,
+  "lat": 47.0254960,
+  "lon": 28.8371581,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:street": "Strada Aleksandr Pușkin",
+    "amenity": "restaurant",
+    "check_date": "2026-07-17",
+    "cuisine": "pizza;burger",
+    "indoor_seating": "yes",
+    "name": "Andy's Pizza",
+    "outdoor_seating": "no",
+    "website": "https://andys.md/"
+  }
+},
+{
+  "type": "node",
+  "id": 2640963561,
+  "lat": 47.0268795,
+  "lon": 28.8326123,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "45",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada Mitropolit Gavriil Bănulescu-Bodoni",
+    "amenity": "restaurant",
+    "check_date": "2018-06-01",
+    "cuisine": "pizza",
+    "name": "Pizza Mania",
+    "name:en": "Pizza Mania",
+    "name:fr": "Pizza Mania",
+    "name:ro": "Pizza Mania",
+    "name:ru": "Пицца Мания",
+    "opening_hours": "Mo-Su 08:00-24:00",
+    "website": "http://www.pizzamania.md"
+  }
+},
+{
+  "type": "node",
+  "id": 3735102441,
+  "lat": 47.0220512,
+  "lon": 28.8327018,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "45",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada Vlaicu Pârcălab",
+    "amenity": "cafe",
+    "name": "Black Rabbit Gastro-Burrow"
+  }
+},
+{
+  "type": "node",
+  "id": 3889563490,
+  "lat": 47.0240104,
+  "lon": 28.8346107,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "136",
+    "addr:street": "Bulevardul Ștefan cel Mare și Sfânt",
+    "amenity": "restaurant",
+    "cuisine": "pizza",
+    "name": "Pizza Mania",
+    "name:en": "Pizza Mania",
+    "name:ro": "Pizza Mania",
+    "name:ru": "Пицца Мания",
+    "opening_hours": "Mo-Su 09:00-23:00",
+    "website": "http://www.pizzamania.md/"
+  }
+},
+{
+  "type": "node",
+  "id": 4133009189,
+  "lat": 47.0259066,
+  "lon": 28.8367648,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "amenity": "cafe",
+    "brand": "Coffee Time",
+    "brand:wikidata": "Q5140932",
+    "cuisine": "coffee_shop",
+    "name": "Coffee Time",
+    "name:en": "Coffee Time",
+    "name:fr": "Coffee Time",
+    "name:ro": "Coffee Time",
+    "opening_hours": "Mo-Su 07:30-22:00",
+    "takeaway": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 4290439590,
+  "lat": 47.0273219,
+  "lon": 28.8302317,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "152",
+    "addr:street": "Bulevardul Ștefan cel Mare și Sfânt",
+    "amenity": "cafe",
+    "contact:facebook": "restaurant.mojito",
+    "internet_access": "wlan",
+    "name": "Mojito",
+    "opening_hours": "24/7",
+    "phone": "+373 601 91 111"
+  }
+},
+{
+  "type": "node",
+  "id": 5766226060,
+  "lat": 47.0244269,
+  "lon": 28.8365883,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "77",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada Mitropolit Varlaam",
+    "amenity": "restaurant",
+    "name": "New York Restaurant & Bar",
+    "opening_hours": "Mo-Su 07:00-06:00"
+  }
+},
+{
+  "type": "node",
+  "id": 5809652389,
+  "lat": 47.0222959,
+  "lon": 28.8296181,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "117/2",
+    "addr:street": "Strada 31 August 1989",
+    "amenity": "cafe",
+    "name": "Délice d'Ange",
+    "opening_hours": "Mo-Fr 08:00-21:00; Sa,Su 09:00-21:00"
+  }
+},
+{
+  "type": "node",
+  "id": 6266574610,
+  "lat": 47.0226089,
+  "lon": 28.8291753,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "117",
+    "addr:street": "Strada 31 August 1989",
+    "amenity": "restaurant",
+    "name": "Entourage",
+    "opening_hours": "Mo-Su 11:45-24:00",
+    "website": "https://www.facebook.com/entouragerestaurant"
+  }
+},
+{
+  "type": "node",
+  "id": 6647582985,
+  "lat": 47.0226918,
+  "lon": 28.8301373,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "78A",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Strada 31 August 1989",
+    "amenity": "restaurant",
+    "name": "GastroVeranda"
+  }
+},
+{
+  "type": "node",
+  "id": 6806907904,
+  "lat": 47.0242540,
+  "lon": 28.8285924,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "37/1",
+    "addr:street": "Strada Mitropolit Gavriil Bănulescu-Bodoni",
+    "amenity": "cafe",
+    "internet_access": "yes",
+    "name": "Myata Café & Bar"
+  }
+},
+{
+  "type": "node",
+  "id": 7160734585,
+  "lat": 47.0268189,
+  "lon": 28.8286629,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "103",
+    "addr:postcode": "MD-2012",
+    "addr:street": "Bulevardul Ștefan cel Mare și Sfânt",
+    "amenity": "bar",
+    "brand": "Piana Vyshnia",
+    "brand:wikidata": "Q120651326",
+    "check_date": "2023-05-01",
+    "level": "0",
+    "name": "Piana Vyshnia",
+    "name:en": "Piana Vyshnia",
+    "name:fr": "Piana Vyshnia",
+    "name:ro": "Piana Vyshnia",
+    "name:ru": "П'яна Вишня",
+    "name:uk": "П'яна Вишня",
+    "website": "https://www.fest.lviv.ua/uk/restaurants/drunkcherry/"
+  }
+},
+{
+  "type": "node",
+  "id": 7545535887,
+  "lat": 47.0229016,
+  "lon": 28.8330952,
+  "tags": {
+    "addr:city": "Chișinău",
+    "addr:country": "MD",
+    "addr:district": "Municipiul Chișinău",
+    "addr:housenumber": "26A",
+    "addr:street": "Strada Aleksandr Pușkin",
+    "amenity": "cafe",
+    "check_date": "2023-08-23",
+    "cuisine": "breakfast;cake;coffee_shop;donut;sandwich",
+    "email": "info@bemol.md",
+    "indoor_seating": "yes",
+    "internet_access": "wlan",
+    "name": "Naringi",
+    "opening_hours": "Mo-Su 10:00-20:00",
+    "operator": "Ramco SRL",
+    "outdoor_seating": "no",
+    "phone": "+37378992249",
+    "website": "https://naringi.md/"
+  }
+}
+
+  ]
+}
