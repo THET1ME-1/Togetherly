@@ -576,9 +576,9 @@
    "lang": "ru",
    "ctx": {
     "from_name": "Алина",
-    "title": "Алина в вашем месте",
-    "body": "«Первое свидание» · Кофейня на Пушкина",
-    "photo": "pb://media/r9/p.webp",
+    "title": "Алина пришла: Дом",
+    "body": "Наша точка на совместной карте",
+    "symbol": "home",
     "group_id": "g1",
     "from_uid": "u1"
    },
@@ -588,12 +588,11 @@
     "failed": "Не отправилось, открой приложение",
     "group": "g1",
     "kicker": "Совместная карта · Алина",
-    "title": "Алина в вашем месте",
-    "body": "«Первое свидание» · Кофейня на Пушкина",
-    "tone": "memory",
+    "title": "Алина пришла: Дом",
+    "body": "Наша точка на совместной карте",
+    "tone": "date",
     "art": {
-     "url": "https://togetherly.day/api/files/media/r9/p.webp?thumb=400x400",
-     "auth": true
+     "symbol": "home"
     },
     "actions": [
      {
@@ -623,11 +622,11 @@
     "kind": "place_arrive",
     "failed": "Nicht gesendet, öffne die App",
     "kicker": "Gemeinsame Karte · Alina",
-    "title": "Alina ist an eurem Ort",
-    "body": "Ein Ort aus euren Erinnerungen",
-    "tone": "memory",
+    "title": "Alina",
+    "body": "Unser Punkt auf der gemeinsamen Karte",
+    "tone": "date",
     "art": {
-     "app": true
+     "symbol": "location_on"
     },
     "actions": [
      {

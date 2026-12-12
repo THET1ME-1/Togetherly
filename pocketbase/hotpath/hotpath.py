@@ -527,6 +527,23 @@ COLLECTIONS = {
         "after_create": "date", "after_delete": "date",
         "default_sort": "id ASC",
     },
+    # Наши точки (TOG-7, 12.12.2026): дом, работа, учёба — пара отмечает сама,
+    # приход и уход сообщает `_место_пары`. Только в Postgres, как даты.
+    "pair_points": {
+        "collection_id": os.environ.get("CID_PAIR_POINTS", "pbc_pair_points"),
+        "columns": {
+            "group_id": "text", "author_uid": "text", "name": "text", "icon": "text",
+            "lat": "num", "lng": "num", "radius": "num", "who": "text",
+            "notify_arrive": "bool", "notify_leave": "bool",
+            "created": "created", "updated": "auto",
+        },
+        "sortable": {"created", "updated", "id"},
+        "filterable": {"id", "group_id", "author_uid", "updated", "created"},
+        "create_owner_field": "author_uid",
+        "guard": None, "delete_guard": None,
+        "after_create": "points", "after_delete": "points",
+        "default_sort": "id ASC",
+    },
     # Настройки приложения (19.10.2026): только чтение и без входа, как
     # пустое правило PB. Источник правды остаётся в SQLite: его правят руками
     # и читают хуки, а сюда копию кладёт `_app_config_worker`.
@@ -1292,13 +1309,13 @@ async def _wake_channel(channel: str, author_uid: str, catch_up: bool = False) -
     await _wake_targets(targets, "widgets", wake_again)
 
 
-# ── «Пришла в наше место» (TOG-7, 12.12.2026) ───────────────────────────────
+# ── Наши точки: «Аня пришла: Дом» (TOG-7, 12.12.2026) ───────────────────────
 #
 # Точка партнёра пишется раз в 2 минуты, пока включён показ места. Каждая
-# проверяется по местам воспоминаний пары (`place_arrivals.py`): пришла в
-# место — второму пуш с фото той записи. Состояние «где сейчас и о чём уже
-# говорили» — `place_presence` (Postgres), места пары — кэш на 10 минут,
-# сбрасывается, когда воспоминания меняются.
+# проверяется по точкам, которые пара отметила сама (`pair_points`, правила —
+# `place_arrivals.py`): пришла или ушла — второму пуш, если он это включил у
+# точки. Состояние «где сейчас и о чём уже говорили» — `place_presence`
+# (Postgres), точки пары — кэш на 10 минут, сброс при правке точки.
 
 _МЕСТА_ЖИВУТ_С = 600
 _места_кэш: dict[str, tuple[float, list]] = {}
@@ -1315,19 +1332,29 @@ def _json_поле(значение) -> dict:
 
 
 async def _места_пары(group_id: str) -> list:
+    """Точки пары (`pair_points`) — кэш на 10 минут, сброс при правке точки."""
     сейчас = time.time()
     hit = _места_кэш.get(group_id)
     if hit and hit[0] > сейчас:
         return hit[1]
     rows = await pg.fetch(
-        "SELECT id, data, created_at FROM memories WHERE group_id = $1 "
-        "AND NOT coalesce(deleted, false) AND data ? 'latitude'", group_id)
-    места = place_arrivals.места_из_воспоминаний(
-        [(r["id"], _json_поле(r["data"]), r["created_at"]) for r in rows], int(сейчас * 1000))
+        "SELECT id, name, icon, lat, lng, radius, who, notify_arrive, notify_leave "
+        "FROM pair_points WHERE group_id = $1", group_id)
+    места = place_arrivals.точки_из_рядов([dict(r) for r in rows])
     if len(_места_кэш) > 5000:
         _места_кэш.clear()
     _места_кэш[group_id] = (сейчас + _МЕСТА_ЖИВУТ_С, места)
     return места
+
+
+def _пол(uid: str) -> str:
+    """Род для «пришла / пришёл»: f, m или x (не указан)."""
+    try:
+        row = lite.execute("SELECT gender FROM users WHERE id = ?", (uid,)).fetchone()
+    except Exception:
+        return "x"
+    g = str(row[0] or "") if row else ""
+    return {"female": "f", "male": "m"}.get(g, "x")
 
 
 def _место_выключено(uid: str) -> bool:
@@ -1359,55 +1386,54 @@ async def _место_пары(rec: dict) -> None:
     row = await pg.fetchrow("SELECT state FROM place_presence WHERE uid = $1", uid)
     было = _json_поле(row["state"]) if row else {}
     теперь = int(сейчас * 1000)
-    стало, место = place_arrivals.решить(было, точка, места, теперь)
+    стало, события = place_arrivals.решить(было, точка, места, uid, теперь)
     if стало != было:
         await pg.execute(
             "INSERT INTO place_presence (uid, group_id, state, updated) VALUES ($1, $2, $3::jsonb, now()) "
             "ON CONFLICT (uid) DO UPDATE SET group_id = $2, state = $3::jsonb, updated = now()",
             uid, group_id, json.dumps(стало))
-    if место is None:
-        return
-    # Вы оба на месте — говорить не о чем.
-    у_второго = await pg.fetchrow(
-        "SELECT data FROM live_location WHERE channel = $1 AND user_uid = $2", канал, второй)
-    if у_второго and place_arrivals.вместе(точка, _json_поле(у_второго["data"]), теперь):
+    if not события:
         return
     if await asyncio.to_thread(_место_выключено, второй):
         return
-
-    запись = await pg.fetchrow("SELECT * FROM memories WHERE id = $1", место["id"])
-    память = _record_json("memories", запись) if запись else {}
+    у_второго = await pg.fetchrow(
+        "SELECT data FROM live_location WHERE channel = $1 AND user_uid = $2", канал, второй)
+    рядом = bool(у_второго) and place_arrivals.вместе(точка, _json_поле(у_второго["data"]), теперь)
     автор = await asyncio.to_thread(_автор_для_обложки, uid)
     имя = (автор.get("from_name") or "").strip()
-    название = место["title"]
-    где = место["place"]
-    текст = (f"«{название}» · {где}" if название and где else (где or название))
-    заголовок = lambda язык: пуш("place_title", язык).replace("{name}", имя or пуш("partner", язык))
+    род = await asyncio.to_thread(_пол, uid)
 
-    # Второму в приложении — сразу, каналом пары: своё уведомление.
-    if CENT_KEY:
-        try:
-            await cent_client.post(
-                "/publish",
-                json={"channel": "pair:" + group_id,
-                      "data": {"event": "create", "collection": "place_arrivals",
-                               "record": {"id": _new_id(), "group_id": group_id, "from_uid": uid,
-                                          "memory_id": место["id"], "text": текст}}},
-                headers={"X-API-Key": CENT_KEY},
-            )
-        except httpx.HTTPError:
-            pass
-    await _notify_group(
-        group_id, uid, заголовок, lambda язык: текст or пуш("place_body", язык), "place_arrive",
-        only_uid=второй,
-        cover=lambda язык: {**(push_cover.memory_ctx(память, имя) if память else {}),
-                            "title": заголовок(язык), "body": текст})
+    for что, место in события:
+        # Пришла туда, где второй уже есть, — он и так видит.
+        if что == "arrive" and рядом:
+            continue
+        ключ = ("point_in_" if что == "arrive" else "point_out_") + род
+        заголовок = (lambda язык, к=ключ, м=место:
+                     пуш(к, язык).replace("{name}", имя or пуш("partner", язык)).replace("{point}", м["name"]))
+        # Второму в приложении — сразу, каналом пары: своё уведомление.
+        if CENT_KEY:
+            try:
+                await cent_client.post(
+                    "/publish",
+                    json={"channel": "pair:" + group_id,
+                          "data": {"event": "create", "collection": "place_arrivals",
+                                   "record": {"id": _new_id(), "group_id": group_id, "from_uid": uid,
+                                              "point_id": место["id"], "kind": что,
+                                              "point": место["name"], "icon": место["icon"]}}},
+                    headers={"X-API-Key": CENT_KEY},
+                )
+            except httpx.HTTPError:
+                pass
+        await _notify_group(
+            group_id, uid, заголовок, lambda язык: пуш("point_body", язык), "place_arrive",
+            only_uid=второй,
+            cover=lambda язык, з=заголовок, м=место: {
+                "title": з(язык), "body": пуш("point_body", язык), "symbol": м["icon"] or "location_on"})
 
 
-#: Выключено 12.12.2026: первая версия срабатывала по ВСЕМ местам из
-#: воспоминаний, а просьба (TOG-7) — места, которые пара отмечает сама (дом,
-#: работа, учёба). Включить, когда места пары переедут в свою таблицу.
-МЕСТА_ПАРЫ_ВКЛ = False
+#: Включено 12.12.2026 вместе с точками пары (`pair_points`). Первая версия
+#: срабатывала по местам из воспоминаний — её выключали этим флагом.
+МЕСТА_ПАРЫ_ВКЛ = True
 
 
 async def _место_пары_тихо(rec: dict) -> None:
@@ -1866,8 +1892,9 @@ async def _after_create(col: str, rec: dict) -> None:
                     "photo": rec.get("note_thumb")
                     or attachments_cover_photo(rec.get("attachments")) or "",
                     "peaks": (rec.get("voice_peaks") or "") if rec.get("voice_url") else ""})
-    elif kind == "memory":
+    elif kind == "points":
         _места_кэш.pop(rec.get("group_id") or "", None)
+    elif kind == "memory":
         if not rec.get("deleted"):
             _count(rec.get("group_id") or "", +1, field="memories_count")
             имя = rec.get("author_name") or ""
@@ -1929,9 +1956,10 @@ async def _after_update(col: str, rec: dict) -> None:
         await _место_пары_тихо(rec)
         return
 
-    # Воспоминание поправили (могли поставить место) — места пары заново.
-    if kind == "memory":
+    # Точку поправили (место, зона, кто, о чём сообщать) — точки пары заново.
+    if kind == "points":
         _места_кэш.pop(rec.get("group_id") or "", None)
+        return
 
     # Дату поправили (день, повтор, напоминания) — будильники ставятся заново.
     if kind == "date":
@@ -1973,6 +2001,7 @@ def _after_delete(col: str, rec: dict) -> None:
         _count(rec.get("group_id") or "", -1)
     elif kind == "memory":
         _count(rec.get("group_id") or "", -1, field="memories_count")
+    elif kind == "points":
         _места_кэш.pop(rec.get("group_id") or "", None)
     elif kind == "date":
         asyncio.get_running_loop().create_task(_даты_снять(rec.get("id") or ""))

@@ -351,15 +351,15 @@ def _cover(kind, lang, ctx, look):
             "link": ОТКРЫТЬ + "map",
         }
 
-    # Партнёр пришёл в место из ваших воспоминаний (TOG-7): обложка — фото
-    # той записи (секретное, «18+» и капсула — без фото, как у воспоминаний).
+    # Наши точки (TOG-7): «Аня пришла: Дом». Картинка — значок точки.
     if kind == "place_arrive":
+        значок = (ctx.get("symbol") or "").strip() or "location_on"
         return base | {
             "kicker": f"{пуш('c_map', lang)} · {имя}",
-            "title": title or пуш("place_title", lang).replace("{name}", имя),
-            "body": body or пуш("place_body", lang),
-            "tone": "memory",
-            "art": _обложка_записи(ctx),
+            "title": title or имя,
+            "body": body or пуш("point_body", lang),
+            "tone": "date",
+            "art": {"symbol": значок},
             "actions": _кнопки(lang, ("open", "a_open", "map")),
             "link": ОТКРЫТЬ + "map",
         }

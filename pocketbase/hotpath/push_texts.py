@@ -157,17 +157,43 @@ English»). Теперь приложение кладёт код языка в 
         "fr": "Ouvre l’app et renvoie-la", "es": "Abre la app y devuélvela", "it": "Apri l’app e rilanciala",
         "pt": "Abra o app e jogue de volta", "zh": "打开应用扔回去", "uk": "Відкрий і кинь у відповідь",
     },
-    # Совместная карта (TOG-7, 12.12.2026): партнёр пришёл в место из ваших
-    # воспоминаний. Текст пуша — название воспоминания и места; без них — это.
-    "place_title": {
-        "ru": "{name} в вашем месте", "en": "{name} is at your place", "de": "{name} ist an eurem Ort",
-        "fr": "{name} est à votre endroit", "es": "{name} está en vuestro lugar", "it": "{name} è nel vostro posto",
-        "pt": "{name} está no lugar de vocês", "zh": "{name} 在你们的地方", "uk": "{name} у вашому місці",
+    # Наши точки (TOG-7, 12.12.2026): «Аня пришла: Дом». Род — по полю
+    # `users.gender`; без пола — нейтрально («на месте», «уже не здесь»).
+    "point_in_f": {
+        "ru": "{name} пришла: {point}", "en": "{name} arrived: {point}", "de": "{name} ist angekommen: {point}",
+        "fr": "{name} est arrivée : {point}", "es": "{name} llegó: {point}", "it": "{name} è arrivata: {point}",
+        "pt": "{name} chegou: {point}", "zh": "{name} 到了：{point}", "uk": "{name} прийшла: {point}",
     },
-    "place_body": {
-        "ru": "Место из ваших воспоминаний", "en": "A place from your memories", "de": "Ein Ort aus euren Erinnerungen",
-        "fr": "Un lieu de vos souvenirs", "es": "Un lugar de vuestros recuerdos", "it": "Un posto dei vostri ricordi",
-        "pt": "Um lugar das memórias de vocês", "zh": "你们回忆里的地方", "uk": "Місце з ваших спогадів",
+    "point_in_m": {
+        "ru": "{name} пришёл: {point}", "en": "{name} arrived: {point}", "de": "{name} ist angekommen: {point}",
+        "fr": "{name} est arrivé : {point}", "es": "{name} llegó: {point}", "it": "{name} è arrivato: {point}",
+        "pt": "{name} chegou: {point}", "zh": "{name} 到了：{point}", "uk": "{name} прийшов: {point}",
+    },
+    "point_in_x": {
+        "ru": "{name} на месте: {point}", "en": "{name} is at {point}", "de": "{name} ist da: {point}",
+        "fr": "{name} est là : {point}", "es": "{name} está en {point}", "it": "{name} è qui: {point}",
+        "pt": "{name} está em {point}", "zh": "{name} 在 {point}", "uk": "{name} на місці: {point}",
+    },
+    "point_out_f": {
+        "ru": "{name} ушла: {point}", "en": "{name} left: {point}", "de": "{name} ist gegangen: {point}",
+        "fr": "{name} est partie : {point}", "es": "{name} se fue: {point}", "it": "{name} è uscita: {point}",
+        "pt": "{name} saiu: {point}", "zh": "{name} 离开了：{point}", "uk": "{name} пішла: {point}",
+    },
+    "point_out_m": {
+        "ru": "{name} ушёл: {point}", "en": "{name} left: {point}", "de": "{name} ist gegangen: {point}",
+        "fr": "{name} est parti : {point}", "es": "{name} se fue: {point}", "it": "{name} è uscito: {point}",
+        "pt": "{name} saiu: {point}", "zh": "{name} 离开了：{point}", "uk": "{name} пішов: {point}",
+    },
+    "point_out_x": {
+        "ru": "{name} уже не здесь: {point}", "en": "{name} has left {point}", "de": "{name} ist nicht mehr da: {point}",
+        "fr": "{name} n’est plus là : {point}", "es": "{name} ya no está en {point}", "it": "{name} non è più qui: {point}",
+        "pt": "{name} não está mais em {point}", "zh": "{name} 已离开 {point}", "uk": "{name} вже не тут: {point}",
+    },
+    "point_body": {
+        "ru": "Наша точка на совместной карте", "en": "Our point on the shared map",
+        "de": "Unser Punkt auf der gemeinsamen Karte", "fr": "Notre point sur la carte partagée",
+        "es": "Nuestro punto en el mapa compartido", "it": "Il nostro punto sulla mappa condivisa",
+        "pt": "Nosso ponto no mapa compartilhado", "zh": "共享地图上我们的点", "uk": "Наша точка на спільній карті",
     },
     # Совместная карта (12.12.2026): партнёр просит показать, где ты.
     "live_ask_title": {
