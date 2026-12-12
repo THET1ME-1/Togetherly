@@ -61,6 +61,56 @@ void main() {
       expect(seen, {for (final t in kQuizTypes[QuizKind.fight]!) t: 6});
     });
 
+    // Новые тесты 12.12.2026 (просьба людей: стресс и поддержка, прикосновения,
+    // как проявляется любовь): та же форма пар, что у ссор.
+    for (final kind in [QuizKind.support, QuizKind.touch, QuizKind.show]) {
+      test('${kind.name}: 15 пар, каждый тип ровно 6 раз', () {
+        final qs = quizQuestions(kind, 'ru');
+        expect(qs, hasLength(15));
+        final seen = <String, int>{};
+        for (final q in qs) {
+          expect(q.options, hasLength(2));
+          expect(q.options.first.score.keys.single, isNot(q.options.last.score.keys.single),
+              reason: 'в паре два разных типа');
+          for (final o in q.options) {
+            seen[o.score.keys.single] = (seen[o.score.keys.single] ?? 0) + 1;
+          }
+        }
+        expect(seen, {for (final t in kQuizTypes[kind]!) t: 6});
+      });
+
+      test('${kind.name}: «Вместе» есть для любой пары типов', () {
+        final types = kQuizTypes[kind]!;
+        for (final lang in ['ru', 'en', 'uk']) {
+          expect(quizTitle(kind, lang), isNotEmpty);
+          expect(quizHint(kind, lang), isNotEmpty);
+          for (final t in types) {
+            expect(quizTypeTitle(kind, t, lang), isNotEmpty, reason: '$kind $t $lang');
+            expect(quizTypeText(kind, t, lang), isNotEmpty, reason: '$kind $t $lang');
+          }
+          final texts = <String>{};
+          for (final a in types) {
+            for (final b in types) {
+              final text = quizPairText(kind, a, b, lang);
+              expect(text, isNotEmpty, reason: '$kind $a/$b $lang');
+              expect(text, isNot(contains('null')));
+              texts.add(text);
+            }
+          }
+          // Каждое сочетание говорит своё: иначе разница типов не видна.
+          expect(texts, hasLength(types.length * types.length), reason: '$kind $lang');
+        }
+      });
+
+      test('${kind.name}: имя влезает в поле сервера', () {
+        expect(kind.name.length, lessThanOrEqualTo(20));
+      });
+    }
+
+    test('поддержка: в тесте есть совет, рядом и время одному', () {
+      expect(kQuizTypes[QuizKind.support], containsAll(['advice', 'near', 'space']));
+    });
+
     test('похожи: 15 вопросов «или-или»', () {
       final qs = quizQuestions(QuizKind.alike, 'ru');
       expect(qs, hasLength(15));
@@ -113,7 +163,8 @@ void main() {
             for (var v = 0; v < quizVariantCount(kind, s); v++) {
               final q = quizQuestions(kind, lang, round: List.filled(slots, 0)..[s] = v)[s];
               // У пар «что ближе» вопрос один на всех, повторяться нельзя ответам.
-              final texts = {QuizKind.lang, QuizKind.fight, QuizKind.alike}.contains(kind)
+              final texts = {QuizKind.lang, QuizKind.fight, QuizKind.alike, QuizKind.support, QuizKind.touch, QuizKind.show}
+                      .contains(kind)
                   ? [for (final o in q.options) o.text]
                   : kind == QuizKind.attach
                       ? [q.text]
@@ -251,6 +302,16 @@ void main() {
       for (final t in kQuizTypes[QuizKind.fight]!) {
         expect(quizPairText(QuizKind.fight, 'avoid', t, 'ru'), isNotEmpty);
       }
+    });
+
+    test('поддержка: кто везде выбирает побыть одному, получает «space»', () {
+      final qs = quizQuestions(QuizKind.support, 'ru');
+      final answers = [
+        for (final q in qs) q.options.indexWhere((o) => o.score.containsKey('space')).clamp(0, 1),
+      ];
+      final r = scoreQuiz(QuizKind.support, answers);
+      expect(r.type, 'space');
+      expect(r.scores['space'], 1.0);
     });
 
     test('животное: побеждает доля, а не штуки', () {

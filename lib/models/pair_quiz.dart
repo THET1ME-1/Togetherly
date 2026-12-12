@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart' show sha256;
 
+part 'pair_quiz_more.dart';
+
 /// Тесты для пары (06.11.2026, опрос в канале: 79% за новые тесты).
 ///
 /// Пять тестов по 15 вопросов, каждый проходит человек сам, общий итог пары
@@ -15,10 +17,16 @@ import 'package:crypto/crypto.dart' show sha256;
 ///     Своего типа у человека нет, поэтому тип один (`done`), а в `scores`
 ///     лежат сами ответы: ключ вопроса → 0 или 1.
 ///
+/// С 12.12.2026 ещё три, по просьбам людей (`pair_quiz_more.dart`):
+///   * «Как вас поддержать» — что нужно, когда тяжело;
+///   * «Любимые прикосновения» — какие касания приятнее;
+///   * «Как вы проявляете любовь» — как отдаёте, а не получаете.
+/// Записи новых видов старые сборки пропускают: `fromJson` даёт null.
+///
 /// Вопросы и тексты свои. Языки — русский, английский и украинский, остальные
 /// получают английский: контента много, а люди приложения в основном
 /// русскоязычные.
-enum QuizKind { lang, attach, animal, fight, alike }
+enum QuizKind { lang, attach, animal, fight, alike, support, touch, show }
 
 /// Типы результата каждого теста, порядок задаёт и разбор ничьей.
 const Map<QuizKind, List<String>> kQuizTypes = {
@@ -27,6 +35,9 @@ const Map<QuizKind, List<String>> kQuizTypes = {
   QuizKind.animal: ['cat', 'dog', 'hedgehog', 'otter', 'fox', 'bear', 'penguin', 'koala'],
   QuizKind.fight: ['push', 'yield', 'avoid', 'trade', 'solve'],
   QuizKind.alike: ['done'],
+  QuizKind.support: ['listen', 'advice', 'help', 'near', 'space'],
+  QuizKind.touch: ['hug', 'hands', 'cuddle', 'stroke', 'kiss'],
+  QuizKind.show: ['words', 'time', 'gifts', 'acts', 'touch'],
 };
 
 class QuizOption {
@@ -92,6 +103,7 @@ final Map<QuizKind, Map<String, String>> _titles = {
   QuizKind.animal: _m('Какое ты животное', 'Which animal are you', 'Яка ти тварина'),
   QuizKind.fight: _m('Как вы ссоритесь', 'How you argue', 'Як ви сваритеся'),
   QuizKind.alike: _m('Насколько вы похожи', 'How alike you are', 'Наскільки ви схожі'),
+  ..._moreTitles,
 };
 
 final Map<QuizKind, Map<String, String>> _intros = {
@@ -120,6 +132,7 @@ final Map<QuizKind, Map<String, String>> _intros = {
     'Fifteen quick either-or picks. Answer about yourself. Your partner gets the same questions, and at the end you’ll see your match score and where you differ.',
     'П’ятнадцять швидких «або-або». Відповідайте про себе. Партнерові дістануться ті самі питання, а наприкінці ви побачите, на скільки відсотків збіглися і в чому різні.',
   ),
+  ..._moreIntros,
 };
 
 final Map<QuizKind, Map<String, String>> _hints = {
@@ -130,6 +143,7 @@ final Map<QuizKind, Map<String, String>> _hints = {
       'Ваш стиль у суперечці й правило на наступний раз'),
   QuizKind.alike: _m('Пятнадцать «или-или» и процент совпадения', 'Fifteen either-or picks and a match score',
       'П’ятнадцять «або-або» і відсоток збігу'),
+  ..._moreHints,
 };
 
 /// Подписи экрана теста.
@@ -1125,8 +1139,8 @@ int quizSlotCount(QuizKind kind) => switch (kind) {
       QuizKind.lang => _langPairs.length,
       QuizKind.attach => _attachItems.length,
       QuizKind.animal => _animalQs.length,
-      QuizKind.fight => _fightSlots.length,
       QuizKind.alike => _alikeSlots.length,
+      QuizKind.fight || QuizKind.support || QuizKind.touch || QuizKind.show => _pairTests[kind]!.$2.length,
     };
 
 /// Сколько вариантов у слота [slot], основной вариант тоже считается.
@@ -1134,8 +1148,8 @@ int quizVariantCount(QuizKind kind, int slot) => switch (kind) {
       QuizKind.lang => 1 + _langExtra[slot].length,
       QuizKind.attach => 1 + _attachExtra[slot].length,
       QuizKind.animal => 1 + _animalExtra[slot].length,
-      QuizKind.fight => _fightSlots[slot].$3.length,
       QuizKind.alike => _alikeSlots[slot].length,
+      QuizKind.fight || QuizKind.support || QuizKind.touch || QuizKind.show => _pairTests[kind]!.$2[slot].$3.length,
     };
 
 /// Набор по ключам вопросов (`alike_3_2`), например из ответов партнёра:
@@ -1200,11 +1214,12 @@ List<QuizQuestion> quizQuestions(QuizKind kind, String lang, {List<int>? round})
               ),
           ]),
       ],
-    QuizKind.fight => [
-        for (var i = 0; i < _fightSlots.length; i++)
-          QuizQuestion('fight_${i}_${v(i)}', _t(_fightQ, lang), [
-            QuizOption(_t(_fightSlots[i].$3[v(i)].$1, lang), {_fightSlots[i].$1: 1}),
-            QuizOption(_t(_fightSlots[i].$3[v(i)].$2, lang), {_fightSlots[i].$2: 1}),
+    // Пары «что ближе»: ссоры и три теста 12.12.2026 — одна форма.
+    QuizKind.fight || QuizKind.support || QuizKind.touch || QuizKind.show => [
+        for (var i = 0; i < _pairTests[kind]!.$2.length; i++)
+          QuizQuestion('${kind.name}_${i}_${v(i)}', _t(_pairTests[kind]!.$1, lang), [
+            QuizOption(_t(_pairTests[kind]!.$2[i].$3[v(i)].$1, lang), {_pairTests[kind]!.$2[i].$1: 1}),
+            QuizOption(_t(_pairTests[kind]!.$2[i].$3[v(i)].$2, lang), {_pairTests[kind]!.$2[i].$2: 1}),
           ]),
       ],
     QuizKind.alike => [
@@ -1415,6 +1430,7 @@ const Map<String, String> kAnimalEmoji = {
       QuizKind.animal => _animalTypes[type],
       QuizKind.fight => _fightTypes[type],
       QuizKind.alike => _alikeTypes[type],
+      QuizKind.support || QuizKind.touch || QuizKind.show => _moreTypeEntry(kind, type),
     };
 
 String quizTypeTitle(QuizKind kind, String type, String lang) {
@@ -1476,6 +1492,8 @@ String quizPairText(QuizKind kind, String mine, String theirs, String lang) {
       return pick('В следующей ссоре вам поможет $a, а партнёру — $b.',
           'Next time you argue, $a will help you, and $b will help your partner.',
           'У наступній сварці вам допоможе $a, а партнерові — $b.');
+    case QuizKind.support || QuizKind.touch || QuizKind.show:
+      return _morePairText(kind, mine, theirs, lang);
     case QuizKind.alike:
       return pick('Ответили оба. Пройдите тест заново, чтобы сравнить ответы.', 'You’ve both answered. Take the test again to compare.',
           'Відповіли обоє. Пройдіть тест знову, щоб порівняти відповіді.');

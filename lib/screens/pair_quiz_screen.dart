@@ -591,6 +591,9 @@ class _PairTestsScreenState extends State<PairTestsScreen> {
     QuizKind.animal: Icons.pets_rounded,
     QuizKind.fight: Icons.bolt_rounded,
     QuizKind.alike: Icons.compare_arrows_rounded,
+    QuizKind.support: Icons.support_rounded,
+    QuizKind.touch: Icons.back_hand_rounded,
+    QuizKind.show: Icons.volunteer_activism_rounded,
   };
 
   @override
