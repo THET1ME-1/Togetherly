@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../dict_strings.dart' show trKey;
 import '../../../models/chat_attachment.dart';
@@ -19,49 +24,183 @@ Uri mapsLinkFor(double lat, double lng, String label, {required bool ios}) {
       : Uri.parse('geo:$lat,$lng?q=$q');
 }
 
-/// Карта в пузыре: без жестов, в цветах темы, своим слоем перерисовки —
-/// при прокрутке ленты она только сдвигается, а не рисуется заново.
-class PlaceMap extends StatelessWidget {
-  const PlaceMap({super.key, required this.center, this.marker, this.height = 150});
+/// Имя снимка карты: точка (до ~1 м), палитра темы, размер в пикселях.
+String placeSnapKey(LatLng c, String palette, int w, int h) =>
+    '${c.latitude.toStringAsFixed(5)}_${c.longitude.toStringAsFixed(5)}_${palette}_${w}x$h';
+
+/// Снимок с картой, а не пустой фон: плитки успели лечь, если на кадре
+/// набралось хотя бы с десяток разных цветов.
+bool snapLooksDrawn(Uint8List rgba, {int step = 97}) {
+  final seen = <int>{};
+  for (var i = 0; i + 3 < rgba.length; i += step * 4) {
+    seen.add((rgba[i] >> 3) << 10 | (rgba[i + 1] >> 3) << 5 | (rgba[i + 2] >> 3));
+    if (seen.length >= 10) return true;
+  }
+  return false;
+}
+
+/// Карта в пузыре — без жестов, в цветах темы.
+///
+/// Векторная карта дорога каждый кадр, а лента её только двигает, поэтому
+/// карта точки рисуется один раз: через несколько секунд после появления с
+/// неё снимается картинка (`cache/map_snaps`, по точке, палитре и размеру),
+/// и дальше пузырь показывает её. Булавка рисуется поверх — снимок без неё.
+/// Живое место ([follow]) двигает одну и ту же карту за точкой, не
+/// пересоздавая её.
+class PlaceMap extends StatefulWidget {
+  const PlaceMap({super.key, required this.center, this.marker, this.height = 150, this.follow = false});
 
   final LatLng center;
   final Widget? marker;
   final double height;
+  final bool follow;
 
   /// В тестах вместо карты — заливка: плиткам нужна сеть.
   @visibleForTesting
   static bool debugNoMap = false;
 
+  static final Set<String> _onDisk = {};
+
+  @override
+  State<PlaceMap> createState() => _PlaceMapState();
+}
+
+class _PlaceMapState extends State<PlaceMap> {
+  final _boundary = GlobalKey();
+  final _map = MapController();
+  bool _mapReady = false;
+  String _key = '';
+  String? _snapPath;
+  Timer? _shot;
+  int _tries = 0;
+
+  @override
+  void didUpdateWidget(PlaceMap old) {
+    super.didUpdateWidget(old);
+    if (widget.follow && _mapReady && old.center != widget.center) {
+      _map.move(widget.center, _map.camera.zoom);
+    }
+  }
+
+  @override
+  void dispose() {
+    _shot?.cancel();
+    super.dispose();
+  }
+
+  Future<File> _file(String key) async =>
+      File('${(await getTemporaryDirectory()).path}/map_snaps/$key.png');
+
+  /// Есть ли уже снимок этой карты; нет — снять, когда плитки лягут.
+  Future<void> _prepare(String key) async {
+    if (key == _key) return;
+    _key = key;
+    _snapPath = null;
+    _shot?.cancel();
+    final f = await _file(key);
+    if (!mounted || key != _key) return;
+    if (PlaceMap._onDisk.contains(key) || await f.exists()) {
+      PlaceMap._onDisk.add(key);
+      setState(() => _snapPath = f.path);
+      return;
+    }
+    _tries = 0;
+    _schedule();
+  }
+
+  void _schedule() {
+    _shot?.cancel();
+    _shot = Timer(Duration(milliseconds: 3500 + _tries * 3000), _capture);
+  }
+
+  Future<void> _capture() async {
+    final key = _key;
+    final ro = _boundary.currentContext?.findRenderObject();
+    if (!mounted || ro is! RenderRepaintBoundary) return;
+    try {
+      final image = await ro.toImage(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+      final raw = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (raw == null || !snapLooksDrawn(raw.buffer.asUint8List())) {
+        image.dispose();
+        // Плитки ещё не легли (или нет сети) — ещё две попытки, потом живая
+        // карта так и остаётся до следующего показа.
+        if (++_tries < 3 && mounted) _schedule();
+        return;
+      }
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (png == null) return;
+      final f = await _file(key);
+      await f.parent.create(recursive: true);
+      await f.writeAsBytes(png.buffer.asUint8List(), flush: true);
+      PlaceMap._onDisk.add(key);
+      if (mounted && key == _key) setState(() => _snapPath = f.path);
+    } catch (_) {
+      // Снимок не вышел — карта остаётся живой, ничего не ломается.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final pin = marker ?? Icon(Icons.location_on_rounded, size: 38, color: cs.primary);
-    return SizedBox(
-      height: height,
-      child: RepaintBoundary(
-        child: IgnorePointer(
-          child: debugNoMap
-              ? Stack(children: [
-                  Positioned.fill(child: ColoredBox(color: cs.surfaceContainerHigh)),
-                  Center(child: pin),
-                ])
-              : FlutterMap(
-                  key: ValueKey('${center.latitude},${center.longitude}'),
-                  options: MapOptions(
-                    initialCenter: center,
-                    initialZoom: 15,
-                    backgroundColor: mapBackground(context.appTheme),
-                    interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
-                  ),
-                  children: [
-                    ThemedMapLayer(theme: context.appTheme),
-                    MarkerLayer(markers: [
-                      Marker(point: center, width: 44, height: 44, alignment: Alignment.topCenter, child: pin),
-                    ]),
-                  ],
-                ),
-        ),
+    final pin = widget.marker ?? Icon(Icons.location_on_rounded, size: 38, color: cs.primary);
+    // Остриё булавки — в центре карты; свой значок (точка живого места)
+    // стоит центром.
+    final overlay = IgnorePointer(
+      child: Center(
+        child: widget.marker == null ? Transform.translate(offset: const Offset(0, -19), child: pin) : pin,
       ),
+    );
+    if (PlaceMap.debugNoMap) {
+      return SizedBox(
+        height: widget.height,
+        child: Stack(children: [Positioned.fill(child: ColoredBox(color: cs.surfaceContainerHigh)), overlay]),
+      );
+    }
+    final t = context.appTheme;
+    return SizedBox(
+      height: widget.height,
+      child: LayoutBuilder(builder: (context, box) {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        if (!widget.follow) {
+          final key = placeSnapKey(widget.center, MapTiles.paletteOf(t).key,
+              (box.maxWidth * dpr).round(), (widget.height * dpr).round());
+          if (key != _key) WidgetsBinding.instance.addPostFrameCallback((_) => _prepare(key));
+        }
+        final snap = _snapPath;
+        final base = snap != null && !widget.follow
+            ? Image.file(File(snap), fit: BoxFit.cover, gaplessPlayback: true,
+                errorBuilder: (_, _, _) {
+                  // Снимок стёрли очисткой памяти — снять заново.
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    PlaceMap._onDisk.remove(_key);
+                    if (mounted) {
+                      setState(() {
+                        _snapPath = null;
+                        _key = '';
+                      });
+                    }
+                  });
+                  return ColoredBox(color: mapBackground(t));
+                })
+            : RepaintBoundary(
+                key: _boundary,
+                child: IgnorePointer(
+                  child: FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      initialCenter: widget.center,
+                      initialZoom: 15,
+                      backgroundColor: mapBackground(t),
+                      interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+                      onMapReady: () => _mapReady = true,
+                    ),
+                    children: [ThemedMapLayer(theme: t)],
+                  ),
+                ),
+              );
+        return Stack(fit: StackFit.expand, children: [base, overlay]);
+      }),
     );
   }
 }
@@ -203,11 +342,13 @@ class _LiveBubbleState extends State<LiveBubble> {
             borderRadius: BorderRadius.circular(16),
             child: PlaceMap(
               center: at,
+              // Пока делится — карта едет за точкой; срок вышел — обычный
+              // снимок последней точки.
+              follow: live,
               marker: Container(
                 key: ValueKey('live-point-${at.latitude},${at.longitude}'),
                 width: 22,
                 height: 22,
-                margin: const EdgeInsets.only(top: 11),
                 decoration: BoxDecoration(
                   color: live ? liveInk : cs.outline,
                   shape: BoxShape.circle,

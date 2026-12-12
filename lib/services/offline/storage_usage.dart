@@ -126,7 +126,7 @@ class StorageUsage {
       case StorageBucket.media:
         return [p.join(temp, OfflineMediaCacheManager.key)];
       case StorageBucket.chatFiles:
-        return [p.join(temp, 'chat_files')];
+        return [p.join(temp, 'chat_files'), p.join(temp, 'map_snaps')];
     }
   }
 
@@ -150,8 +150,11 @@ class StorageUsage {
       case StorageBucket.chatFiles:
         // Своя папка без базы записей — стирается целиком. Неотправленные
         // файлы лежат в другой (`chat_outbox`) и не трогаются.
-        final dir = Directory(p.join((await getTemporaryDirectory()).path, 'chat_files'));
-        if (await dir.exists()) await dir.delete(recursive: true);
+        final temp = (await getTemporaryDirectory()).path;
+        for (final name in ['chat_files', 'map_snaps']) {
+          final dir = Directory(p.join(temp, name));
+          if (await dir.exists()) await dir.delete(recursive: true);
+        }
     }
   }
 }

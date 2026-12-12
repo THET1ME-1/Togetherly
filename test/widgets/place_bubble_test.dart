@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,17 @@ void main() {
     ));
     await t.pump();
   }
+
+  test('снимок карты: имя по точке, палитре, размеру; пустой кадр не берётся', () {
+    expect(placeSnapKey(const LatLng(47.024512, 28.832311), 'pink', 600, 450), '47.02451_28.83231_pink_600x450');
+    final flat = Uint8List(4 * 10000)..fillRange(0, 4 * 10000, 200);
+    expect(snapLooksDrawn(flat), isFalse);
+    final drawn = Uint8List(4 * 10000);
+    for (var i = 0; i < drawn.length; i++) {
+      drawn[i] = (i * 37) % 256;
+    }
+    expect(snapLooksDrawn(drawn), isTrue);
+  });
 
   test('ссылка в карты: точка и подпись', () {
     final u = mapsLinkFor(47.0245, 28.8323, 'Кофейня', ios: false);
