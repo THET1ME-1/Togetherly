@@ -57,8 +57,9 @@ void main() {
     expect(find.text('Аня'), findsOneWidget);
     expect(find.textContaining('2 из 3'), findsOneWidget);
     expect(find.text('Вот что нашли на рынке'), findsOneWidget);
+    // Действия — значками, как низ воспоминания; подписи во всплывающих подсказках.
     for (final a in ['Ответить', 'Сохранить', 'В воспоминания', 'Поделиться']) {
-      expect(find.text(a), findsOneWidget);
+      expect(find.byTooltip(a), findsOneWidget);
     }
   });
 
@@ -75,7 +76,7 @@ void main() {
   testWidgets('«Ответить» закрывает и отвечает', (t) async {
     var replied = 0;
     await open(t, onReply: () => replied++);
-    await t.tap(find.text('Ответить'));
+    await t.tap(find.byTooltip('Ответить'));
     await t.pumpAndSettle();
     expect(replied, 1);
     expect(find.text('Аня'), findsNothing);
