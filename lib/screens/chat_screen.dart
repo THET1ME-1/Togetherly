@@ -45,6 +45,16 @@ import '../widgets/chat/bottom_stick.dart';
 import '../widgets/chat/pinned_bar.dart';
 import '../widgets/chat/send_mic_button.dart';
 import '../widgets/chat/chat_haptics.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/chat_attachment.dart';
+import '../services/chat/chat_attach_flow.dart';
+import '../services/chat/chat_limits.dart';
+import '../services/chat/picked_media.dart';
+import '../utils/safe_pick.dart';
+import '../widgets/chat/attach/attach_sheet.dart';
+import '../widgets/chat/attach/album_grid.dart';
+import 'chat/attach_preview_screen.dart';
 import '../widgets/chat/composer/chat_composer_bar.dart';
 import '../dict_strings.dart' show trKey;
 import '../widgets/chat/voice_bubble.dart';
@@ -215,6 +225,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Прикреплённый к набираемому сообщению пин.
   Memory? _attachedPin;
+
+  /// Лист скрепки открыт — скрепка стоит крестиком.
+  bool _attachOpen = false;
 
   /// Оформление сообщений живёт дольше экрана: выбранная мордочка, цвета и
   /// положение лица восстанавливаются при следующем заходе в чат. Раньше всё
@@ -1538,20 +1551,7 @@ class _ChatScreenState extends State<ChatScreen> {
           pinThumb: pin != null ? _memoryThumb(pin) : null,
           replyToId: reply?.id,
           replyToName: reply?.name,
-          replyToText: reply == null
-              ? null
-              : (reply.deleted
-                    ? LocaleService.current.chatDeletedPlaceholder
-                    // Текста у голосового нет: в цитате подписываем его словом
-                    // и длительностью, иначе ответ выглядел бы пустым.
-                    : (reply.isVoice
-                          ? ChatService.voiceQuote(
-                              reply,
-                              LocaleService.current.voiceMessage,
-                            )
-                          : (reply.text.isNotEmpty
-                                ? reply.text
-                                : (reply.pinTitle ?? '📌')))),
+          replyToText: reply == null ? null : _replyQuoteText(reply),
           face: _selectedFace?.name, // выбранное автором лицо (липкое)
           color: _selectedColor?.toARGB32(),
           textColor: _selectedTextColor?.toARGB32(),
@@ -1578,6 +1578,150 @@ class _ChatScreenState extends State<ChatScreen> {
       _sending = false;
     }
   }
+
+  /// Текст цитаты в ответе. У голосового текста нет — подписываем его словом
+  /// и длительностью, иначе ответ выглядел бы пустым.
+  String _replyQuoteText(ChatMsg reply) {
+    if (reply.deleted) return LocaleService.current.chatDeletedPlaceholder;
+    if (reply.isVoice) {
+      return ChatService.voiceQuote(reply, LocaleService.current.voiceMessage);
+    }
+    return reply.text.isNotEmpty ? reply.text : (reply.pinTitle ?? '📌');
+  }
+
+  // ── Скрепка: фото и видео ──────────────────────────────────────────────────
+
+  /// Лист скрепки. Пока он открыт, скрепка повёрнута крестиком.
+  Future<void> _openAttach() async {
+    if (_recording || _attachOpen) return;
+    FocusScope.of(context).unfocus();
+    final cs = ProfileTheme.themeFor(_t).colorScheme;
+    setState(() => _attachOpen = true);
+    final choice = await showAttachSheet(
+      context,
+      partnerName: widget.pairData.partnerDisplayName,
+      scheme: cs,
+    );
+    if (!mounted) return;
+    setState(() => _attachOpen = false);
+    switch (choice) {
+      case AttachChoice.photos:
+        await _attachFromGallery();
+      case AttachChoice.camera:
+        await _attachFromCamera();
+      case AttachChoice.memory:
+        _triggerPinPicker();
+      case AttachChoice.file:
+        await _attachFile();
+      case AttachChoice.place:
+        await _attachPlace();
+      case AttachChoice.song:
+        await _attachSong();
+      case null:
+        break;
+    }
+  }
+
+  /// Описать выбранное системным окном и отсеять видео длиннее предела.
+  Future<List<PickedMedia>> _describe(List<XFile> files) async {
+    final described = await Future.wait([
+      for (final f in files) describePicked(f.path, name: f.name, mime: f.mimeType),
+    ]);
+    final media = described.whereType<PickedMedia>().toList();
+    final limits = await ChatLimits.instance.get();
+    final r = dropTooLong(media, videoMinutes: limits.videoMin);
+    if (r.dropped > 0) {
+      ChatHaptics.error();
+      _toast(trKey('ca.videoTooLong').replaceAll('{min}', '${limits.videoMin}'));
+    }
+    return r.kept;
+  }
+
+  /// Системное окно выбора — без доступа ко всей галерее, как в
+  /// воспоминаниях: человек отдаёт только то, что выбрал.
+  Future<List<PickedMedia>> _pickMedia(int limit) async {
+    if (limit <= 0) return const [];
+    final files = await safePick(
+      () => limit == 1
+          ? ImagePicker().pickMedia(requestFullMetadata: false).then((f) => f == null ? null : [f])
+          : ImagePicker().pickMultipleMedia(limit: limit, requestFullMetadata: false),
+    );
+    if (files == null || files.isEmpty) return const [];
+    return _describe(files.take(limit).toList());
+  }
+
+  Future<void> _attachFromGallery() async {
+    final media = await _pickMedia(kMaxVisualAttachments);
+    if (media.isEmpty || !mounted) return;
+    await _previewAndSend(media);
+  }
+
+  Future<void> _attachFromCamera() async {
+    final cs = ProfileTheme.themeFor(_t).colorScheme;
+    final video = await showCameraModeSheet(context, scheme: cs);
+    if (video == null || !mounted) return;
+    final limits = await ChatLimits.instance.get();
+    final file = await safePick(
+      () => video
+          ? ImagePicker().pickVideo(
+              source: ImageSource.camera,
+              maxDuration: Duration(minutes: limits.videoMin),
+            )
+          : ImagePicker().pickImage(source: ImageSource.camera, requestFullMetadata: false),
+    );
+    if (file == null || !mounted) return;
+    final media = await _describe([file]);
+    if (media.isEmpty || !mounted) return;
+    await _previewAndSend(media);
+  }
+
+  /// Окно перед отправкой и сама отправка: альбомом — одним сообщением,
+  /// иначе каждое отдельно; ответ цепляется к первому.
+  Future<void> _previewAndSend(List<PickedMedia> media) async {
+    final prefs = await SharedPreferences.getInstance();
+    final net = await Connectivity().checkConnectivity();
+    if (!mounted) return;
+    final quality = resolveChatQuality(
+      saved: prefs.getString(kChatQualityPrefsKey),
+      onMobile: net.contains(ConnectivityResult.mobile) && !net.contains(ConnectivityResult.wifi),
+    );
+    final res = await openAttachPreview(
+      context,
+      items: media,
+      quality: quality,
+      pickMore: _pickMedia,
+      scheme: ProfileTheme.themeFor(_t).colorScheme,
+    );
+    if (res == null || !mounted) return;
+    if (res.quality != quality) await prefs.setString(kChatQualityPrefsKey, res.quality.name);
+    final reply = _replyingTo;
+    setState(() => _replyingTo = null);
+    var first = true;
+    for (final batch in attachBatches(res.items, caption: res.caption, album: res.album)) {
+      final id = await _chat.sendAttachments(
+        groupId: _groupId,
+        senderName: widget.myDisplayName,
+        items: [for (final m in batch.items) pendingFromPicked(m)],
+        caption: batch.caption,
+        quality: res.quality,
+        spoiler: res.spoiler,
+        replyToId: first ? reply?.id : null,
+        replyToName: first ? reply?.name : null,
+        replyToText: first && reply != null ? _replyQuoteText(reply) : null,
+      );
+      if (id == null && mounted) {
+        _toast(LocaleService.current.chatSendFailed);
+        break;
+      }
+      first = false;
+    }
+    if (mounted) _jumpToBottom();
+  }
+
+  // Файл, место и песня — следующие задачи плана; пункты листа уже есть.
+  Future<void> _attachFile() async {}
+  Future<void> _attachPlace() async {}
+  Future<void> _attachSong() async {}
 
   String _hm(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -2207,6 +2351,133 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Цитата «в ответ на …» внутри бабла (имя + снимок текста оригинала).
   /// [fg] — цвет текста пузыря (авто-контраст или выбранный автором): цитата
   /// живёт ВНУТРИ пузыря, поэтому красится им, а не жёстко белым.
+  /// Время, «изменено», закреп, «к утру» и галочки под сообщением.
+  Widget _metaRow(ChatMsg msg, bool isMine, Color metaColor, {Color? readColor}) {
+    final s = LocaleService.current;
+    final read = msg.ts <= _partnerReadTs;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (msg.isPinned && !msg.deleted) ...[
+          Icon(Icons.push_pin_rounded, size: 11, color: metaColor),
+          const SizedBox(width: 3),
+        ],
+        if (msg.isEdited) ...[
+          Text(
+            s.chatEdited,
+            style: TextStyle(fontSize: 10, fontStyle: FontStyle.italic, color: metaColor),
+          ),
+          const SizedBox(width: 5),
+        ],
+        // «К утру»: вместо времени и галочек — когда придёт.
+        if (isMine && isHeld(msg.deliverAt)) ...[
+          Icon(Icons.schedule_rounded, size: 13, color: metaColor),
+          const SizedBox(width: 3),
+          Text(
+            trKey('chatScheduledAt').replaceAll('{t}', _formatDeliver(msg.deliverAt!)),
+            style: TextStyle(fontSize: 10, color: metaColor, fontWeight: FontWeight.w600),
+          ),
+        ] else ...[
+          Text(
+            _formatTime(msg.editedTs ?? msg.ts),
+            style: TextStyle(fontSize: 10, color: metaColor),
+          ),
+          if (isMine && !msg.deleted) ...[
+            const SizedBox(width: 4),
+            Icon(
+              read ? Icons.done_all_rounded : Icons.done_rounded,
+              size: 14,
+              color: read ? (readColor ?? const Color(0xFF8FD3FF)) : metaColor,
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  /// Пузырь с фото и видео: цитата ответа, альбом, подпись. Без подписи
+  /// время лежит на самом снимке тёмной плашкой — как в мессенджерах.
+  Widget _buildMediaContent(
+    ChatMsg msg,
+    List<ChatAttachment> media,
+    bool isMine,
+    Color fg,
+    Color metaColor,
+  ) {
+    final extra = _look == ChatLook.sticker ? kStickerInset : 0.0;
+    final bubbleMax = MediaQuery.sizeOf(context).width * (msg.reactions.isNotEmpty ? 0.6 : 0.72);
+    final albumW = (bubbleMax - 2 * (kMediaInset + extra)).clamp(160.0, 320.0);
+    final caption = msg.caption.trim();
+    final sending = isMine && media.any((a) => !a.isUploaded);
+    return SizedBox(
+      width: albumW,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (msg.replyToId != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+              child: _buildReplyQuote(msg, isMine, fg),
+            ),
+          Stack(
+            children: [
+              AlbumGrid(
+                key: ValueKey('album-${msg.id}'),
+                messageId: msg.id,
+                items: media,
+                width: albumW,
+                spoiler: msg.attachSpoiler,
+                sending: sending,
+                onOpen: (i) => _openAlbumItem(msg, media, i),
+                onCancel: () => _chat.cancelAttachments(msg.id),
+              ),
+              if (caption.isEmpty)
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(7, 3, 7, 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0x73000000),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: _metaRow(msg, isMine, Colors.white),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (caption.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+              child: MdMessageText(
+                caption,
+                style: TextStyle(color: fg, fontSize: 15, height: 1.25),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 3, 10, 2),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: _metaRow(msg, isMine, metaColor),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Касание плитки альбома. Просмотр всего альбома листанием — отдельной
+  /// задачей; до неё фото открывается в просмотре снимка.
+  void _openAlbumItem(ChatMsg msg, List<ChatAttachment> media, int index) {
+    final a = media[index];
+    if (a.kind != ChatAttachKind.photo || a.url.isEmpty) return;
+    openWidgetPhotoView(context, imageUrl: a.url, authorName: msg.name);
+  }
+
   Widget _buildReplyQuote(ChatMsg msg, bool isMine, Color fg) {
     // Цитата — вложенная карточка со своей подложкой и скруглением. В своём
     // пузыре подложка делается из цвета текста (он уже посчитан на контраст к
@@ -3241,8 +3512,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // Сообщение из одних эмодзи (1–3) рисуем крупно и БЕЗ пузыря (как в
     // мессенджерах). Не трогаем удалённые, с пином, ответом или своей мордочкой.
+    // Фото и видео сообщения — альбомом во весь пузырь.
+    final media = msg.deleted
+        ? const <ChatAttachment>[]
+        : [for (final a in msg.attachments) if (a.isVisual) a];
+
     final double? bigEmoji =
         (msg.deleted ||
+            msg.hasAttachments ||
             msg.pinId != null ||
             msg.replyToId != null ||
             expr != null)
@@ -3336,6 +3613,8 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ],
       );
+    } else if (media.isNotEmpty) {
+      content = _buildMediaContent(msg, media, isMine, fg, metaColor);
     } else if (bigEmoji != null) {
       // Крупные эмодзи + мета снизу. Цвета меты — серые (фон-то не пузырь).
       final meta = _t.textMuted;
@@ -3406,54 +3685,7 @@ class _ChatScreenState extends State<ChatScreen> {
               style: TextStyle(color: fg, fontSize: 15, height: 1.25),
             ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (msg.isPinned && !msg.deleted) ...[
-                Icon(Icons.push_pin_rounded, size: 11, color: metaColor),
-                const SizedBox(width: 3),
-              ],
-              if (msg.isEdited) ...[
-                Text(
-                  s.chatEdited,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontStyle: FontStyle.italic,
-                    color: metaColor,
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
-              // «К утру»: вместо времени и галочек — когда придёт.
-              if (isMine && isHeld(msg.deliverAt)) ...[
-                Icon(Icons.schedule_rounded, size: 13, color: metaColor),
-                const SizedBox(width: 3),
-                Text(
-                  trKey('chatScheduledAt')
-                      .replaceAll('{t}', _formatDeliver(msg.deliverAt!)),
-                  style: TextStyle(
-                      fontSize: 10, color: metaColor, fontWeight: FontWeight.w600),
-                ),
-              ] else ...[
-                Text(
-                  _formatTime(msg.editedTs ?? msg.ts),
-                  style: TextStyle(fontSize: 10, color: metaColor),
-                ),
-                if (isMine && !msg.deleted) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    msg.ts <= _partnerReadTs
-                        ? Icons.done_all_rounded
-                        : Icons.done_rounded,
-                    size: 14,
-                    color: msg.ts <= _partnerReadTs
-                        ? const Color(0xFF8FD3FF)
-                        : metaColor,
-                  ),
-                ],
-              ],
-            ],
-          ),
+          _metaRow(msg, isMine, metaColor),
         ],
       );
     }
@@ -3513,7 +3745,12 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           // С мордочкой — заметно больше воздуха вокруг текста, чтобы лицу было
           // куда встать; без неё — компактно (низ = padding + tailDrop 9).
-          padding: expr == null
+          // Альбом стоит почти вплотную к краю пузыря: рамка в 4 точки, как
+          // у фото в мессенджерах. Мордочке на фото места нет.
+          padding: media.isNotEmpty
+              ? EdgeInsets.fromLTRB(kMediaInset + extra, kMediaInset + extra,
+                  kMediaInset + extra, kMediaInset + low + extra)
+              : expr == null
               ? EdgeInsets.fromLTRB(14 + extra, 10 + extra, 14 + extra,
                   10 + low + extra)
               : EdgeInsets.fromLTRB(18 + extra, 22 + extra, 18 + extra,
@@ -3527,7 +3764,7 @@ class _ChatScreenState extends State<ChatScreen> {
         onLongPress: msg.deleted ? null : () => _showMessageMenu(msg),
         // Мордочка — оверлеем в выбранной автором позиции (доли 0..1), по
         // умолчанию низ-центр. IgnorePointer — чтобы не перехватывала тапы.
-        child: expr == null
+        child: expr == null || media.isNotEmpty
             ? core
             : Stack(
                 children: [
@@ -3942,13 +4179,11 @@ class _ChatScreenState extends State<ChatScreen> {
         capsuleColor: _recording && _voiceGesture == VoiceGesture.cancelling
             ? cs.errorContainer
             : null,
-        // Скрепка: лист вложений появится следующей задачей, пока —
-        // прикрепить воспоминание, как раньше.
         attachButton: ComposerAttachButton(
           scheme: cs,
-          open: false,
+          open: _attachOpen,
           tooltip: trKey('ca.attach'),
-          onTap: _triggerPinPicker,
+          onTap: _openAttach,
         ),
         field: TextField(
           controller: _controller,

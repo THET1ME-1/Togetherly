@@ -35,6 +35,12 @@ const Map<String, Map<String, String>> chatAttachStrings = {
   'ca.send': {'ru': 'Отправить', 'en': 'Send', 'pt': 'Enviar', 'it': 'Invia', 'es': 'Enviar', 'fr': 'Envoyer', 'de': 'Senden'},
   'ca.undo': {'ru': 'Отменить шаг', 'en': 'Undo', 'pt': 'Desfazer', 'it': 'Annulla', 'es': 'Deshacer', 'fr': 'Annuler', 'de': 'Rückgängig'},
   'ca.done': {'ru': 'Готово', 'en': 'Done', 'pt': 'Pronto', 'it': 'Fatto', 'es': 'Listo', 'fr': 'Terminé', 'de': 'Fertig'},
+  // Камера и пределы.
+  'ca.shootPhoto': {'ru': 'Фото', 'en': 'Photo', 'pt': 'Foto', 'it': 'Foto', 'es': 'Foto', 'fr': 'Photo', 'de': 'Foto'},
+  'ca.shootPhotoSub': {'ru': 'Один кадр', 'en': 'One shot', 'pt': 'Uma foto', 'it': 'Uno scatto', 'es': 'Una foto', 'fr': 'Une prise', 'de': 'Ein Bild'},
+  'ca.shootVideo': {'ru': 'Видео', 'en': 'Video', 'pt': 'Vídeo', 'it': 'Video', 'es': 'Vídeo', 'fr': 'Vidéo', 'de': 'Video'},
+  'ca.shootVideoSub': {'ru': 'Со звуком', 'en': 'With sound', 'pt': 'Com som', 'it': 'Con audio', 'es': 'Con sonido', 'fr': 'Avec le son', 'de': 'Mit Ton'},
+  'ca.videoTooLong': {'ru': 'Видео длиннее {min} минут не отправить, остальное готово', 'en': 'Videos over {min} minutes can’t be sent, the rest is ready', 'pt': 'Vídeos com mais de {min} minutos não podem ser enviados, o resto está pronto', 'it': 'I video oltre {min} minuti non si possono inviare, il resto è pronto', 'es': 'Los vídeos de más de {min} minutos no se pueden enviar, el resto está listo', 'fr': 'Les vidéos de plus de {min} minutes ne peuvent pas être envoyées, le reste est prêt', 'de': 'Videos über {min} Minuten lassen sich nicht senden, der Rest ist bereit'},
   // Альбом в ленте.
   'ca.tapToShow': {'ru': 'Коснись, чтобы открыть', 'en': 'Tap to reveal', 'pt': 'Toque para ver', 'it': 'Tocca per vedere', 'es': 'Toca para ver', 'fr': 'Touche pour voir', 'de': 'Tippen zum Anzeigen'},
   'ca.cancelSend': {'ru': 'Отменить отправку', 'en': 'Cancel sending', 'pt': 'Cancelar envio', 'it': 'Annulla invio', 'es': 'Cancelar envío', 'fr': 'Annuler l’envoi', 'de': 'Senden abbrechen'},
