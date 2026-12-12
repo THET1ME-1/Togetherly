@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:love_app/models/pair_point.dart';
+import 'package:love_app/screens/point_form_screen.dart';
+import 'package:love_app/services/locale_service.dart';
+import 'package:love_app/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Новая точка (TOG-7, макет «Наши точки»): всё выбирает человек — название,
+/// зону, чей приход, сообщать ли о приходе и уходе.
+void main() {
+  final saved = <PairPoint>[];
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    LocaleService.instance.setLanguage(AppLanguage.ru);
+    PointFormScreen.debugNoTiles = true;
+    PointFormScreen.debugSave = (p) async => saved.add(p);
+    saved.clear();
+  });
+  tearDown(() {
+    PointFormScreen.debugNoTiles = false;
+    PointFormScreen.debugSave = null;
+  });
+
+  Future<void> pump(WidgetTester t, {PairPoint? edit, double width = 390, double scale = 1}) async {
+    t.view.physicalSize = Size(width * 3, 844 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(size: Size(width, 844), textScaler: TextScaler.linear(scale)),
+        child: PointFormScreen(
+          groupId: 'g',
+          partnerUid: 'p1',
+          partnerName: 'Аня',
+          theme: AppThemes.newYear,
+          edit: edit,
+          start: const LatLng(47.0105, 28.8638),
+        ),
+      ),
+    ));
+    await t.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> tap(WidgetTester t, String key) async {
+    final f = find.byKey(ValueKey(key));
+    await t.ensureVisible(f);
+    await t.pump();
+    await t.tap(f);
+    await t.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets('по умолчанию: «Дом», зона 200, оба, приход вкл., уход выкл.', (t) async {
+    await pump(t);
+    await tap(t, 'point-save');
+    expect(saved, hasLength(1));
+    final p = saved.single;
+    expect(p.name, 'Дом');
+    expect(p.icon, 'home');
+    expect(p.radius, 200);
+    expect(p.who, 'both');
+    expect(p.arrive, isTrue);
+    expect(p.leave, isFalse);
+    expect(p.lat, closeTo(47.0105, 1e-6));
+  });
+
+  testWidgets('выбор человека уходит в точку: работа, 100 м, только Аня, и уход', (t) async {
+    await pump(t);
+    await tap(t, 'point-preset-work');
+    await tap(t, 'point-radius-100.0');
+    await tap(t, 'point-who-p1');
+    await tap(t, 'point-leave');
+    await tap(t, 'point-save');
+    final p = saved.single;
+    expect(p.name, 'Работа');
+    expect(p.icon, 'work');
+    expect(p.radius, 100);
+    expect(p.who, 'p1');
+    expect(p.leave, isTrue);
+  });
+
+  testWidgets('своё название: пустое не сохранить, вписанное — сохраняется', (t) async {
+    await pump(t);
+    await tap(t, 'point-custom');
+    final save = t.widget<FilledButton>(find.byKey(const ValueKey('point-save')));
+    expect(save.onPressed, isNull);
+    await t.enterText(find.byKey(const ValueKey('point-name')), 'Бабушка');
+    await t.pump();
+    await tap(t, 'point-save');
+    expect(saved.single.name, 'Бабушка');
+    expect(saved.single.icon, 'location_on');
+  });
+
+  testWidgets('правка: значения точки на месте, есть «Удалить точку»', (t) async {
+    const edit = PairPoint(
+      id: 'x', groupId: 'g', authorUid: 'a', name: 'Зал', icon: 'location_on',
+      lat: 47.02, lng: 28.85, radius: 400, who: 'p1', arrive: false, leave: true,
+    );
+    await pump(t, edit: edit);
+    expect(find.text('Точка'), findsOneWidget);
+    expect(find.byKey(const ValueKey('point-delete')), findsOneWidget);
+    await tap(t, 'point-save');
+    final p = saved.single;
+    expect(p.id, 'x');
+    expect(p.name, 'Зал');
+    expect(p.radius, 400);
+    expect(p.who, 'p1');
+    expect(p.arrive, isFalse);
+    expect(p.leave, isTrue);
+  });
+
+  testWidgets('320 точек, шрифт 1,3 — без переполнений', (t) async {
+    await pump(t, width: 320, scale: 1.3);
+    expect(t.takeException(), isNull);
+  });
+}

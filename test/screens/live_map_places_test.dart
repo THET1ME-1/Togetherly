@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/memory.dart';
+import 'package:love_app/models/pair_point.dart';
 import 'package:love_app/screens/live_map_screen.dart';
 import 'package:love_app/services/live_ask_service.dart';
+import 'package:love_app/services/live_location_service.dart';
 import 'package:love_app/services/locale_service.dart';
 import 'package:love_app/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// «Где мы» с местами воспоминаний (макет «Б. Всё на одной карте»): экран
 /// работает без точки партнёра — глобус с метками, строка «не делится
 /// местом» с «Попросить», лента мест; касание места — его карточка.
+List<PairPoint> points = const [];
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -17,10 +21,13 @@ void main() {
     // Партнёр есть, но место не показывает.
     LiveMapScreen.debugPartner = (_, _) => Stream.value(null);
     LiveMapScreen.debugNoTiles = true;
+    LiveMapScreen.debugPoints = (_) => Stream.value(points);
   });
   tearDown(() {
     LiveMapScreen.debugPartner = null;
     LiveMapScreen.debugNoTiles = false;
+    LiveMapScreen.debugPoints = null;
+    points = const [];
   });
 
   Memory m(String id, double lat, double lng, {String? place, DateTime? at, String? title}) => Memory(
@@ -158,8 +165,43 @@ void main() {
   });
 
   testWidgets('320 точек, шрифт 1,3 — без переполнений', (t) async {
+    points = const [
+      PairPoint(id: 'p1', groupId: 'g', authorUid: 'a', name: 'Дом', icon: 'home', lat: 47.0105, lng: 28.8638),
+      PairPoint(id: 'p2', groupId: 'g', authorUid: 'a', name: 'Очень длинное название работы', icon: 'work',
+          lat: 47.03, lng: 28.83),
+    ];
     await pump(t, width: 320, scale: 1.3);
     expect(t.takeException(), isNull);
     await finish(t);
+  });
+
+  group('наши точки', () {
+    testWidgets('у пары — раздел с точками и «Отметить точку»', (t) async {
+      points = const [
+        PairPoint(id: 'p1', groupId: 'g', authorUid: 'a', name: 'Дом', icon: 'home', lat: 47.0105, lng: 28.8638),
+      ];
+      await pump(t);
+      expect(find.text('Наши точки'), findsOneWidget);
+      expect(find.byKey(const ValueKey('point-chip-p1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('point-add')), findsOneWidget);
+      await finish(t);
+    });
+
+    testWidgets('партнёр в зоне точки — «Дом · Аня здесь»', (t) async {
+      points = const [
+        PairPoint(id: 'p1', groupId: 'g', authorUid: 'a', name: 'Дом', icon: 'home', lat: 47.0105, lng: 28.8638),
+      ];
+      LiveMapScreen.debugPartner = (_, _) => Stream.value(LivePoint(
+          lat: 47.0106, lng: 28.8639, accuracy: 10, updatedAt: DateTime.now().millisecondsSinceEpoch));
+      await pump(t);
+      expect(find.textContaining('Аня здесь', findRichText: true), findsOneWidget);
+      await finish(t);
+    });
+
+    testWidgets('без пары раздела нет: сообщать некому', (t) async {
+      await pump(t, partnerUid: '');
+      expect(find.byKey(const ValueKey('live-points')), findsNothing);
+      await finish(t);
+    });
   });
 }

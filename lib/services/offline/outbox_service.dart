@@ -437,6 +437,10 @@ class OutboxService {
         return k('pair_dates', (p['date'] as Map?)?['id']);
       case 'dateDelete':
         return k('pair_dates', p['id']);
+      case 'pointUpsert':
+        return k('pair_points', (p['point'] as Map?)?['id']);
+      case 'pointDelete':
+        return k('pair_points', p['id']);
       case 'chatUpsert':
       case 'chatVoice':
       case 'chatNote':
@@ -702,6 +706,10 @@ class OutboxService {
       case 'dateUpsert':
         return _replaceOrMerge(db, type, p,
             (a, b) => (a['date'] as Map?)?['id'] == (b['date'] as Map?)?['id']);
+      // Точку двигают и правят подряд — серверу нужна последняя версия.
+      case 'pointUpsert':
+        return _replaceOrMerge(db, type, p,
+            (a, b) => (a['point'] as Map?)?['id'] == (b['point'] as Map?)?['id']);
       // «Дарю» нажимают туда-обратно: серверу нужно последнее состояние.
       case 'wishReserve':
         return _replaceOrMerge(db, type, p,
@@ -902,6 +910,14 @@ class OutboxService {
         );
       case 'dateDelete':
         return data.deletePairDate(p['id'] as String? ?? '');
+      // ── наши точки ──
+      case 'pointUpsert':
+        return data.upsertPairPoint(
+          p['groupId'] as String? ?? '',
+          Map<String, dynamic>.from(p['point'] as Map? ?? const {}),
+        );
+      case 'pointDelete':
+        return data.deletePairPoint(p['id'] as String? ?? '');
       // ── комментарии ──
       case 'commentUpsert':
         return data.upsertComment(

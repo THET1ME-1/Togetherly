@@ -44,6 +44,9 @@ class LiveMapCard extends StatefulWidget {
   final String partnerAvatarUrl;
   final AppTheme theme;
 
+  /// Пол партнёра из профиля — для примера пуша в форме точки.
+  final String partnerGender;
+
   /// «Открыть воспоминание» в карточке места на большой карте.
   final ValueChanged<Memory>? onOpenMemory;
 
@@ -54,6 +57,7 @@ class LiveMapCard extends StatefulWidget {
     required this.partnerName,
     required this.partnerAvatarUrl,
     required this.theme,
+    this.partnerGender = '',
     this.onOpenMemory,
   });
 
@@ -257,6 +261,7 @@ class _LiveMapCardState extends State<LiveMapCard> {
           partnerAvatarUrl: widget.partnerAvatarUrl,
           myAvatarUrl: _myAvatarUrl,
           theme: widget.theme,
+          partnerGender: widget.partnerGender,
           initialCenter: both,
           initialZoom: both == null ? 13 : 14,
           onOpenMemory: widget.onOpenMemory,

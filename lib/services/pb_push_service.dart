@@ -19,6 +19,8 @@ import 'avatar_frames.dart';
 import 'frame_gift_service.dart';
 import 'notif_renderer.dart';
 import '../dict_strings.dart';
+import '../l10n/point_push_text.dart';
+import '../l10n/push_cover_texts.dart';
 import 'chat_service.dart';
 import '../models/cloud_mascot.dart' show CloudEvent;
 import '../widgets/mascot/cloud_mascot_view.dart' show CloudEvents;
@@ -293,9 +295,10 @@ class PbPushService {
       }
     }));
 
-    // 3г) Партнёр пришёл в место из наших воспоминаний (совместная карта,
-    //     TOG-7). Решает сервер; в приложении — своё уведомление на месте
-    //     шторки `place_arrive`. Выключатель перевёрнут: `notif_place_off`.
+    // 3г) Партнёр пришёл в нашу точку или ушёл из неё (совместная карта,
+    //     TOG-7). Решает сервер по точкам, которые пара отметила сама; в
+    //     приложении — своё уведомление на месте шторки `place_arrive`.
+    //     Выключатель перевёрнут: `notif_place_off`.
     _subs.add(await CentrifugoService.instance
         .subscribeDelta('pair:$groupId', 'place_arrivals', (e) {
       try {
@@ -303,11 +306,22 @@ class PbPushService {
         final r = e.record;
         if (r == null || r.data['from_uid'] != partnerUid) return;
         if (PocketBaseService().currentUser?.data['notif_place_off'] == true) return;
-        final title = trKey('wp.arrived').replaceAll('{name}', partner);
-        final text = '${r.data['text'] ?? ''}'.trim();
-        final body = text.isEmpty ? trKey('wp.arrivedBody') : text;
-        _notify(('place${r.id}').hashCode, title, body,
-            thread: 'place_arrive', cover: {'from_name': partner, 'title': title, 'body': body});
+        final point = '${r.data['point'] ?? ''}'.trim();
+        // Те же слова, что в пуше сервера, род — из события (`g`: f, m, x).
+        final title = pointPushTitle(
+          leave: r.data['kind'] == 'leave',
+          gender: '${r.data['g'] ?? ''}',
+          name: partner,
+          point: point,
+        );
+        final body = kPushCoverTexts['point_body']?[LocaleService.instance.language.code] ?? trKey('wp.points');
+        final icon = '${r.data['icon'] ?? ''}'.trim();
+        _notify(('place${r.id}').hashCode, title, body, thread: 'place_arrive', cover: {
+          'from_name': partner,
+          'title': title,
+          'body': body,
+          'symbol': icon.isEmpty ? 'location_on' : icon,
+        });
       } catch (err) {
         debugPrint('PbPush place_arrive callback error: $err');
       }

@@ -929,6 +929,16 @@ class PbRealtimeService {
     reconcile: true,
   );
 
+  /// Наши точки (TOG-7) — в порядке заведения.
+  Stream<List<RecordModel>> watchPairPoints(String groupId) => watchList(
+    'pair_points',
+    filter: _pb.filter('group_id = {:g}', {'g': groupId}),
+    scope: RecordScope('pair_points:g=$groupId', equals: {'group_id': groupId}),
+    compare: (a, b) => _strAsc(a.data['created'], b.data['created']),
+    rtChannel: 'pair:$groupId',
+    reconcile: true,
+  );
+
   /// Свои категории желаний — в порядке заведения.
   Stream<List<RecordModel>> watchWishCategories(String groupId) => watchList(
     'wish_categories',

@@ -1418,7 +1418,7 @@ async def _место_пары(rec: dict) -> None:
                     json={"channel": "pair:" + group_id,
                           "data": {"event": "create", "collection": "place_arrivals",
                                    "record": {"id": _new_id(), "group_id": group_id, "from_uid": uid,
-                                              "point_id": место["id"], "kind": что,
+                                              "point_id": место["id"], "kind": что, "g": род,
                                               "point": место["name"], "icon": место["icon"]}}},
                     headers={"X-API-Key": CENT_KEY},
                 )

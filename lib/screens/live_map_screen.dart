@@ -17,10 +17,12 @@ import '../models/globe_math.dart';
 import '../models/live_point_age.dart';
 import '../models/memory.dart';
 import '../models/pair_places.dart';
+import '../models/pair_point.dart';
 import '../services/live_ask_service.dart';
 import '../services/live_location_service.dart';
 import '../services/map/country_shapes.dart';
 import '../services/memory_repository.dart';
+import '../services/pair_point_repository.dart';
 import '../services/locale_service.dart';
 import '../services/map/directions.dart';
 import '../services/map/map_palette.dart';
@@ -37,6 +39,10 @@ import '../widgets/map/land_shapes.dart';
 import '../widgets/map/map_arc_layer.dart';
 import '../widgets/map/map_balloon.dart';
 import '../widgets/map/place_marker.dart';
+import '../widgets/map/point_pin.dart';
+import '../widgets/common/balanced_chips.dart';
+import '../widgets/common/fit_text.dart' show textWidth;
+import 'point_form_screen.dart';
 
 /// Дальше этого экран открывается глобусом: на плоской карте двое из разных
 /// стран видят поле между собой и ни одной своей улицы.
@@ -61,6 +67,9 @@ class LiveMapScreen extends StatefulWidget {
   final String myAvatarUrl;
   final AppTheme theme;
 
+  /// Пол партнёра из профиля (`female`/`male`): пример пуша в форме точки.
+  final String partnerGender;
+
   /// Стартовый центр (обычно «обе точки» из превью), чтобы перелёт читался.
   final LatLng? initialCenter;
   final double initialZoom;
@@ -83,6 +92,10 @@ class LiveMapScreen extends StatefulWidget {
   @visibleForTesting
   static bool debugNoTiles = false;
 
+  /// Подмена «Наших точек» в тестах (вместо кэша и канала пары).
+  @visibleForTesting
+  static Stream<List<PairPoint>> Function(String pairId)? debugPoints;
+
   const LiveMapScreen({
     super.key,
     required this.pairId,
@@ -91,6 +104,7 @@ class LiveMapScreen extends StatefulWidget {
     required this.partnerAvatarUrl,
     required this.myAvatarUrl,
     required this.theme,
+    this.partnerGender = '',
     this.initialCenter,
     this.initialZoom = 13,
     this.memories,
@@ -138,6 +152,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   // ── Места воспоминаний ──────────────────────────────────────────────────
   StreamSubscription<List<Memory>>? _memSub;
   List<Memory> _places = const [];
+
+  // ── Наши точки (TOG-7): дом, работа — пара отмечает сама ─────────────────
+  StreamSubscription<List<PairPoint>>? _pointSub;
+  List<PairPoint> _points = const [];
   CountryShapes? _countries;
   PlacesSummary _summary = PlacesSummary.empty;
 
@@ -186,6 +204,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     LiveLocationService.instance.sharingEnabled.addListener(_onSharingChanged);
     _startMyStream();
     _loadShapes();
+    _watchPoints();
     LandShapes.coarse().then((v) => mounted ? setState(() => _land110 = v) : null);
     LandShapes.detailed().then((v) => mounted ? setState(() => _land50 = v) : null);
     _fly.addListener(() => _flyValue.value = _fly.isAnimating ? _fly.value : null);
@@ -257,10 +276,37 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     return list;
   }
 
+  /// Точки только у пары: без партнёра сообщать некому.
+  void _watchPoints() {
+    if (widget.pairId.isEmpty || !_hasPartner) return;
+    final watch = LiveMapScreen.debugPoints ?? PairPointRepository.instance.watch;
+    _pointSub = watch(widget.pairId).listen(
+      (list) {
+        if (mounted) setState(() => _points = list);
+      },
+      onError: (Object e) => debugPrint('LiveMap points: $e'),
+    );
+  }
+
+  Future<void> _openPoint({PairPoint? edit}) async {
+    HapticFeedback.selectionClick();
+    await openPointForm(
+      context,
+      groupId: widget.pairId,
+      partnerUid: widget.partnerUid,
+      partnerName: widget.partnerName,
+      partnerGender: widget.partnerGender,
+      theme: widget.theme,
+      edit: edit,
+      start: edit == null ? (_me ?? _partner?.latLng) : null,
+    );
+  }
+
   @override
   void dispose() {
     _partnerSub?.cancel();
     _memSub?.cancel();
+    _pointSub?.cancel();
     LiveLocationService.instance.sharingEnabled.removeListener(_onSharingChanged);
     _meFeed?.dispose();
     _decideTimer?.cancel();
@@ -691,6 +737,57 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
           ),
           children: [
             if (!LiveMapScreen.debugNoTiles) ThemedMapLayer(theme: widget.theme),
+            if (_inMap && _points.isNotEmpty) ...[
+              PointZoneLayer(zones: [for (final p in _points) PointZone(p.at, p.radius, pointTone(p.icon, cs))]),
+              MarkerLayer(
+                markers: [
+                  for (final p in _points)
+                    Marker(
+                      key: ValueKey('point-${p.id}'),
+                      point: p.at,
+                      width: 44,
+                      height: PointPin.heightFor(44),
+                      // Остриё капли — в самой точке.
+                      alignment: Alignment.topCenter,
+                      child: GestureDetector(
+                        onTap: () => _openPoint(edit: p),
+                        child: Semantics(button: true, label: p.name, child: pairPointPin(p, cs)),
+                      ),
+                    ),
+                ],
+              ),
+              // Кто сейчас в точке — подпись под остриём, как в макете.
+              MarkerLayer(
+                markers: [
+                  for (final p in _points)
+                    if (_whoInPoint(p) case final who?)
+                      Marker(
+                        key: ValueKey('point-label-${p.id}'),
+                        point: p.at,
+                        width: 220,
+                        height: 30,
+                        alignment: Alignment.bottomCenter,
+                        child: IgnorePointer(
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: Container(
+                              margin: const EdgeInsets.only(top: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: cs.inverseSurface,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text('${p.name} · $who',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFonts.onest(size: 12.5, weight: 600, color: cs.onInverseSurface)),
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ],
             if (_inMap && _places.isNotEmpty)
               MarkerLayer(
                 markers: [
@@ -1157,8 +1254,12 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ..._peopleRows(cs),
-                    if (_strip.isNotEmpty) ...[
+                    if (_hasPartner && widget.pairId.isNotEmpty) ...[
                       if (_peopleRows(cs).isNotEmpty) const SizedBox(height: 18),
+                      _pointsBlock(cs),
+                    ],
+                    if (_strip.isNotEmpty) ...[
+                      if (_peopleRows(cs).isNotEmpty || _hasPartner) const SizedBox(height: 18),
                       _placesBlock(cs),
                     ],
                   ],
@@ -1451,6 +1552,140 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     );
   }
 
+  /// «Наши точки»: чипы «Дом · Аня здесь» и «Отметить точку». Кто где —
+  /// по последним точкам на этом экране; пуши считает сервер.
+  /// Кто сейчас в точке: «Аня здесь», «Я здесь» или никто. По последним
+  /// точкам на этом экране; пуши считает сервер.
+  String? _whoInPoint(PairPoint p) {
+    final partner = _partner?.latLng;
+    if (partner != null && p.contains(partner)) {
+      return trKey('wp.pointHere').replaceAll('{name}', widget.partnerName);
+    }
+    final me = _me;
+    if (me != null && p.contains(me)) return trKey('wp.iAmHere');
+    return null;
+  }
+
+  Widget _pointsBlock(ColorScheme cs) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleStyle = AppFonts.unbounded(size: 17, weight: 700, color: cs.onSurface);
+    final hintStyle = AppFonts.onest(size: 13.5, weight: 500, color: cs.onSurfaceVariant);
+    final labelStyle = AppFonts.onest(size: 14, weight: 600);
+
+    // Точки и последней — «Отметить точку». Подпись для замера — целиком,
+    // с «· Аня здесь».
+    final items = [
+      for (final p in _points) (point: p, who: _whoInPoint(p)),
+      (point: null, who: null),
+    ];
+    String labelOf(int i) {
+      final it = items[i];
+      final p = it.point;
+      if (p == null) return trKey('wp.addPoint');
+      return it.who == null ? p.name : '${p.name} · ${it.who}';
+    }
+
+    Widget chip(int i, Widget _) {
+      final it = items[i];
+      final p = it.point;
+      if (p == null) {
+        return _DashedChip(
+          key: const ValueKey('point-add'),
+          color: cs.primary.withValues(alpha: .45),
+          fill: cs.surface,
+          onTap: _openPoint,
+          child: _chipRow(Icons.add_location_alt_rounded, cs.primary,
+              Text(labelOf(i), maxLines: 1, style: labelStyle.copyWith(color: cs.primary))),
+        );
+      }
+      final here = it.who != null;
+      final fg = here ? cs.onPrimary : cs.onSurface;
+      return Material(
+        key: ValueKey('point-chip-${p.id}'),
+        color: here ? cs.primary : cs.surfaceContainerHigh,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () => _openPoint(edit: p),
+          child: _chipRow(
+            pointGlyph(p.icon),
+            here ? fg : pointTone(p.icon, cs),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(text: p.name),
+                if (here)
+                  TextSpan(
+                    text: ' · ${it.who}',
+                    style: labelStyle.copyWith(fontWeight: FontWeight.w500, color: fg.withValues(alpha: .8)),
+                  ),
+              ]),
+              maxLines: 1,
+              style: labelStyle.copyWith(color: fg),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      key: const ValueKey('live-points'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Заголовок и подсказка в строку по краям, как в макете; не влезают
+        // шрифтом телефона — подсказка строкой ниже.
+        LayoutBuilder(builder: (context, box) {
+          final title = Text(trKey('wp.points'), style: titleStyle);
+          final hint = Text(trKey('wp.pointsHint'), style: hintStyle);
+          final need = textWidth(trKey('wp.points'), titleStyle, scaler: scaler) +
+              textWidth(trKey('wp.pointsHint'), hintStyle, scaler: scaler) +
+              12;
+          if (need > box.maxWidth) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, const SizedBox(height: 2), hint]);
+          }
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [title, hint],
+          );
+        }),
+        const SizedBox(height: 12),
+        BalancedChips(
+          count: items.length,
+          label: labelOf,
+          style: labelStyle,
+          // Поля 10 + 14, значок 20 и зазор 8.
+          extra: (_) => 52,
+          chip: chip,
+        ),
+        const SizedBox(height: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.info_rounded, size: 18, color: cs.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(trKey('wp.pointsNote').replaceAll('{name}', widget.partnerName),
+                style: AppFonts.onest(size: 13, weight: 500, color: cs.onSurfaceVariant, height: 1.35)),
+          ),
+        ]),
+      ],
+    );
+  }
+
+  /// Содержимое чипа точки: значок и подпись, ужимается по ширине ряда
+  /// (ширину раздаёт [BalancedChips]).
+  Widget _chipRow(IconData icon, Color iconColor, Widget label) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 20, color: iconColor),
+            const SizedBox(width: 8),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: label)),
+          ]),
+        ),
+      );
+
   Widget _toastView(ColorScheme cs) {
     final text = _toast;
     return Positioned(
@@ -1610,4 +1845,48 @@ class _MeasureSizeBox extends RenderProxyBox {
     _last = s;
     WidgetsBinding.instance.addPostFrameCallback((_) => onChange(s));
   }
+}
+
+/// «Отметить точку»: таблетка с пунктирной обводкой, как в макете.
+class _DashedChip extends StatelessWidget {
+  const _DashedChip({super.key, required this.color, required this.fill, required this.onTap, required this.child});
+
+  final Color color;
+  final Color fill;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        foregroundPainter: _DashedStadiumPainter(color),
+        child: Material(
+          color: fill,
+          shape: const StadiumBorder(),
+          child: InkWell(customBorder: const StadiumBorder(), onTap: onTap, child: child),
+        ),
+      );
+}
+
+class _DashedStadiumPainter extends CustomPainter {
+  _DashedStadiumPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(.75);
+    final path = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    // Штрих 5, просвет 4.
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 9) {
+        canvas.drawPath(m.extractPath(d, math.min(d + 5, m.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedStadiumPainter old) => old.color != color;
 }

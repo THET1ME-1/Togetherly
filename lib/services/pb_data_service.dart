@@ -1838,6 +1838,42 @@ class PbDataService {
     }
   }
 
+  /// Наша точка (TOG-7): правит любой из пары, удалённую вторым не
+  /// воскрешаем (как даты).
+  Future<bool> upsertPairPoint(String groupId, Map<String, dynamic> point) async {
+    final id = point['id'] as String?;
+    if (id == null || id.isEmpty || groupId.isEmpty) return false;
+    final ghost = missingRecordIsDone(
+      authorUid: (point['author_uid'] ?? '').toString(),
+      myUid: PocketBaseService().userId ?? '',
+    );
+    return _upsertById('pair_points', id, ifMissing: ghost ? true : null,
+        onMissing: () => unawaited(LocalStore.instance.deleteRecord('pair_points', id)), {
+      'group_id': groupId,
+      'author_uid': point['author_uid'] ?? '',
+      'name': point['name'] ?? '',
+      'icon': point['icon'] ?? 'location_on',
+      'lat': point['lat'] ?? 0,
+      'lng': point['lng'] ?? 0,
+      'radius': point['radius'] ?? 200,
+      'who': point['who'] ?? 'both',
+      'notify_arrive': point['notify_arrive'] ?? true,
+      'notify_leave': point['notify_leave'] ?? false,
+    }, op: 'upsertPairPoint');
+  }
+
+  Future<bool> deletePairPoint(String id) async {
+    if (id.isEmpty) return false;
+    try {
+      await _pb.collection('pair_points').delete(id);
+      return true;
+    } catch (e) {
+      if (e is ClientException && e.statusCode == 404) return true;
+      debugPrint('PbData.deletePairPoint($id) failed: $e');
+      return false;
+    }
+  }
+
   Future<bool> deleteWishCategory(String id) async {
     if (id.isEmpty) return false;
     try {

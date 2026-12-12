@@ -318,15 +318,16 @@ Map<String, Object?>? _buildCover(
         ]),
         'link': '${kCoverOpen}map',
       };
-    // Партнёр пришёл в место из ваших воспоминаний (TOG-7).
+    // Наши точки (TOG-7): «Аня пришла: Дом», картинка — значок точки.
     case 'place_arrive':
+      final symbol = _s(ctx, 'symbol');
       return {
         ...base,
         'kicker': '${_t('c_map', lang)} · $name',
-        'title': or(title, _t('place_title', lang).replaceAll('{name}', name)),
-        'body': or(body, _t('place_body', lang)),
-        'tone': 'memory',
-        'art': _memoryArt(ctx),
+        'title': or(title, name),
+        'body': or(body, _t('point_body', lang)),
+        'tone': 'date',
+        'art': {'symbol': symbol.isEmpty ? 'location_on' : symbol},
         'actions': _buttons(lang, [
           ['open', 'a_open', 'map'],
         ]),

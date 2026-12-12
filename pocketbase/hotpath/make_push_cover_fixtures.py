@@ -112,7 +112,8 @@ def look(item_id):
 
 # Подписи, которые обложка берёт помимо КЛЮЧИ_ТЕКСТОВ (общие с прежними пушами).
 ОБЩИЕ = ("partner", "message", "miss_title", "mood_title", "date_untitled", "snow_title", "snow_body",
-         "live_ask_title", "live_ask_body", "point_body")
+         "live_ask_title", "live_ask_body", "point_body",
+         "point_in_f", "point_in_m", "point_in_x", "point_out_f", "point_out_m", "point_out_x")
 
 
 def dart_texts():
