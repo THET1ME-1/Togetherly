@@ -96,7 +96,7 @@ class AudioBubble extends StatelessWidget {
                       // прослушано, полоса ниже ведёт дальше.
                       Text(
                         _subtitle(st, total),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: ProfileTheme.bodyFont,

@@ -207,24 +207,42 @@ void main() {
                     child: PlaceBubble(
                         att: const ChatAttachment(
                             kind: ChatAttachKind.place, lat: 47, lng: 28, title: 'Кофейня у парка', addr: 'ул. Пушкина, 12'),
-                        foreground: cs.onPrimary,
+                        foreground: cs.onSurface,
+                        meters: 1400,
                         onOpen: () {}),
-                  )),
+                  ),
+                  mine: false),
               bubble(
                   SizedBox(
-                    width: w,
+                    width: 240,
                     child: LiveBubble(
                       att: ChatAttachment(
                           kind: ChatAttachKind.live,
                           lat: 47,
                           lng: 28,
-                          until: DateTime.now().add(const Duration(minutes: 45)).millisecondsSinceEpoch),
+                          until: DateTime.now().add(const Duration(minutes: 47)).millisecondsSinceEpoch),
                       foreground: cs.onSurface,
+                      title: 'Аня делится, где она',
                       points: const Stream.empty(),
+                      onOpen: (_) {},
+                    ),
+                  ),
+                  mine: false,
+                  pad: 12),
+              bubble(
+                  SizedBox(
+                    width: 240,
+                    child: FileBubble(
+                      att: const ChatAttachment(
+                          kind: ChatAttachKind.file, url: '/tmp/v.mov', name: 'Наше видео с моря.mov', size: 222298112),
+                      foreground: cs.onPrimary,
+                      progress: 0.23,
+                      sending: true,
+                      onCancel: () {},
                       onOpen: () {},
                     ),
                   ),
-                  mine: false),
+                  pad: 12),
             ],
           ),
         );
@@ -271,14 +289,7 @@ void main() {
           NearbyPlace(name: 'Наше место', kind: NearbyKind.ours, point: LatLng(47.03, 28.84), meters: 2100),
         ],
       )),
-      phone(SongPickScreen(
-        scheme: cs,
-        search: (_) async => const [
-          FoundSong(title: 'Звёзды', artist: 'Uma2rman', preview: 'x'),
-          FoundSong(title: 'Звёзды', artist: 'Полка', preview: 'x'),
-          FoundSong(title: 'Звёзды', artist: 'Женя Трофимов & Комната культуры', preview: 'x'),
-        ],
-      )),
+      phone(SongPickScreen(scheme: cs, preview: false)),
     ]);
   });
 

@@ -394,7 +394,7 @@ class _LiveBubbleState extends State<LiveBubble> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: _title(fg)),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _subStyle(fg)),
+                  Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: _subStyle(fg)),
                 ],
               ),
             ),
