@@ -3927,13 +3927,21 @@ class _ChatScreenState extends State<ChatScreen> {
         replaceField: !_recording
             ? null
             : VoiceRecordingBar(
-                        elapsed: _voiceElapsed,
-                        levels: _voiceLevels,
-                        gesture: _voiceGesture,
-                        locked: _voiceLocked,
-                        onCancel: () => _finishVoice(cancelled: true),
+                embedded: true,
+                elapsed: _voiceElapsed,
+                levels: _voiceLevels,
+                gesture: _voiceGesture,
+                locked: _voiceLocked,
+                onCancel: () => _finishVoice(cancelled: true),
                 onSend: () => _finishVoice(cancelled: false),
               ),
+        above: _recording && !_voiceLocked
+            ? VoiceRecordingHint(gesture: _voiceGesture)
+            : null,
+        // Ведут к отмене — капсула краснеет, как прежняя полоса записи.
+        capsuleColor: _recording && _voiceGesture == VoiceGesture.cancelling
+            ? cs.errorContainer
+            : null,
         // Скрепка: лист вложений появится следующей задачей, пока —
         // прикрепить воспоминание, как раньше.
         attachButton: ComposerAttachButton(

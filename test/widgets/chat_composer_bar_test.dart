@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/widgets/chat/composer/chat_composer_bar.dart';
 
-/// Поле ввода чата по направлению «Б. Печенька» (макет 12.12.2026): скрепка,
-/// поле и кнопка записи одной высоты 52 на одной линии. Владелец про прежнее:
-/// «кривой, иконки криво по высоте и кнопки разные, фу».
+/// Поле ввода чата по варианту «А. Одна капсула» (выбор владельца 12.12.2026,
+/// холст https://claude.ai/artifact/HnjR8qRiec9pXo9Hj5fo5K): всё внутри одной
+/// капсулы высотой 52 — скрепка, текст, мордочка и кнопка записи кругами по
+/// 44, отступ 4 со всех сторон. Владелец про прежнее: «кривой, иконки криво
+/// по высоте и кнопки разные, фу».
 void main() {
   Widget bar({
     String text = '',
     int lines = 1,
     List<Widget> banners = const [],
+    Widget? replaceField,
+    Widget? above,
   }) =>
       ChatComposerBar(
         attachButton: ComposerAttachButton(open: false, onTap: () {}),
@@ -20,9 +24,11 @@ void main() {
           decoration: composerFieldDecoration(hint: 'Сообщение'),
         ),
         fieldTrailing: const SizedBox(width: 44, height: 44),
-        sendButton: const SizedBox(width: 52, height: 52),
+        sendButton: const SizedBox(width: 44, height: 44),
         banners: banners,
         filled: text.isNotEmpty,
+        replaceField: replaceField,
+        above: above,
       );
 
   Future<void> pump(WidgetTester tester, Widget child,
@@ -42,32 +48,33 @@ void main() {
   Rect rectOf(WidgetTester tester, String key) =>
       tester.getRect(find.byKey(ValueKey(key)));
 
-  testWidgets('одна строка: три элемента по 52 и общий центр', (tester) async {
+  testWidgets('одна строка: капсула 52, кружки 44 по центру, отступ 4',
+      (tester) async {
     await pump(tester, bar());
+    final capsule = rectOf(tester, 'composer-capsule');
     final attach = rectOf(tester, 'composer-attach');
-    final field = rectOf(tester, 'composer-field');
     final send = rectOf(tester, 'composer-send');
-    expect(attach.height, 52);
-    expect(field.height, 52);
-    expect(send.height, 52);
-    expect(attach.center.dy, closeTo(field.center.dy, 0.01));
-    expect(send.center.dy, closeTo(field.center.dy, 0.01));
-    // Промежутки одинаковые.
-    expect(field.left - attach.right, closeTo(send.left - field.right, 0.01));
+    expect(capsule.height, 52);
+    expect(attach.size, const Size(44, 44));
+    expect(send.size, const Size(44, 44));
+    expect(attach.center.dy, closeTo(capsule.center.dy, 0.01));
+    expect(send.center.dy, closeTo(capsule.center.dy, 0.01));
+    expect(attach.left - capsule.left, closeTo(4, 0.01));
+    expect(capsule.right - send.right, closeTo(4, 0.01));
   });
 
-  testWidgets('несколько строк: поле растёт, кнопки держатся его низа',
+  testWidgets('несколько строк: капсула растёт, кружки держатся её низа',
       (tester) async {
     await pump(tester, bar(text: 'раз\nдва\nтри', lines: 3));
+    final capsule = rectOf(tester, 'composer-capsule');
     final attach = rectOf(tester, 'composer-attach');
-    final field = rectOf(tester, 'composer-field');
     final send = rectOf(tester, 'composer-send');
-    expect(field.height, greaterThan(52));
-    expect(attach.bottom, closeTo(field.bottom, 0.01));
-    expect(send.bottom, closeTo(field.bottom, 0.01));
+    expect(capsule.height, greaterThan(52));
+    expect(capsule.bottom - attach.bottom, closeTo(4, 0.01));
+    expect(capsule.bottom - send.bottom, closeTo(4, 0.01));
   });
 
-  testWidgets('ответ встаёт над полем и не шире его', (tester) async {
+  testWidgets('ответ лежит внутри капсулы, над строкой ввода', (tester) async {
     await pump(
       tester,
       bar(banners: [
@@ -81,10 +88,29 @@ void main() {
       ]),
     );
     final banner = tester.getRect(find.byKey(const ValueKey('reply')));
-    final field = rectOf(tester, 'composer-field');
-    expect(banner.bottom, lessThanOrEqualTo(field.top));
-    expect(banner.left, greaterThanOrEqualTo(field.left - 0.01));
-    expect(banner.right, lessThanOrEqualTo(field.right + 0.01));
+    final capsule = rectOf(tester, 'composer-capsule');
+    final attach = rectOf(tester, 'composer-attach');
+    expect(banner.top, greaterThan(capsule.top));
+    expect(banner.left, greaterThan(capsule.left));
+    expect(banner.right, lessThan(capsule.right));
+    expect(banner.bottom, lessThanOrEqualTo(attach.top));
+  });
+
+  testWidgets('запись: строка записи в капсуле, кнопка та же, подсказка над',
+      (tester) async {
+    await pump(
+      tester,
+      bar(
+        replaceField: const SizedBox(key: ValueKey('rec'), height: 44),
+        above: const Text('влево — отмена', key: ValueKey('hint')),
+      ),
+    );
+    final capsule = rectOf(tester, 'composer-capsule');
+    expect(capsule.height, 52);
+    expect(find.byKey(const ValueKey('composer-attach')), findsNothing);
+    expect(rectOf(tester, 'composer-send').size, const Size(44, 44));
+    expect(tester.getRect(find.byKey(const ValueKey('hint'))).bottom,
+        lessThanOrEqualTo(capsule.top));
   });
 
   testWidgets('скрепка поворачивается в крестик, пока лист открыт',
@@ -99,7 +125,6 @@ void main() {
       tester,
       bar(
         text: 'Апельсины, сыр и тот хлеб с орехами, который ты любишь',
-        lines: 1,
         banners: [
           ComposerBanner(
             icon: Icons.reply_rounded,

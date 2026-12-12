@@ -3,21 +3,20 @@ import 'package:flutter/material.dart';
 import '../../../theme/profile_theme.dart';
 import '../chat_haptics.dart';
 
-/// Геометрия поля ввода чата (направление «Б. Печенька», макет 12.12.2026,
-/// https://claude.ai/artifact/HnjR8qRiec9pXo9Hj5fo5K). Всё стоит на одной
-/// сетке: скрепка, поле и кнопка записи — 52, кнопки внутри поля — 44,
-/// отступ внутри поля — 4, между элементами — 8. Прежнее поле было около 50,
-/// кнопка 48, полоса записи 52, и владелец видел это: «кривой… кнопки
-/// разные, фу».
+/// Геометрия поля ввода чата — вариант «А. Одна капсула» (выбор владельца
+/// 12.12.2026, холст https://claude.ai/artifact/HnjR8qRiec9pXo9Hj5fo5K).
+/// Всё живёт внутри одной капсулы высотой 52: скрепка, текст, мордочка и
+/// кнопка записи — круги по 44, отступ 4 со всех сторон, значки 24 по
+/// центру. Прежнее поле было около 50, кнопка рядом 48, полоса записи 52, и
+/// владелец видел это: «кривой… кнопки разные, фу».
 const double kComposerHeight = 52;
 const double kComposerInner = 44;
 const double kComposerInset = 4;
-const double kComposerGap = 8;
 const double kComposerRadius = kComposerHeight / 2;
 
-/// Отступ текста в поле небольшой: высоту строки 44 держит минимум поля, а
-/// текст встаёт по центру. Так поле в одну строку выходит ровно 52 и с
-/// шрифтом 16, и с крупным шрифтом системы до строки в 24 точки.
+/// Отступ текста в поле небольшой: высоту строки 44 держит минимум, а текст
+/// встаёт по центру. Так капсула в одну строку выходит ровно 52 и со шрифтом
+/// 16, и с крупным шрифтом системы до строки в 24 точки.
 InputDecoration composerFieldDecoration({
   required String hint,
   TextStyle? hintStyle,
@@ -34,8 +33,8 @@ InputDecoration composerFieldDecoration({
       focusedBorder: InputBorder.none,
     );
 
-/// Поле ввода чата целиком: баннеры сверху (ответ, правка, воспоминание) и
-/// строка из трёх элементов.
+/// Поле ввода чата целиком: подсказка над капсулой (во время записи) и сама
+/// капсула — карточки ответа и правки сверху, строка ввода снизу.
 ///
 /// Экран отдаёт сюда готовые части — свой `TextField`, кнопку записи, кнопку
 /// оформления, — а раскладка и движение живут здесь, поэтому их можно
@@ -50,123 +49,141 @@ class ChatComposerBar extends StatelessWidget {
     this.banners = const [],
     this.filled = false,
     this.replaceField,
+    this.above,
+    this.capsuleColor,
     this.scheme,
   });
 
   final Widget attachButton;
   final Widget field;
 
-  /// Кнопка записи и отправки. null — запись закреплена, у полосы записи
-  /// своя кнопка «отправить».
+  /// Кнопка записи и отправки (44). null — запись закреплена, у строки
+  /// записи своя кнопка «отправить».
   ///
-  /// Под ключом `composer-send`: пока идёт запись, поле сменяется полосой, а
-  /// кнопка остаётся тем же элементом — палец держит её, и жест не рвётся.
+  /// Под ключом `composer-send`: пока идёт запись, скрепка и текст сменяются
+  /// строкой записи, а кнопка остаётся тем же элементом — палец держит её,
+  /// и жест не рвётся.
   final Widget? sendButton;
 
-  /// Кнопка оформления внутри поля справа (44).
+  /// Кнопка оформления справа от текста (44).
   final Widget? fieldTrailing;
 
-  /// Ответ, правка, прикреплённое воспоминание.
+  /// Ответ, правка, прикреплённое воспоминание — карточки внутри капсулы.
   final List<Widget> banners;
 
-  /// В поле есть текст: поле чуть наливается цветом темы — черновик
+  /// В поле есть текст: капсула чуть наливается цветом темы — черновик
   /// становится похож на сообщение, которое вот-вот уйдёт.
   final bool filled;
 
-  /// Идёт запись: вместо скрепки и поля — полоса записи той же высоты.
+  /// Идёт запись: вместо скрепки, текста и мордочки — строка записи (44).
   final Widget? replaceField;
+
+  /// Над капсулой: подсказка жестов во время записи.
+  final Widget? above;
+
+  /// Цвет капсулы поверх обычного: краснеет, когда запись ведут к отмене.
+  final Color? capsuleColor;
 
   final ColorScheme? scheme;
 
   @override
   Widget build(BuildContext context) {
     final cs = scheme ?? Theme.of(context).colorScheme;
-    final fieldColor = filled
-        ? Color.alphaBlend(cs.primary.withValues(alpha: 0.07), cs.surfaceContainerHigh)
-        : cs.surfaceContainerHigh;
+    final color = capsuleColor ??
+        (filled
+            ? Color.alphaBlend(cs.primary.withValues(alpha: 0.07), cs.surfaceContainerHigh)
+            : cs.surfaceContainerHigh);
+
+    Widget round(Widget child) =>
+        SizedBox(width: kComposerInner, height: kComposerInner, child: child);
+
     final row = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         if (replaceField != null)
-          Expanded(child: replaceField!)
+          Expanded(child: SizedBox(height: kComposerInner, child: replaceField))
         else ...[
-          KeyedSubtree(key: const ValueKey('composer-attach'), child: attachButton),
-          const SizedBox(width: kComposerGap),
+          KeyedSubtree(key: const ValueKey('composer-attach'), child: round(attachButton)),
           Expanded(
-            child: AnimatedContainer(
-              key: const ValueKey('composer-field'),
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              constraints: const BoxConstraints(minHeight: kComposerHeight),
-              padding: const EdgeInsets.fromLTRB(18, kComposerInset, kComposerInset, kComposerInset),
-              decoration: BoxDecoration(
-                color: fieldColor,
-                borderRadius: BorderRadius.circular(kComposerRadius),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: kComposerInner),
-                      // heightFactor: 1 — высота по тексту, а не по всему
-                      // месту, которое даёт родитель.
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        heightFactor: 1,
-                        child: field,
-                      ),
-                    ),
-                  ),
-                  if (fieldTrailing != null) ...[
-                    const SizedBox(width: kComposerInset),
-                    SizedBox(
-                      width: kComposerInner,
-                      height: kComposerInner,
-                      child: fieldTrailing,
-                    ),
-                  ],
-                ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: kComposerInner),
+                // heightFactor: 1 — высота по тексту, а не по всему месту,
+                // которое даёт родитель.
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  heightFactor: 1,
+                  child: field,
+                ),
               ),
             ),
           ),
+          if (fieldTrailing != null) round(fieldTrailing!),
         ],
         if (sendButton != null) ...[
-          const SizedBox(width: kComposerGap),
-          KeyedSubtree(key: const ValueKey('composer-send'), child: sendButton!),
+          const SizedBox(width: kComposerInset),
+          KeyedSubtree(key: const ValueKey('composer-send'), child: round(sendButton!)),
         ],
       ],
     );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Баннеры появляются и уходят плавно: поле мягко съезжает, а не
-        // прыгает. Баннер стоит над полем с отступом на ширину кнопки и
-        // промежутка, поэтому он не шире самого поля.
         AnimatedSize(
-          duration: const Duration(milliseconds: 260),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           alignment: Alignment.bottomCenter,
+          child: above == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Center(child: above),
+                ),
+        ),
+        AnimatedContainer(
+          key: const ValueKey('composer-capsule'),
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          constraints: const BoxConstraints(minHeight: kComposerHeight),
+          padding: const EdgeInsets.all(kComposerInset),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(kComposerRadius),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final b in banners)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(kComposerHeight + kComposerGap, 0,
-                      kComposerHeight + kComposerGap, kComposerGap),
-                  child: b,
+              // Карточки ответа и правки появляются и уходят плавно: капсула
+              // мягко растёт и сжимается, строка ввода не прыгает.
+              AnimatedSize(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.bottomCenter,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final b in banners)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 2, 2, kComposerInset),
+                        child: b,
+                      ),
+                  ],
                 ),
+              ),
+              row,
             ],
           ),
         ),
-        row,
       ],
     );
   }
 }
 
-/// Скрепка: круг 52 с плюсом. Пока лист вложений открыт, плюс плавно
-/// поворачивается в крестик — понятно, что тем же местом лист закрывается.
+/// Скрепка: круг 44 цвета фона внутри капсулы. Пока лист вложений открыт,
+/// скрепка плавно поворачивается — понятно, что тем же местом лист
+/// закрывается.
 class ComposerAttachButton extends StatefulWidget {
   const ComposerAttachButton({
     super.key,
@@ -206,24 +223,34 @@ class _ComposerAttachButtonState extends State<ComposerAttachButton> {
       },
       child: AnimatedScale(
         // Нажатие — мягкое проседание, без подскока на отпускании.
-        scale: _down ? 0.92 : 1,
+        scale: _down ? 0.9 : 1,
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 260),
           curve: Curves.easeOutCubic,
-          width: kComposerHeight,
-          height: kComposerHeight,
+          width: kComposerInner,
+          height: kComposerInner,
           decoration: BoxDecoration(
-            color: widget.open ? cs.primaryContainer : cs.surfaceContainerHigh,
+            color: widget.open ? cs.primaryContainer : cs.surface,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
+          // Скрепка лежит наискосок, как в макете; открытый лист доворачивает
+          // её ещё на восьмую оборота — в крестик она не превращается, но
+          // движение говорит «нажми ещё раз — закроется».
           child: AnimatedRotation(
             turns: widget.open ? 0.125 : 0,
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeInOutCubicEmphasized,
-            child: Icon(Icons.add_rounded, size: 28, color: cs.primary),
+            child: Transform.rotate(
+              angle: 0.785398, // 45°
+              child: Icon(
+                widget.open ? Icons.close_rounded : Icons.attach_file_rounded,
+                size: 24,
+                color: cs.primary,
+              ),
+            ),
           ),
         ),
       ),
@@ -238,10 +265,8 @@ class _ComposerAttachButtonState extends State<ComposerAttachButton> {
   }
 }
 
-/// Карточка над полем: ответ, правка, прикреплённое воспоминание.
-///
-/// Прежний баннер был с цветной полосой слева; теперь это мягкая тональная
-/// карточка той же формы, что поле, с крестиком справа.
+/// Карточка внутри капсулы над строкой ввода: ответ, правка, прикреплённое
+/// воспоминание. Цвета фона — светлый островок в капсуле, как в макете А.
 class ComposerBanner extends StatelessWidget {
   const ComposerBanner({
     super.key,
@@ -267,18 +292,18 @@ class ComposerBanner extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t,
-        child: Transform.translate(offset: Offset(0, (1 - t) * 10), child: child),
+        child: Transform.translate(offset: Offset(0, (1 - t) * 8), child: child),
       ),
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
         decoration: BoxDecoration(
-          color: cs.primaryContainer,
-          borderRadius: BorderRadius.circular(18),
+          color: cs.surface,
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: cs.onPrimaryContainer),
-            const SizedBox(width: 8),
+            Icon(icon, size: 20, color: cs.primary),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,9 +315,9 @@ class ComposerBanner extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: ProfileTheme.bodyFont,
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: cs.onPrimaryContainer,
+                      color: cs.primary,
                     ),
                   ),
                   Text(
@@ -301,8 +326,8 @@ class ComposerBanner extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: ProfileTheme.bodyFont,
-                      fontSize: 13,
-                      color: cs.onPrimaryContainer.withValues(alpha: 0.8),
+                      fontSize: 13.5,
+                      color: cs.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -314,7 +339,7 @@ class ComposerBanner extends StatelessWidget {
                 onClose();
               },
               visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.close_rounded, size: 18, color: cs.onPrimaryContainer),
+              icon: Icon(Icons.close_rounded, size: 20, color: cs.onSurfaceVariant),
             ),
           ],
         ),

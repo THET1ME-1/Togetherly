@@ -145,23 +145,27 @@ void main() {
                       sendButton: send(text: true),
                     ),
                   ),
-                  state(
-                    'ЗАПИСЬ',
-                    ChatComposerBar(
-                      scheme: cs,
-                      attachButton: ComposerAttachButton(scheme: cs, open: false, onTap: () {}),
-                      field: field(''),
-                      replaceField: VoiceRecordingBar(
-                        elapsed: ValueNotifier(const Duration(seconds: 7)),
-                        levels: ValueNotifier(List.generate(30, (i) => (i % 7) / 7)),
-                        gesture: VoiceGesture.recording,
-                        locked: false,
-                        onCancel: () {},
-                        onSend: () {},
+                  for (final g in [VoiceGesture.recording, VoiceGesture.cancelling])
+                    state(
+                      g == VoiceGesture.recording ? 'ЗАПИСЬ' : 'ЗАПИСЬ, ВЕДУТ К ОТМЕНЕ',
+                      ChatComposerBar(
+                        scheme: cs,
+                        attachButton: ComposerAttachButton(scheme: cs, open: false, onTap: () {}),
+                        field: field(''),
+                        above: VoiceRecordingHint(gesture: g),
+                        capsuleColor: g == VoiceGesture.cancelling ? cs.errorContainer : null,
+                        replaceField: VoiceRecordingBar(
+                          embedded: true,
+                          elapsed: ValueNotifier(const Duration(seconds: 7)),
+                          levels: ValueNotifier(List.generate(30, (i) => (i % 7) / 7)),
+                          gesture: g,
+                          locked: false,
+                          onCancel: () {},
+                          onSend: () {},
+                        ),
+                        sendButton: send(),
                       ),
-                      sendButton: send(),
                     ),
-                  ),
                   state(
                     'СКРЕПКА ОТКРЫТА',
                     ChatComposerBar(
