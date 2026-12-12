@@ -19,7 +19,7 @@ F = "https://togetherly.day/api/files"
 # Каталог примеров: записи как в боевой базе (файлы и data).
 КАТАЛОГ = {
     "art_act_miss": [["sm_a.webp", "lg_a.webp", "still_miss.png"], {}],
-    "art_act_rest": [["still_rest.png"], {}],
+    "art_act_puzzled": [["still_puzzled.png"], {}],
     "art_act_wake": [["still_wake.png"], {}],
     "art_act_draw": [["still_draw.png"], {}],
     "art_chest_idle2": [["sm_c.webp", "still_chest.png"], {}],

@@ -8,9 +8,9 @@
    ],
    {}
   ],
-  "art_act_rest": [
+  "art_act_puzzled": [
    [
-    "still_rest.png"
+    "still_puzzled.png"
    ],
    {}
   ],
@@ -896,7 +896,7 @@
      "app": true
     },
     "art_big": {
-     "url": "https://togetherly.day/api/files/catalog_items/art_act_rest/still_rest.png"
+     "url": "https://togetherly.day/api/files/catalog_items/art_act_puzzled/still_puzzled.png"
     },
     "actions": [
      {

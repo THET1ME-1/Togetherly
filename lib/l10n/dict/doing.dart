@@ -55,4 +55,7 @@ const Map<String, Map<String, String>> doingStrings = {
   'doing.read': {'ru': 'Читает', 'en': 'Reading', 'pt': 'Lendo', 'it': 'Legge', 'es': 'Leyendo', 'fr': 'Lit', 'de': 'Liest'},
   'doing.music': {'ru': 'В наушниках', 'en': 'Headphones on', 'pt': 'Com fones', 'it': 'In cuffia', 'es': 'Con música', 'fr': 'Au casque', 'de': 'Hört Musik'},
   'doing.draw': {'ru': 'Рисует', 'en': 'Drawing', 'pt': 'Desenhando', 'it': 'Disegna', 'es': 'Dibujando', 'fr': 'Dessine', 'de': 'Malt'},
+  // 12.12.2026: Ту с вопросительными знаками — тот же рисунок, что в пуше
+  // «Как прошёл день?». Без рода: «В недоумении» подходит и ему, и ей.
+  'doing.puzzled': {'ru': 'В недоумении', 'en': 'Puzzled', 'pt': 'Sem entender', 'it': 'Non capisce', 'es': 'Sin entender', 'fr': 'Perplexe', 'de': 'Verwirrt'},
 };

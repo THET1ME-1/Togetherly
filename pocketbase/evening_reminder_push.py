@@ -418,10 +418,10 @@ def bury(kind, token, reason):
 
 
 def catalog_lookup(con):
-    """Записи каталога для обложки (Ту в гамаке) — один раз на запуск: из
+    """Записи каталога для обложки (Ту в недоумении) — один раз на запуск: из
     потоков рассылки к базе не ходим."""
     cache = {}
-    for item_id in ("art_act_rest",):
+    for item_id in ("art_act_puzzled",):
         try:
             row = con.execute("SELECT files, data FROM catalog_items WHERE id = ? AND enabled = 1",
                               (item_id,)).fetchone()

@@ -41,4 +41,5 @@ const Map<String, String> doingZh = {
   'doing.read': '看书中',
   'doing.music': '听歌中',
   'doing.draw': '画画中',
+  'doing.puzzled': '一脸问号',
 };

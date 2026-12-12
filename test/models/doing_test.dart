@@ -97,9 +97,15 @@ void main() {
       expect(const Doing.none().artKey, isNull);
     });
 
-    test('занятий двадцать восемь, и все разные', () {
-      expect(kDoingIds.length, 28);
-      expect(kDoingIds.toSet().length, 28);
+    test('занятий двадцать девять, и все разные', () {
+      expect(kDoingIds.length, 29);
+      expect(kDoingIds.toSet().length, 29);
+    });
+
+    test('«В недоумении» — свой рисунок в каталоге', () {
+      final doing = Doing.fromData({'doing': {'id': 'puzzled', 'text': '', 'at': noon.millisecondsSinceEpoch}});
+      expect(doing.id, 'puzzled');
+      expect(doing.artKey, 'act_puzzled');
     });
 
     test('вторая десятка читается из записи, а не гаснет', () {

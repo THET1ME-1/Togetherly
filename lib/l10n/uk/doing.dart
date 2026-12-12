@@ -41,4 +41,5 @@ const Map<String, String> doingUk = {
   'doing.read': 'Читає',
   'doing.music': 'У навушниках',
   'doing.draw': 'Малює',
+  'doing.puzzled': 'У подиві',
 };

@@ -9,7 +9,7 @@ import push_cover as pc  # noqa: E402
 F = "https://togetherly.day/api/files"
 КАТАЛОГ = {
     "art_act_miss": (["sm_a.webp", "lg_a.webp", "still_miss.png"], {}),
-    "art_act_rest": (["still_rest.png"], {}),
+    "art_act_puzzled": (["still_puzzled.png"], {}),
     "art_act_wake": (["still_wake.png"], {}),
     "art_act_draw": (["still_draw.png"], {}),
     "moti": ([], {"moods": [{"id": "love", "url": f"{F}/catalog_items/moti/love_x.webp"},
@@ -165,7 +165,7 @@ class ОтПриложения(unittest.TestCase):
     def test_вечернее(self):
         c = собрать("evening", title="Как прошёл день?", body="Отметь настроение")
         self.assertEqual(c["art"], {"app": True})
-        self.assertEqual(c["art_big"], {"url": f"{F}/catalog_items/art_act_rest/still_rest.png"})
+        self.assertEqual(c["art_big"], {"url": f"{F}/catalog_items/art_act_puzzled/still_puzzled.png"})
         self.assertEqual(ids(c), ["mood", "task"])
         self.assertEqual(c["kicker"], "Вечернее напоминание")
 

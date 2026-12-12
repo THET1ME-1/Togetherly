@@ -482,7 +482,7 @@ Map<String, Object?>? _buildCover(
         'body': body,
         'tone': 'evening',
         'art': {'app': true},
-        'art_big': _picture(look.still('art_act_rest')),
+        'art_big': _picture(look.still('art_act_puzzled')),
         'actions': _buttons(lang, [
           ['mood', 'a_mood', 'mood'],
           ['task', 'a_task', 'task'],

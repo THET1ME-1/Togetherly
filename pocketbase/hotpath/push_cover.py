@@ -494,7 +494,9 @@ def _cover(kind, lang, ctx, look):
         }
 
     if kind == "evening":
-        большая = _каталог(look, "art_act_rest")
+        # Ту в недоумении (12.12.2026; был Ту в гамаке `art_act_rest`): владелец
+        # «на вопрос можно просто Ту и вопросительные знаки».
+        большая = _каталог(look, "art_act_puzzled")
         return base | {
             "kicker": пуш("c_evening", lang),
             "title": title,
