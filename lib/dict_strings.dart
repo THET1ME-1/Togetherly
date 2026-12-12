@@ -280,6 +280,12 @@ abstract class DictStrings extends AppStrings {
   @override
   String get watchVoiceSpeaker => _t('watchVoiceSpeaker');
   @override
+  String get watchVolume => _t('watchVolume');
+  @override
+  String get watchVolumeVideo => _t('watchVolumeVideo');
+  @override
+  String get watchVolumeVoice => _t('watchVolumeVoice');
+  @override
   String get cancel => _t('cancel');
   @override
   String get delete => _t('delete');

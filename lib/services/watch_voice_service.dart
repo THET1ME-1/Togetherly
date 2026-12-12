@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'pb_data_service.dart';
+import 'ui_prefs.dart';
 import 'watch_channel_service.dart';
 
 /// Состояние голосовой связи в комнате просмотра.
@@ -50,6 +51,18 @@ HelloAction helloAction({
   return reply ? HelloAction.none : HelloAction.callBack;
 }
 
+/// Самое громкое усиление собеседника: 200%.
+const double kMaxVoiceGain = 2.0;
+
+/// Разбирает уровень голоса, пришедший со страницы комнаты: 0..2, где 1 —
+/// как есть. Число за пределами зажимается, мусор даёт null — громкость
+/// тогда не трогаем.
+double? voiceGain(Object? raw) {
+  final value = raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}');
+  if (value == null || !value.isFinite) return null;
+  return value.clamp(0.0, kMaxVoiceGain);
+}
+
 /// Голос между двумя в комнате совместного просмотра.
 ///
 /// Разговор идёт напрямую между устройствами (WebRTC), сервер только знакомит
@@ -89,6 +102,43 @@ class WatchVoiceService extends ChangeNotifier {
 
   /// Звук включён (мы слышим).
   bool get speakerOn => _speakerOn;
+
+  double _volume = 1.0;
+
+  /// Усиление собеседника 0..2 (отзыв 06.12.2026: «громкость видео отдельно
+  /// от громкости звонка»). Пока идёт звонок, Android держит телефон в режиме
+  /// разговора, и кнопки громкости крутят звонок вместе с видео; этот уровень
+  /// меняет только голос. Видео крутит своим ползунком страница комнаты.
+  double get volume => _volume;
+
+  /// Ставит усиление голоса и запоминает его на устройстве.
+  Future<void> setVolume(double value) async {
+    _volume = value.clamp(0.0, kMaxVoiceGain);
+    await _applyVolume();
+    notifyListeners();
+    await UiPrefs.setWatchVoiceVolume(_volume);
+  }
+
+  /// Достаёт сохранённый уровень. Зовёт экран сразу после создания сервиса.
+  Future<void> loadVolume() async {
+    _volume = await UiPrefs.watchVoiceVolume();
+    await _applyVolume();
+    notifyListeners();
+  }
+
+  /// Усиление дорожки собеседника: flutter_webrtc меняет его нативно
+  /// (Android `AudioTrack.setVolume`, iPhone `RTCAudioSource.volume`,
+  /// диапазон у обоих 0..10).
+  Future<void> _applyVolume() async {
+    if (kIsWeb) return;
+    for (final t in _remote?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      try {
+        await Helper.setVolume(_volume, t);
+      } catch (e) {
+        debugPrint('WatchVoice: громкость не встала: $e');
+      }
+    }
+  }
 
   bool get active => _state != VoiceCallState.off;
 
@@ -303,6 +353,8 @@ class WatchVoiceService extends ChangeNotifier {
       for (final t in _remote!.getAudioTracks()) {
         t.enabled = _speakerOn;
       }
+      // Новая дорожка приходит с усилением 1: возвращаем выбранное.
+      unawaited(_applyVolume());
       _set(VoiceCallState.live);
     };
     _pc!.onConnectionState = (s) {

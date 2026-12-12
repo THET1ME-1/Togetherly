@@ -44,6 +44,33 @@ class UiPrefs {
   /// Последняя выбранная форма фигурки.
   static const String kChatNoteShape = 'chat_note_shape';
 
+  /// Громкость собеседника в совместном просмотре, 0..2 (1 — как есть).
+  /// Привычка уха, а не решение пары: живёт на устройстве.
+  static const String kWatchVoiceVolume = 'watch_voice_volume';
+
+  static Future<double> watchVoiceVolume() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getDouble(kWatchVoiceVolume) ?? 1.0;
+  }
+
+  static Future<void> setWatchVoiceVolume(double value) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setDouble(kWatchVoiceVolume, value);
+  }
+
+  /// Положение ползунка «Видео» в плеере своих роликов, 0..100.
+  static const String kWatchVideoVolume = 'watch_video_volume';
+
+  static Future<double> watchVideoVolume() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getDouble(kWatchVideoVolume) ?? 100;
+  }
+
+  static Future<void> setWatchVideoVolume(double level) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setDouble(kWatchVideoVolume, level);
+  }
+
   static Future<bool> chatNoteMode() async {
     final p = await SharedPreferences.getInstance();
     return p.getBool(kChatNoteMode) ?? false;

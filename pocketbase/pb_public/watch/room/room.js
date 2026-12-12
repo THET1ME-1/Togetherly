@@ -233,6 +233,8 @@
     state.kind = 'video';
     state.player = { video: v };
     setManual(false);
+    applyVolume();
+    volumeRefresh();
 
     // Руками ли тронули плеер: касание, клик или клавиша по нему самому.
     const byHand = () => Date.now() - state.touchedAt < HAND_MS;
@@ -307,6 +309,7 @@
     state.file = info;
     state.kind = '';
     setManual(false);
+    volumeRefresh();
   }
 
   function openLocalFile(file) {
@@ -378,6 +381,9 @@
           // API не доехал: командовать плеером нечем, зато ролик может играть.
           // Отдаём комнате пульт — смотреть по отсчёту всё равно можно.
           setManual(true);
+          // Командовать некому — и громкостью тоже.
+          state.player = null;
+          volumeRefresh();
           // Чаще всего API не доехал потому, что ютуб не отвечает вовсе (в
           // России без VPN), и кадр под ним пустой. «Играет: YouTube» над
           // пустым кадром заставляло включать ролики по десятку подряд
@@ -388,6 +394,8 @@
         state.player = new YT.Player('frame', {
           events: {
             onReady: () => {
+              applyVolume();
+              volumeRefresh();
               // Позиция, доставшаяся от того, кто уже смотрит: применяем её,
               // как только плеер готов принимать команды.
               if (!state.pending) return;
@@ -423,6 +431,7 @@
       }
       // Отложенная команда сама применится, как только плеер отзовётся.
     }
+    volumeRefresh();
     setStatus(I18N.t('room.playing', { name: labelOf(src.kind) }));
     reportSource(src, url || state.url);
   }
@@ -599,14 +608,14 @@
 
     if (state.kind === 'vk') {
       if (typeof msg.time === 'number') time = msg.time;
-      if (msg.event === 'inited') { state.remote.ready = true; flushPending(); return; }
+      if (msg.event === 'inited') { state.remote.ready = true; applyVolume(); flushPending(); return; }
       if (msg.event === 'started' || msg.event === 'resumed') playing = true;
       if (msg.event === 'paused' || msg.event === 'ended') playing = false;
       if (msg.event === 'seeked') playing = state.remote.playing;
     } else if (state.kind === 'vimeo') {
       const d = msg.data || {};
       if (typeof d.seconds === 'number') time = d.seconds;
-      if (msg.event === 'ready') { state.remote.ready = true; flushPending(); return; }
+      if (msg.event === 'ready') { state.remote.ready = true; applyVolume(); flushPending(); return; }
       if (msg.event === 'play' || msg.event === 'playProgress') playing = true;
       if (msg.event === 'pause' || msg.event === 'ended') playing = false;
       if (msg.event === 'seeked') playing = state.remote.playing;
@@ -614,7 +623,7 @@
       const d = msg.data || {};
       if (typeof d.time === 'number') time = d.time;
       if (typeof d.currentTime === 'number') time = d.currentTime;
-      if (msg.type === 'player:ready') { state.remote.ready = true; flushPending(); return; }
+      if (msg.type === 'player:ready') { state.remote.ready = true; applyVolume(); flushPending(); return; }
       if (msg.type === 'player:changeState') {
         // Пока крутится реклама, плеер отвечает за неё, а не за фильм.
         if (d.state === 'advert' || d.state === 'buffering' || d.state === 'seeking') return;
@@ -1040,6 +1049,181 @@
     TgPair.voice.onState(apply);
   }
 
+  // ── громкость ─────────────────────────────────────────────────────────────
+  //
+  // «Громкость видео отдельно от громкости звонка, и больше диапазона, чтоб
+  // можно было сделать потише» (отзыв 06.12.2026). Пока идёт звонок, Android
+  // держит телефон в режиме разговора: кнопки громкости крутят звонок, видео
+  // идёт вместе с ним, а нижний шаг у звонка громкий.
+  //
+  // Две ручки в одной панели. «Видео» — громкость самого плеера, у каждой
+  // площадки своей командой; хранится в браузере и партнёру не уходит.
+  // «Голос» — усиление собеседника, его делает приложение (`volume` по мосту
+  // `watchVoice`); строку видно только в разговоре и только у сборки, которая
+  // присылает `voiceVolume`, иначе ползунок двигал бы пустоту.
+  //
+  // Шкала видео по квадрату: середина ползунка — четверть громкости, а нижняя
+  // треть разложена мелко, тише любого системного шага.
+  const VOLUME_KEY = 'watch-volume';
+  const volume = {
+    level: 100,               // положение ползунка видео, 0..100
+    voice: null,              // усиление голоса 0..2, null — сборка не умеет
+    live: false,              // идёт разговор
+  };
+  try {
+    const saved = Number(localStorage.getItem(VOLUME_KEY));
+    if (localStorage.getItem(VOLUME_KEY) !== null && saved >= 0 && saved <= 100) volume.level = saved;
+  } catch (_) { /* хранилище закрыто — живём на 100 */ }
+
+  /** Положение ползунка 0..100 в громкость 0..1. */
+  const videoGain = (level) => (level / 100) * (level / 100);
+
+  /** iPhone и iPad: громкость встроенного плеера там задаёт только система. */
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  /** Принимает ли нынешний плеер громкость от страницы. */
+  function videoVolumeWorks() {
+    if (state.kind === 'video') {
+      const v = state.player && state.player.video;
+      if (!v) return false;
+      // На iPhone `volume` только для чтения: присвоение молча не держится.
+      const was = v.volume;
+      const probe = was === 1 ? 0.5 : 1;
+      v.volume = probe;
+      const works = v.volume === probe;
+      v.volume = was;
+      return works;
+    }
+    if (IOS) return false;
+    if (state.kind === 'youtube') return !!(state.player && state.player.setVolume);
+    return state.kind === 'vk' || state.kind === 'vimeo' || state.kind === 'rutube';
+  }
+
+  /** Отдаёт плееру громкость с ползунка. Плеер, который ещё не готов,
+   *  получит её сам, когда отзовётся (см. onFrameMessage и onReady). */
+  function applyVolume() {
+    const gain = videoGain(volume.level);
+    try {
+      if (state.kind === 'video' && state.player && state.player.video) {
+        state.player.video.volume = gain;
+      } else if (state.kind === 'youtube' && state.player && state.player.setVolume) {
+        state.player.setVolume(Math.round(gain * 100));
+      } else if (state.kind === 'vk') {
+        // Имя команды из их SDK (vk.com/js/api/videoplayer.js), не setVolume.
+        talk({ method: 'set_volume', volume: gain });
+      } else if (state.kind === 'vimeo') {
+        talk(JSON.stringify({ method: 'setVolume', value: gain }));
+      } else if (state.kind === 'rutube') {
+        talk(JSON.stringify({ type: 'player:setVolume', data: { volume: gain } }));
+      }
+    } catch (_) { /* плеер ещё не готов */ }
+  }
+
+  /** Кнопок две, панель одна: `#volume` в шапке и `#volumeCin` в полосе
+   *  «кино», где шапки нет. Какая из них видна, решает room.css. */
+  const volumeButtons = () => ['#volume', '#volumeCin'].map($).filter(Boolean);
+
+  /** Показывает кнопки и строки по тому, что сейчас можно крутить. */
+  function volumeRefresh() {
+    const btns = volumeButtons();
+    if (!btns.length) return;
+    const video = videoVolumeWorks();
+    const voice = volume.live && volume.voice !== null;
+    $('#volVideoRow').hidden = !video;
+    $('#volVoiceRow').hidden = !voice;
+    btns.forEach((b) => { b.hidden = !video && !voice; });
+    if (!video && !voice) mixerClose();
+  }
+
+  const percent = (n) => Math.round(n) + '%';
+
+  /** Закрашенная часть дорожки ползунка идёт за пальцем через `--fill`. */
+  function paintRange(input, out) {
+    const max = Number(input.max) || 100;
+    input.style.setProperty('--fill', (Number(input.value) / max) * 100 + '%');
+    out.textContent = percent(Number(input.value));
+  }
+
+  /** Открывает панель у нажатой кнопки. */
+  function mixerOpen(btn) {
+    const box = $('#mixer');
+    box.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    // Панель встаёт под кнопкой шапки, а у кнопки внизу экрана (полоса
+    // «кино» стоя) — над ней; по краям экрана не вылезает. Стоит она поверх
+    // всего, поэтому ложится одинаково и в комнате, и в «кино».
+    const b = btn.getBoundingClientRect();
+    const w = box.offsetWidth;
+    const h = box.offsetHeight;
+    const gap = 8;
+    const left = Math.min(Math.max(gap, b.right - w), innerWidth - w - gap);
+    let top = b.bottom + gap;
+    if (top + h > innerHeight - gap) top = b.top - h - gap;
+    box.style.left = left + 'px';
+    box.style.top = Math.max(gap, Math.min(top, innerHeight - h - gap)) + 'px';
+  }
+
+  function mixerClose() {
+    const box = $('#mixer');
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    volumeButtons().forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  }
+
+  function volumeControls() {
+    const btns = volumeButtons();
+    const box = $('#mixer');
+    if (!btns.length || !box) return;
+    const video = $('#volVideo');
+    const videoOut = $('#volVideoValue');
+    const voice = $('#volVoice');
+    const voiceOut = $('#volVoiceValue');
+
+    video.value = String(volume.level);
+    paintRange(video, videoOut);
+    paintRange(voice, voiceOut);
+
+    btns.forEach((b) => b.addEventListener('click', () => (box.hidden ? mixerOpen(b) : mixerClose())));
+    video.addEventListener('input', () => {
+      volume.level = Number(video.value);
+      paintRange(video, videoOut);
+      applyVolume();
+    });
+    // В хранилище — по отпусканию, а не на каждый шаг пальца.
+    video.addEventListener('change', () => {
+      try { localStorage.setItem(VOLUME_KEY, String(volume.level)); } catch (_) {}
+    });
+    voice.addEventListener('input', () => {
+      volume.voice = Number(voice.value) / 100;
+      paintRange(voice, voiceOut);
+      TgPair.voice.say('volume', { value: volume.voice });
+    });
+
+    // Касание мимо панели и мимо кнопки закрывает панель.
+    document.addEventListener('pointerdown', (e) => {
+      if (box.hidden || box.contains(e.target) || btns.some((b) => b.contains(e.target))) return;
+      mixerClose();
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') mixerClose(); });
+    // Поворот и клавиатура сдвигают кнопку: панель на старом месте висела бы
+    // в воздухе.
+    addEventListener('resize', mixerClose);
+
+    // Приложение говорит, идёт ли разговор и сколько стоит голос.
+    TgPair.voice.onState((data) => {
+      const s = data || {};
+      volume.live = s.state === 'live';
+      volume.voice = typeof s.voiceVolume === 'number' ? s.voiceVolume : null;
+      if (volume.voice !== null && document.activeElement !== voice) {
+        voice.value = String(Math.round(volume.voice * 100));
+        paintRange(voice, voiceOut);
+      }
+      volumeRefresh();
+    });
+    volumeRefresh();
+  }
+
   /// Кадр во всю площадь, чат поверх.
   ///
   /// Полноэкранный режим самого плеера отдаёт экран площадке целиком, и чат туда
@@ -1089,6 +1273,8 @@
     if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     // В режим входят с чистым кадром, из режима выходят с обычным чатом.
     cinChat.set(false);
+    // Кнопка громкости сменилась (шапка ↔ полоса): панель у старой ни к чему.
+    mixerClose();
     if (was !== on) reportCinema(on);
   }
 
@@ -1442,6 +1628,7 @@
     chatToggle();
     cinChat.mount();
     voiceBridge();
+    volumeControls();
     $('#chat').dataset.empty = I18N.t('room.chatEmpty');
 
     const room = roomFromHash();

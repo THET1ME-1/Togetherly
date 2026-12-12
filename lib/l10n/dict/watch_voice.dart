@@ -78,4 +78,33 @@ const Map<String, Map<String, String>> watchVoiceStrings = {
     'fr': 'Haut-parleur',
     'de': 'Lautsprecher',
   },
+  // Громкость видео отдельно от звонка (отзыв 06.12.2026): лист с двумя
+  // ползунками в плеере своих роликов, те же слова, что на странице комнаты.
+  'watchVolume': {
+    'ru': 'Громкость',
+    'en': 'Volume',
+    'pt': 'Som',
+    'it': 'Volume',
+    'es': 'Volumen',
+    'fr': 'Volume',
+    'de': 'Lautstärke',
+  },
+  'watchVolumeVideo': {
+    'ru': 'Видео',
+    'en': 'Video',
+    'pt': 'Vídeo',
+    'it': 'Video',
+    'es': 'Vídeo',
+    'fr': 'Vidéo',
+    'de': 'Video',
+  },
+  'watchVolumeVoice': {
+    'ru': 'Голос',
+    'en': 'Voice',
+    'pt': 'Voz',
+    'it': 'Voce',
+    'es': 'Voz',
+    'fr': 'Voix',
+    'de': 'Stimme',
+  },
 };

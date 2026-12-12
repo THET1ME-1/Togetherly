@@ -326,11 +326,12 @@
         fns.push(fn);
         if (last) fn(last);
       },
-      /** Нажатие: call, hangup, mic. */
-      say(action) {
+      /** Нажатие: call, hangup, mic; volume — с `{ value }`, усиление
+       *  голоса собеседника 0..2. */
+      say(action, extra) {
         const b = bridge();
         if (!b) return;
-        try { b.callHandler('watchVoice', { action }); } catch (_) {
+        try { b.callHandler('watchVoice', Object.assign({ action }, extra || {})); } catch (_) {
           // Мост пропал вместе с экраном — делать тут нечего.
         }
       },

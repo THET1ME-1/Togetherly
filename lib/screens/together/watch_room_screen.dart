@@ -228,6 +228,8 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
       _room = room;
       _voice = voice;
     });
+    // Сохранённая громкость собеседника; слушатель сам отдаст её странице.
+    unawaited(voice.loadVolume());
     _pushVoice();
   }
 
@@ -278,12 +280,20 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
       VoiceCallState.live => 'live',
       VoiceCallState.failed => 'failed',
     };
-    final data = jsonEncode({'state': state, 'micOn': voice?.micOn ?? true, 'speakerOn': voice?.speakerOn ?? true});
+    // `voiceVolume` — уровень ползунка «Голос». Сборки до 12.12.2026 его не
+    // шлют, и страница по его отсутствию строку голоса не показывает.
+    final data = jsonEncode({
+      'state': state,
+      'micOn': voice?.micOn ?? true,
+      'speakerOn': voice?.speakerOn ?? true,
+      'voiceVolume': voice?.volume ?? 1.0,
+    });
     unawaited(web.evaluateJavascript(source: 'window.watchVoiceState && window.watchVoiceState($data)'));
   }
 
-  /// Нажатие на странице: позвонить, положить трубку, приглушить микрофон.
-  Future<void> _onVoiceAction(String action) async {
+  /// Нажатие на странице: позвонить, положить трубку, приглушить микрофон,
+  /// сдвинуть ползунок «Голос» (`volume` со значением 0..2).
+  Future<void> _onVoiceAction(String action, [Object? value]) async {
     final voice = _voice;
     // Канал ещё не поднялся — звонить некуда, страница просто останется
     // в покое: своего состояния она не выдумывает.
@@ -295,6 +305,9 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
         if (voice.active) await voice.stop();
       case 'mic':
         voice.toggleMic();
+      case 'volume':
+        final gain = voiceGain(value);
+        if (gain != null) await voice.setVolume(gain);
     }
     _pushVoice();
   }
@@ -662,7 +675,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
         final info = (args.isNotEmpty && args.first is Map)
             ? Map<String, dynamic>.from(args.first as Map)
             : const <String, dynamic>{};
-        unawaited(_onVoiceAction((info['action'] ?? '').toString()));
+        unawaited(_onVoiceAction((info['action'] ?? '').toString(), info['value']));
         return null;
       },
     );

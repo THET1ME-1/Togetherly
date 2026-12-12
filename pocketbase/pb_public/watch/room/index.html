@@ -28,7 +28,7 @@ if (/[?&]reels=1\b/.test(location.search)) {
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#150D0F">
 <link rel="stylesheet" href="../landing.css?v=20260812">
-<link rel="stylesheet" href="room.css?v=20261026a">
+<link rel="stylesheet" href="room.css?v=20261212">
 <link rel="stylesheet" href="ny.css?v=20261201a">
 <!-- Новогоднее оформление 1.12–15.01: класс ставится до первой отрисовки. -->
 <script src="ny.js?v=20261130d"></script>
@@ -80,6 +80,14 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
        страницей, и вдобавок она отрезала 84 точки высоты уже после загрузки,
        из-за чего нижний ряд уезжал за край на айфонах (20.08.2026).
        Стережёт tests/room-voice-bridge.test.js. -->
+  <!-- Громкость видео отдельно от звонка: панель #mixer в комнате. Кнопку
+       показывает room.js (volumeRefresh), когда есть что крутить: плеер,
+       который принимает громкость, или живой разговор. В строке под плеером
+       ей нет места: пятая иконка выталкивала «Включить» на свою строку и
+       отъедала высоту у чата. -->
+  <button class="btn btn--ghost btn--compact btn--icon" id="volume" data-i18n-aria="room.volume" aria-expanded="false" aria-controls="mixer" hidden>
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
+  </button>
   <span class="voice" id="voice" hidden>
     <button class="btn btn--ghost btn--compact btn--icon voice__btn" id="voiceCall" data-i18n-aria="room.voiceCall">
       <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11.4 11.4 0 0 0 3.6.58 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .57 3.6 1 1 0 0 1-.25 1z"/></svg>
@@ -147,10 +155,34 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
     <button class="btn btn--ghost btn--compact btn--icon" id="resync" data-i18n-aria="room.sync" hidden>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg>
     </button>
+    <!-- Громкость в «кино»: шапки там нет, кнопка встаёт в полосу рядом с
+         выходом. Вне «кино» её прячет room.css — там работает #volume в шапке. -->
+    <button class="btn btn--ghost btn--compact btn--icon" id="volumeCin" data-i18n-aria="room.volume" aria-expanded="false" aria-controls="mixer" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
+    </button>
     <button class="btn btn--ghost btn--compact btn--icon" id="cinema" data-i18n-aria="room.cinema" aria-pressed="false">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
     <button class="btn btn--filled btn--compact" id="apply" data-i18n="room.play">Включить</button>
+  </div>
+
+  <!-- Громкость. Пока идёт звонок, Android держит телефон в режиме разговора,
+       и кнопки громкости крутят звонок вместе с видео (отзыв 06.12.2026).
+       «Видео» меняет громкость самого плеера, «Голос» — усиление собеседника
+       в приложении. Стережёт tests/room-volume.test.js. -->
+  <div class="mixer" id="mixer" role="group" data-i18n-aria="room.volume" hidden>
+    <label class="mixer__row" id="volVideoRow">
+      <svg class="mixer__icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+      <span class="mixer__name" data-i18n="room.volVideo">Видео</span>
+      <input class="mixer__range" type="range" id="volVideo" min="0" max="100" step="1" value="100" data-i18n-aria="room.volVideo">
+      <b class="mixer__val" id="volVideoValue">100%</b>
+    </label>
+    <label class="mixer__row" id="volVoiceRow" hidden>
+      <svg class="mixer__icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11.4 11.4 0 0 0 3.6.58 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .57 3.6 1 1 0 0 1-.25 1z"/></svg>
+      <span class="mixer__name" data-i18n="room.volVoice">Голос</span>
+      <input class="mixer__range" type="range" id="volVoice" min="0" max="200" step="5" value="100" data-i18n-aria="room.volVoice">
+      <b class="mixer__val" id="volVoiceValue">100%</b>
+    </label>
   </div>
 
   <!-- Полноэкранный режим: чат свёрнут в кнопку, пришедшее сообщение
@@ -217,7 +249,7 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
   </div>
 </section>
 
-<script src="../i18n.js?v=20261127"></script>
+<script src="../i18n.js?v=20261212"></script>
 <script src="../theme.js?v=20260812"></script>
 <script src="../vendor/centrifuge.js"></script>
 <!-- Скрипт ютуба (iframe_api) НЕ подключаем тегом: обычный <script src> держит
@@ -225,7 +257,7 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
      таймаута — room.js тогда не выполняется вовсе, и комната открывается
      мёртвой (жалоба с айфона 18.08.2026). Его грузит whenYT() в room.js, и
      только когда включают ролик с ютуба. Стережёт tests/room-youtube-hang.test.js. -->
-<script src="../pair.js?v=20261005a"></script>
-<script src="room.js?v=20261127b"></script>
+<script src="../pair.js?v=20261212"></script>
+<script src="room.js?v=20261212"></script>
 </body>
 </html>

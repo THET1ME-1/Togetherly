@@ -216,6 +216,18 @@
     toRoom: 'Accedi', toHome: 'Home',
   };
   const T = TEXTS[LANG] || TEXTS.en;
+  // Громкость в разговоре (отзыв 06.12.2026): те же слова, что в комнате.
+  Object.assign(T, ({
+    ru: { volume: 'Громкость', volVideo: 'Видео', volVoice: 'Голос' },
+    en: { volume: 'Volume', volVideo: 'Video', volVoice: 'Voice' },
+    pt: { volume: 'Som', volVideo: 'Vídeo', volVoice: 'Voz' },
+    uk: { volume: 'Гучність', volVideo: 'Відео', volVoice: 'Голос' },
+    zh: { volume: '音量', volVideo: '视频', volVoice: '语音' },
+    de: { volume: 'Lautstärke', volVideo: 'Video', volVoice: 'Stimme' },
+    fr: { volume: 'Volume', volVideo: 'Vidéo', volVoice: 'Voix' },
+    es: { volume: 'Volumen', volVideo: 'Vídeo', volVoice: 'Voz' },
+    it: { volume: 'Volume', volVideo: 'Video', volVoice: 'Voce' },
+  })[LANG] || { volume: 'Volume', volVideo: 'Video', volVoice: 'Voice' });
 
   // Значки — из того же набора Material Symbols Rounded, что в приложении
   // (symbols.woff2 — нужные глифы, собраны из assets/fonts).
@@ -311,8 +323,15 @@
           <button class="rl-ib accent rl-call" aria-label="${T.call}">${ic(IC.call)}</button>
           <span class="rl-av lg is-partner rl-vwho" hidden></span>
           <button class="rl-ib accent rl-mic" aria-label="${T.mic}" hidden>${ic(IC.mic)}</button>
+          <button class="rl-ib rl-vol" aria-label="${T.volume}" aria-expanded="false" hidden>${ic(IC.sound)}</button>
           <button class="rl-ib end rl-hang" aria-label="${T.hang}" hidden>${ic(IC.end)}</button>
           <span class="rl-vtime" hidden></span>
+        </div>
+        <div class="rl-mix" role="group" aria-label="${T.volume}" hidden>
+          <label class="rl-mix__row rl-mix__video"><span>${T.volVideo}</span>
+            <input class="rl-mix__range" type="range" min="0" max="100" step="1" aria-label="${T.volVideo}"><b></b></label>
+          <label class="rl-mix__row rl-mix__voice"><span>${T.volVoice}</span>
+            <input class="rl-mix__range" type="range" min="0" max="200" step="5" value="100" aria-label="${T.volVoice}"><b></b></label>
         </div>
         <div class="rl-rail">
           <button class="rl-rx rl-react" aria-label="${T.react}">${artImg('❤️', true)}</button>
@@ -370,6 +389,7 @@
     });
 
     wireVoice();
+    if (P.voice.bridged()) wireVolume();
     wireChat();
     wireGestures();
     loadArt();
@@ -391,6 +411,78 @@
         if (k && it.data.sm) MOVING[k] = it.data.sm;
       }))
       .catch(() => {});
+  }
+
+  // ── громкость в разговоре ────────────────────────────────────────────────
+  //
+  // «Громкость видео отдельно от громкости звонка, и больше диапазона, чтоб
+  // можно было сделать потише» (отзыв 06.12.2026). Пока идёт звонок, Android
+  // держит телефон в режиме разговора, и кнопки громкости крутят звонок вместе
+  // с роликом. Кнопка в колонке звонка открывает два ползунка: «Видео» — громкость
+  // плеера (уровень общий с комнатой, `watch-volume`), «Голос» — усиление
+  // собеседника в приложении. Шкала видео по квадрату, как в комнате.
+  const VOLUME_KEY = 'watch-volume';
+  let volLevel = 100;
+  try {
+    const saved = localStorage.getItem(VOLUME_KEY);
+    if (saved !== null && Number(saved) >= 0 && Number(saved) <= 100) volLevel = Number(saved);
+  } catch (_) { /* хранилище закрыто — живём на 100 */ }
+  function videoGain() { return (volLevel / 100) * (volLevel / 100); }
+  /** Текущий ролик принимает громкость: на iPhone встроенным плеерам её
+   *  задаёт только система, у TikTok и Дзена команды нет. */
+  const volumeWorks = () => !IOS && !!(cards.cur && cards.cur.api && cards.cur.api.volume);
+
+  function wireVolume() {
+    const btn = $('.rl-vol', el.voice);
+    const mix = $('.rl-mix', el.root);
+    const [videoIn, voiceIn] = mix.querySelectorAll('input');
+    const paint = (input) => {
+      input.style.setProperty('--fill', (Number(input.value) / Number(input.max)) * 100 + '%');
+      input.nextElementSibling.textContent = Math.round(Number(input.value)) + '%';
+    };
+    videoIn.value = String(volLevel);
+    paint(videoIn);
+    paint(voiceIn);
+
+    const close = () => { mix.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+    btn.addEventListener('click', () => {
+      if (!mix.hidden) { close(); return; }
+      $('.rl-mix__video', mix).hidden = !volumeWorks();
+      mix.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (mix.hidden || mix.contains(e.target) || btn.contains(e.target)) return;
+      close();
+    }, true);
+
+    videoIn.addEventListener('input', () => {
+      volLevel = Number(videoIn.value);
+      paint(videoIn);
+      // Без звука ролик так и остаётся без звука: уровень встанет при включении.
+      if (!S.wantMuted && volumeWorks()) { try { cards.cur.api.volume(videoGain()); } catch (_) {} }
+    });
+    videoIn.addEventListener('change', () => {
+      try { localStorage.setItem(VOLUME_KEY, String(volLevel)); } catch (_) {}
+    });
+    voiceIn.addEventListener('input', () => {
+      paint(voiceIn);
+      P.voice.say('volume', { value: Number(voiceIn.value) / 100 });
+    });
+
+    // Кнопка — только в разговоре и только у сборки, которая знает про
+    // громкость голоса (`voiceVolume` в состоянии): у старых она двигала бы
+    // пустоту.
+    P.voice.onState((data) => {
+      const s = data || {};
+      const ready = s.state === 'live' && typeof s.voiceVolume === 'number';
+      btn.hidden = !ready;
+      if (!ready) { close(); return; }
+      if (document.activeElement !== voiceIn) {
+        voiceIn.value = String(Math.round(s.voiceVolume * 100));
+        paint(voiceIn);
+      }
+    });
   }
 
   // ── звонок: свои кнопки, связь в приложении (`TgPair.voice`) ─────────────
@@ -818,6 +910,8 @@
     rutube: {
       url: (id) => 'https://rutube.ru/play/embed/' + id + '/?autoplay=1',
       say: (w, cmd) => w.postMessage(JSON.stringify({ type: 'player:' + { play: 'play', pause: 'pause', mute: 'mute', unmute: 'unMute' }[cmd], data: {} }), '*'),
+      // Громкость 0..1 (rutube.ru/info/embed, «player:setVolume»).
+      volume: (w, g) => w.postMessage(JSON.stringify({ type: 'player:setVolume', data: { volume: g } }), '*'),
       // Rutube в конце ролика встаёт: повтор просим сами.
       ended: (m) => m && m.type === 'player:changeState' && m.data && (m.data.state === 'completed' || m.data.state === 'stopped'),
       playing: (m) => m && m.type === 'player:changeState' && m.data && m.data.state === 'playing',
@@ -827,6 +921,8 @@
       url: (id) => { const p = id.split('_'); return 'https://vk.com/video_ext.php?oid=' + p[0] + '&id=' + p[1] + '&hash=' + p[2] + '&autoplay=1&loop=1&js_api=1'; },
       init: (w) => w.postMessage({ method: 'init' }, '*'),
       say: (w, cmd) => w.postMessage({ method: cmd }, '*'),
+      // Имя из их SDK (vk.com/js/api/videoplayer.js): set_volume, 0..1.
+      volume: (w, g) => w.postMessage({ method: 'set_volume', volume: g }, '*'),
       ended: (m) => m && m.event === 'ended',
       playing: (m) => m && (m.event === 'started' || m.event === 'resumed'),
       keep: true,
@@ -1025,7 +1121,10 @@
         play: () => p.playVideo(),
         pause: () => p.pauseVideo(),
         mute: () => p.mute(),
-        unmute: () => { p.unMute(); p.setVolume(100); },
+        // Звук включается на уровне ползунка «Видео», а не на полную: в
+        // разговоре ролик на 100% перекрывал голос (отзыв 06.12.2026).
+        unmute: () => { p.unMute(); p.setVolume(Math.round(videoGain() * 100)); },
+        volume: (g) => p.setVolume(Math.round(g * 100)),
         muted: () => p.isMuted(),
         // Без паузы и без перемотки: и то и другое вызывает кнопки YouTube.
         shelve: () => { p.mute(); p.setPlaybackRate(0.25); p.playVideo(); },
@@ -1048,11 +1147,14 @@
     card.frame = f;
     card.spec = spec;
     const say = (cmd) => { try { if (spec.say) spec.say(f.contentWindow, cmd); } catch (_) {} };
+    const setFrameVolume = (g) => { try { if (spec.volume) spec.volume(f.contentWindow, g); } catch (_) {} };
     card.api = {
       play: () => say('play'),
       pause: () => say('pause'),
       mute: () => say('mute'),
-      unmute: () => say('unmute'),
+      unmute: () => { say('unmute'); setFrameVolume(videoGain()); },
+      // У TikTok и Дзена команды громкости нет: строки «Видео» у них нет.
+      volume: spec.volume ? (g) => setFrameVolume(g) : null,
       muted: () => false,
       shelve: () => { card.playing = false; say('mute'); say('pause'); },
       // После сворачивания система ставит видео на паузу. Плеер с командами

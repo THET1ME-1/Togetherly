@@ -135,6 +135,44 @@ body.reels {
 .rl-voice [hidden] { display: none; }
 .rl-vtime { font: 700 10px/1 'Onest', sans-serif; font-variant-numeric: tabular-nums; padding-bottom: 2px; }
 
+/* Громкость в разговоре (отзыв 06.12.2026): видео и голос порознь. Панель
+   встаёт слева от колонки звонка, как всплывающие реакции, светлым матовым
+   стеклом — на ролике читается при любом кадре. */
+.rl-vol[aria-expanded="true"] { background: var(--rl-frost); color: var(--rl-ink); }
+.rl-mix {
+  /* Ниже строки шапки (40 точек и зазор): иначе плашка с именем ложилась
+     поверх «Видео». */
+  position: absolute; top: calc(var(--rl-top) + 52px); right: 70px; z-index: 6;
+  width: min(300px, calc(100% - 82px));
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 40px; align-items: center;
+  column-gap: 10px; padding: 4px 14px;
+  border-radius: 22px; background: var(--rl-frost); color: var(--rl-ink);
+  -webkit-backdrop-filter: var(--rl-blur); backdrop-filter: var(--rl-blur);
+  animation: rl-mix .2s cubic-bezier(.2, 0, 0, 1);
+}
+.rl-mix__row { display: contents; }
+.rl-mix__row > span { font: 700 13px 'Onest', sans-serif; white-space: nowrap; }
+.rl-mix__row > b { font: 700 12px 'Onest', sans-serif; font-variant-numeric: tabular-nums; text-align: right; opacity: .7; }
+.rl-mix__range {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y;
+}
+.rl-mix__range::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, var(--rl-on-pc) var(--fill, 100%), rgba(38, 24, 26, .16) var(--fill, 100%));
+}
+.rl-mix__range::-moz-range-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, var(--rl-on-pc) var(--fill, 100%), rgba(38, 24, 26, .16) var(--fill, 100%));
+}
+.rl-mix__range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; border: 0; background: var(--rl-on-pc);
+}
+.rl-mix__range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; border: 0; background: var(--rl-on-pc); }
+@keyframes rl-mix { from { opacity: 0; transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .rl-mix { animation: none; } }
+
 /* обновление рекомендаций крутится, пока скрытая лента подбирает свежее */
 .rl-refresh.is-busy .ms { animation: rl-spin .9s linear infinite; }
 

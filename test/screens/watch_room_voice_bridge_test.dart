@@ -59,6 +59,17 @@ void main() {
     }
   });
 
+  test('громкость голоса: действие и поле названы одинаково', () {
+    // Ползунок «Голос» (отзыв 06.12.2026): страница шлёт `volume` со
+    // значением, приложение отвечает уровнем в `voiceVolume`. Без поля
+    // страница строку голоса не показывает — так старые сборки не получают
+    // ползунок, который ничего не двигает.
+    expect(page.contains("say('volume'"), isTrue, reason: 'страница шлёт volume');
+    expect(screen.contains("'volume'"), isTrue, reason: 'приложение разбирает volume');
+    expect(page.contains('voiceVolume'), isTrue, reason: 'страница ждёт voiceVolume');
+    expect(screen.contains("'voiceVolume'"), isTrue, reason: 'приложение шлёт voiceVolume');
+  });
+
   test('состояния звонка названы одинаково с обеих сторон', () {
     for (final state in ['connecting', 'live', 'failed']) {
       expect(page.contains("'$state'"), isTrue, reason: 'страница знает $state');

@@ -15,7 +15,9 @@ import '../../services/watch_channel_service.dart';
 import '../../services/watch_history_service.dart';
 import '../../widgets/common/m3_loading.dart';
 import '../../widgets/unfold/unfold_route.dart';
+import '../../services/ui_prefs.dart';
 import '../../widgets/watch/watch_voice_bar.dart';
+import '../../widgets/watch/watch_volume_sheet.dart';
 
 /// Нативный просмотр своего видео вдвоём.
 ///
@@ -56,6 +58,9 @@ class _WatchPlayerScreenState extends State<WatchPlayerScreen>
   Timer? _hideControls;
 
   bool _ready = false;
+
+  /// Положение ползунка «Видео», 0..100 (лист громкости).
+  double _videoLevel = 100;
   bool _applying = false;
 
   /// Кто второй в комнате. Приходит с первым же сообщением партнёра и решает,
@@ -90,6 +95,9 @@ class _WatchPlayerScreenState extends State<WatchPlayerScreen>
     }
 
     controller.addListener(_onPlayerTick);
+    // Громкость видео, выбранная в прошлый раз (лист громкости).
+    _videoLevel = await UiPrefs.watchVideoVolume();
+    await controller.setVolume(videoGainOf(_videoLevel));
     final me = PocketBaseService().userId ?? 'app';
     _me = me;
     final room = WatchChannel(widget.room, me);
@@ -100,6 +108,7 @@ class _WatchPlayerScreenState extends State<WatchPlayerScreen>
     // ради двух человек — лишняя сущность, а комната у них уже общая.
     final voice = WatchVoiceService(channel: room, me: me);
     voice.addListener(_onVoiceChanged);
+    unawaited(voice.loadVolume());
 
     setState(() {
       _video = controller;
@@ -124,6 +133,21 @@ class _WatchPlayerScreenState extends State<WatchPlayerScreen>
 
   void _onVoiceChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Лист громкости: видео и голос порознь. Уровень видео пишется на
+  /// устройство по закрытии листа, а не на каждый шаг пальца.
+  Future<void> _openVolume() async {
+    await showWatchVolumeSheet(
+      context,
+      videoLevel: _videoLevel,
+      voice: _voice,
+      onVideo: (level) {
+        _videoLevel = level;
+        unawaited(_video?.setVolume(videoGainOf(level)));
+      },
+    );
+    await UiPrefs.setWatchVideoVolume(_videoLevel);
   }
 
   /// Включить или выключить разговор. Микрофон спрашивает сам WebRTC; отказ
@@ -317,6 +341,7 @@ class _WatchPlayerScreenState extends State<WatchPlayerScreen>
                           onPlayPause: _togglePlay,
                           onSeek: _seekTo,
                           onClose: () => Navigator.of(context).maybePop(),
+                          onVolume: _openVolume,
                         ),
                       ],
                     ),
@@ -350,7 +375,7 @@ class _Controls extends StatelessWidget {
   final VoidCallback onPlayPause;
   final ValueChanged<Duration> onSeek;
   final VoidCallback onClose;
-
+  final VoidCallback onVolume;
 
   const _Controls({
     required this.visible,
@@ -361,6 +386,7 @@ class _Controls extends StatelessWidget {
     required this.onPlayPause,
     required this.onSeek,
     required this.onClose,
+    required this.onVolume,
   });
 
   static String _stamp(Duration d) {
@@ -415,7 +441,14 @@ class _Controls extends StatelessWidget {
                   // под кадром. Слой управления сам прячется через несколько
                   // секунд, и вместе с ним пропадала возможность позвонить —
                   // а поговорить люди хотят и не глядя в экран.
-                  const SizedBox(width: 12),
+                  // Громкость видео и голоса порознь (отзыв 06.12.2026).
+                  // Значок «настройки», а не динамик: динамиком в полосе
+                  // под кадром глушат собеседника.
+                  IconButton(
+                    onPressed: onVolume,
+                    tooltip: LocaleService.current.watchVolume,
+                    icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                  ),
                 ],
               ),
               const Spacer(),

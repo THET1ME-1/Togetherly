@@ -2371,6 +2371,9 @@ abstract class AppStrings {
   String get watchVoiceHint;
   String get watchVoiceMic;
   String get watchVoiceSpeaker;
+  String get watchVolume;
+  String get watchVolumeVideo;
+  String get watchVolumeVoice;
   String get watchOurVideos;
   String watchVideoAdd(int mb);
   String get watchVideoUploading;

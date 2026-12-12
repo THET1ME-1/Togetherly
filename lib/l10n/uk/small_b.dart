@@ -56,6 +56,9 @@ const Map<String, String> smallBUk = {
   'watchVoiceHint': 'Увімкніть голосовий режим для обговорення',
   'watchVoiceMic': 'Мікрофон',
   'watchVoiceSpeaker': 'Динамік',
+  'watchVolume': 'Гучність',
+  'watchVolumeVideo': 'Відео',
+  'watchVolumeVoice': 'Голос',
 
   // plus_promo
   'plusPromoTitle': 'Togetherly+',

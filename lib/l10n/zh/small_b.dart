@@ -53,6 +53,9 @@ const Map<String, String> smallBZh = {
   'watchVoiceHint': '打开语音，边看边聊',
   'watchVoiceMic': '麦克风',
   'watchVoiceSpeaker': '扬声器',
+  'watchVolume': '音量',
+  'watchVolumeVideo': '视频',
+  'watchVolumeVoice': '语音',
 
   // plus_promo
   'plusPromoTitle': 'Togetherly+',

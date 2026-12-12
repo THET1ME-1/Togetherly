@@ -67,6 +67,9 @@ function serve() {
           document.querySelector('#back').hidden = false;
           document.querySelector('#share').hidden = false;
           document.querySelector('#voice').hidden = false;
+          // Громкость (отзыв 06.12.2026) стоит в шапке всякий раз, когда идёт
+          // ролик, — и в разговоре тоже: самый тесный случай.
+          document.querySelector('#volume').hidden = false;
           document.querySelector('#code').textContent = '2x4vhuku';
           if (calling) {
             document.body.classList.add('calling');
