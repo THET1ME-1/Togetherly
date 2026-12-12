@@ -1950,4 +1950,7 @@ const Map<String, Map<String, String>> widgetScreenStrings = {
     'fr': 'Réinitialiser',
     'de': 'Zurücksetzen',
   },
+  // Цвет всех виджетов (12.12.2026).
+  'wcTitle': {'ru': 'Цвет виджетов', 'en': 'Widget colour', 'pt': 'Cor dos widgets', 'it': 'Colore dei widget', 'es': 'Color de los widgets', 'fr': 'Couleur des widgets', 'de': 'Widget-Farbe'},
+  'wcHint': {'ru': 'Для всех виджетов на этом телефоне', 'en': 'For all widgets on this phone', 'pt': 'Para todos os widgets deste celular', 'it': 'Per tutti i widget di questo telefono', 'es': 'Para todos los widgets de este móvil', 'fr': 'Pour tous les widgets de ce téléphone', 'de': 'Für alle Widgets auf diesem Handy'},
 };

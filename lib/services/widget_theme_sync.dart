@@ -6,6 +6,7 @@ import 'package:material_color_utilities/material_color_utilities.dart';
 
 import '../models/year_ring_spec.dart';
 import '../utils/readable_text.dart';
+import 'widget_color.dart';
 
 /// Палитра виджетов рабочего стола.
 ///
@@ -121,6 +122,11 @@ class WidgetThemeSync {
   /// Пишет палитру в хранилище виджетов. Обновление самих виджетов вызывающий
   /// делает сам — палитра пишется вместе с данными, лишний раунд не нужен.
   static Future<void> save(ColorScheme scheme) async {
+    // Свой цвет виджетов (`WidgetColor`) поверх темы. Читается при каждой
+    // записи: палитру пишет и фоновое обновление виджетов, где приложения
+    // нет, — без этого оно перекрашивало бы виджеты обратно в тему.
+    await WidgetColor.instance.load();
+    scheme = WidgetColor.instance.apply(scheme);
     for (final entry in rolesOf(scheme).entries) {
       await HomeWidget.saveWidgetData<String>(
         '$prefix${entry.key}',

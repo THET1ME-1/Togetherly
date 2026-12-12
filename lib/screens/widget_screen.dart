@@ -33,7 +33,9 @@ import '../widgets/widget_catalog/catalog_toolbar.dart';
 import '../widgets/widget_preview/live_sheet_player.dart';
 import '../widgets/miss_widget_card.dart';
 import '../widgets/together_track_card.dart';
+import '../services/widget_color.dart';
 import '../services/widget_theme_sync.dart';
+import '../widgets/widget_color_picker.dart';
 import '../services/widget_pin_watch.dart';
 import '../widgets/widget_pin_help_sheet.dart';
 import '../models/pair_map_widget_view.dart';
@@ -92,6 +94,7 @@ import '../widgets/active_mascot_widget.dart' show buildMascotAssetImage;
 import '../services/timer_service.dart';
 import '../services/widget_rotation.dart';
 import '../services/widget_service.dart';
+import '../theme/app_palettes.dart';
 import '../theme/app_theme.dart';
 import '../theme/profile_theme.dart';
 import '../widgets/common/ad_banner.dart';
@@ -146,9 +149,49 @@ class _WidgetScreenState extends State<WidgetScreen>
   /// Реклама за пробу «наших фото»: один экземпляр на экран.
   final RewardedAdService _rewardedAd = RewardedAdService();
 
-  AppTheme get _t => widget.theme;
-  ColorScheme get _cs => ProfileTheme.themeFor(_t).colorScheme;
+  AppTheme get _t => _previewing ? _previewTheme : widget.theme;
+  // В превью схема — ровно та, что уйдёт виджетам (`WidgetColor.apply`).
+  ColorScheme get _cs => _previewing
+      ? WidgetColor.instance.apply(ProfileTheme.themeFor(widget.theme).colorScheme)
+      : ProfileTheme.themeFor(_t).colorScheme;
   WidgetService get _ws => widget.widgetService;
+
+  // ── Цвет виджетов (12.12.2026) ─────────────────────────────────────────────
+  // Превью в каталоге строятся в выбранном цвете виджетов (`WidgetColor`), как
+  // встанут на рабочий стол. Пока строится превью (`_inPreview`), тема экрана
+  // подменяется темой выбранного цвета; остальной экран — в теме приложения.
+  bool _previewing = false;
+  AppTheme? _colorTheme;
+  Color? _colorThemeOf;
+
+  AppTheme get _previewTheme {
+    final c = WidgetColor.instance.color.value;
+    if (c == null) return widget.theme;
+    if (_colorThemeOf != c || _colorTheme == null) {
+      _colorTheme = buildAppTheme(customPalette(c, slot: 0), widget.theme.brightness);
+      _colorThemeOf = c;
+    }
+    return _colorTheme!;
+  }
+
+  T _inPreview<T>(T Function() build) {
+    final was = _previewing;
+    _previewing = true;
+    try {
+      return build();
+    } finally {
+      _previewing = was;
+    }
+  }
+
+  /// Выбрали цвет виджетов: палитра в хранилище виджетов, виджеты на столе
+  /// перерисовываются, превью — следом.
+  Future<void> _setWidgetColor(Color? c) async {
+    await WidgetColor.instance.set(c);
+    if (mounted) setState(() {});
+    await WidgetThemeSync.save(ProfileTheme.themeFor(widget.theme).colorScheme);
+    await HomeWidgetService.instance.updateAllProviders();
+  }
 
   /// Текст заметки на двоих — тот самый, что лежит на рабочем столе.
   ///
@@ -1618,6 +1661,9 @@ class _WidgetScreenState extends State<WidgetScreen>
                       // ── Открытки ──
                       _buildPostcardBanner(),
                       const SizedBox(height: 16),
+                      // ── Цвет всех виджетов ──
+                      WidgetColorPicker(scheme: _cs, onChanged: _setWidgetColor),
+                      const SizedBox(height: 16),
                       // ── Галерея виджетов рабочего стола ──
                       _buildWidgetGallery(),
                     ],
@@ -2249,7 +2295,7 @@ class _WidgetScreenState extends State<WidgetScreen>
           subtitle: LocaleService.current.pairWidgetSubtitle,
           svgString: _heartSvg,
           qualifiedName: 'com.togetherly.love.LoveWidgetProvider',
-          preview: _buildWidgetPreview(),
+          preview: _inPreview(() => _buildWidgetPreview()),
           widgetType: 'pair',
           expandedContent: _buildPairWidgetExpandedContent(),
           isExpanded: _pairWidgetExpanded,
@@ -2265,7 +2311,7 @@ class _WidgetScreenState extends State<WidgetScreen>
         subtitle: LocaleService.current.daysCounterSubtitle,
         svgString: _calendarSvg,
         qualifiedName: 'com.togetherly.love.DaysCounterWidgetProvider',
-        preview: _buildDaysCounterPreview(),
+        preview: _inPreview(() => _buildDaysCounterPreview()),
         widgetType: 'days_counter',
         expandedContent: _buildDaysPhotosCard(),
         isExpanded: _daysCounterExpanded,
@@ -2280,7 +2326,7 @@ class _WidgetScreenState extends State<WidgetScreen>
         subtitle: LocaleService.current.widgetPetalTimerSubtitle,
         svgString: _timerSvg,
         qualifiedName: 'com.togetherly.love.PetalTimerWidgetProvider',
-        preview: _buildPetalTimerPreview(),
+        preview: _inPreview(() => _buildPetalTimerPreview()),
         widgetType: 'petal_timer',
         expandedContent: _buildTimerSelector(),
         isExpanded: _petalTimerWidgetExpanded,
@@ -2296,7 +2342,7 @@ class _WidgetScreenState extends State<WidgetScreen>
         subtitle: LocaleService.current.moodWidgetSubtitle,
         svgString: _moodSvg,
         qualifiedName: 'com.togetherly.love.MoodWidgetProvider',
-        preview: _buildMoodPreview(),
+        preview: _inPreview(() => _buildMoodPreview()),
         widgetType: 'mood',
       );
 
@@ -2308,7 +2354,7 @@ class _WidgetScreenState extends State<WidgetScreen>
         svgString: _statsSvg,
         qualifiedName:
             'com.togetherly.love.RelationshipStatsWidgetProvider',
-        preview: _buildRelationshipStatsPreview(),
+        preview: _inPreview(() => _buildRelationshipStatsPreview()),
         widgetType: 'relationship_stats',
       );
 
@@ -2348,7 +2394,7 @@ class _WidgetScreenState extends State<WidgetScreen>
         subtitle: LocaleService.current.photoGridWidgetSubtitle,
         svgString: _photoSvg,
         qualifiedName: 'com.togetherly.love.PhotoGridWidgetProvider',
-        preview: _buildPhotoGridPreview(),
+        preview: _inPreview(() => _buildPhotoGridPreview()),
         widgetType: 'photo_grid',
         expandedContent: _buildPhotoGridExpandedContent(),
         isExpanded: _photoGridExpanded,
@@ -2400,19 +2446,19 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.TogetherWidget2x2Provider',
-            previewBuilder: () => _togetherPreview(TogetherCardSize.small),
+            previewBuilder: () => _inPreview(() => _togetherPreview(TogetherCardSize.small)),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.TogetherWidget4x2Provider',
-            previewBuilder: () => _togetherPreview(TogetherCardSize.medium),
+            previewBuilder: () => _inPreview(() => _togetherPreview(TogetherCardSize.medium)),
           ),
           _WidgetSizeOption(
             label: '4×4',
             hint: _s.tgSizeHintLarge,
             qualifiedName: 'com.togetherly.love.TogetherWidget4x4Provider',
-            previewBuilder: () => _togetherPreview(TogetherCardSize.large),
+            previewBuilder: () => _inPreview(() => _togetherPreview(TogetherCardSize.large)),
           ),
         ],
       );
@@ -2642,19 +2688,19 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.NoteWidget2x2Provider',
-            previewBuilder: () => _buildNotePreview(compact: true),
+            previewBuilder: () => _inPreview(() => _buildNotePreview(compact: true)),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.NoteWidget4x2Provider',
-            previewBuilder: () => _buildNotePreview(),
+            previewBuilder: () => _inPreview(() => _buildNotePreview()),
           ),
           _WidgetSizeOption(
             label: '4×4',
             hint: _s.tgSizeHintLarge,
             qualifiedName: 'com.togetherly.love.NoteWidget4x4Provider',
-            previewBuilder: () => _buildNotePreview(big: true),
+            previewBuilder: () => _inPreview(() => _buildNotePreview(big: true)),
           ),
         ],
       );
@@ -2673,19 +2719,19 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.NoteWidget2x2Provider',
-            previewBuilder: () => _buildNotePreview(compact: true, paper: true),
+            previewBuilder: () => _inPreview(() => _buildNotePreview(compact: true, paper: true)),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.NoteWidget4x2Provider',
-            previewBuilder: () => _buildNotePreview(paper: true),
+            previewBuilder: () => _inPreview(() => _buildNotePreview(paper: true)),
           ),
           _WidgetSizeOption(
             label: '4×4',
             hint: _s.tgSizeHintLarge,
             qualifiedName: 'com.togetherly.love.NoteWidget4x4Provider',
-            previewBuilder: () => _buildNotePreview(big: true, paper: true),
+            previewBuilder: () => _inPreview(() => _buildNotePreview(big: true, paper: true)),
           ),
         ],
       );
@@ -2704,19 +2750,19 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.MissWidget2x2Provider',
-            previewBuilder: () => _missPreview(MissCardSize.small),
+            previewBuilder: () => _inPreview(() => _missPreview(MissCardSize.small)),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.MissWidget4x2Provider',
-            previewBuilder: () => _missPreview(MissCardSize.medium),
+            previewBuilder: () => _inPreview(() => _missPreview(MissCardSize.medium)),
           ),
           _WidgetSizeOption(
             label: '4×1',
             hint: _s.tgSizeHintStrip,
             qualifiedName: 'com.togetherly.love.MissWidget4x1Provider',
-            previewBuilder: () => _missPreview(MissCardSize.strip),
+            previewBuilder: () => _inPreview(() => _missPreview(MissCardSize.strip)),
           ),
         ],
       );
@@ -2735,13 +2781,13 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintToday,
             qualifiedName: 'com.togetherly.love.MoodTilesWidget2x2Provider',
-            previewBuilder: () => _buildMoodTiles2x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildMoodTiles2x2Preview()),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWeek,
             qualifiedName: 'com.togetherly.love.MoodTilesWidget4x2Provider',
-            previewBuilder: () => _buildMoodTiles4x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildMoodTiles4x2Preview()),
           ),
         ],
       );
@@ -2760,13 +2806,13 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.CountdownWidget2x2Provider',
-            previewBuilder: () => _buildCountdown2x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildCountdown2x2Preview()),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.CountdownWidget4x2Provider',
-            previewBuilder: () => _buildCountdown4x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildCountdown4x2Preview()),
           ),
         ],
       );
@@ -2785,13 +2831,13 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.YearRingWidget2x2Provider',
-            previewBuilder: () => _buildYearRing2x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildYearRing2x2Preview()),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.YearRingWidget4x2Provider',
-            previewBuilder: () => _buildYearRing4x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildYearRing4x2Preview()),
           ),
         ],
       );
@@ -2808,19 +2854,19 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.CanvasWidget2x2Provider',
-            previewBuilder: () => _buildCanvasPreview(1),
+            previewBuilder: () => _inPreview(() => _buildCanvasPreview(1)),
           ),
           _WidgetSizeOption(
             label: '2×3',
             hint: _s.canvasWidgetSizeTall,
             qualifiedName: 'com.togetherly.love.CanvasWidget2x3Provider',
-            previewBuilder: () => _buildCanvasPreview(2 / 3),
+            previewBuilder: () => _inPreview(() => _buildCanvasPreview(2 / 3)),
           ),
           _WidgetSizeOption(
             label: '4×4',
             hint: _s.tgSizeHintLarge,
             qualifiedName: 'com.togetherly.love.CanvasWidget4x4Provider',
-            previewBuilder: () => _buildCanvasPreview(1),
+            previewBuilder: () => _inPreview(() => _buildCanvasPreview(1)),
           ),
         ],
       );
@@ -2906,25 +2952,25 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '4×1',
             hint: _s.tgSizeHintStrip,
             qualifiedName: 'com.togetherly.love.MascotWidget4x1Provider',
-            previewBuilder: () => _buildMascotPreview(_MascotPreviewSize.strip),
+            previewBuilder: () => _inPreview(() => _buildMascotPreview(_MascotPreviewSize.strip)),
           ),
           _WidgetSizeOption(
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.MascotWidget2x2Provider',
-            previewBuilder: () => _buildMascotPreview(_MascotPreviewSize.small),
+            previewBuilder: () => _inPreview(() => _buildMascotPreview(_MascotPreviewSize.small)),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.MascotWidget4x2Provider',
-            previewBuilder: () => _buildMascotPreview(_MascotPreviewSize.wide),
+            previewBuilder: () => _inPreview(() => _buildMascotPreview(_MascotPreviewSize.wide)),
           ),
           _WidgetSizeOption(
             label: '4×4',
             hint: _s.tgSizeHintLarge,
             qualifiedName: 'com.togetherly.love.MascotWidget4x4Provider',
-            previewBuilder: () => _buildMascotPreview(_MascotPreviewSize.large),
+            previewBuilder: () => _inPreview(() => _buildMascotPreview(_MascotPreviewSize.large)),
           ),
         ],
       );
@@ -2943,13 +2989,13 @@ class _WidgetScreenState extends State<WidgetScreen>
             label: '2×2',
             hint: _s.tgSizeHintCompact,
             qualifiedName: 'com.togetherly.love.YearGridWidget2x2Provider',
-            previewBuilder: () => _buildYearGrid2x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildYearGrid2x2Preview()),
           ),
           _WidgetSizeOption(
             label: '4×2',
             hint: _s.tgSizeHintWide,
             qualifiedName: 'com.togetherly.love.YearGridWidget4x2Provider',
-            previewBuilder: () => _buildYearGrid4x2Preview(),
+            previewBuilder: () => _inPreview(() => _buildYearGrid4x2Preview()),
           ),
         ],
       );
@@ -2959,7 +3005,7 @@ class _WidgetScreenState extends State<WidgetScreen>
         title: LocaleService.current.widgetStreakTitle,
         qualifiedName: 'com.togetherly.love.StreakWidgetProvider',
         widgetType: 'streak',
-        preview: _streakCompact(),
+        preview: _inPreview(() => _streakCompact()),
       );
 
   /// Плитка «Таймер» для бенто.
@@ -2967,7 +3013,7 @@ class _WidgetScreenState extends State<WidgetScreen>
         title: LocaleService.current.timerWidgetTitle,
         qualifiedName: 'com.togetherly.love.TimerWidgetProvider',
         widgetType: 'timer',
-        preview: _timerCompact(),
+        preview: _inPreview(() => _timerCompact()),
         onPreviewTap: _openTimerSelectorSheet,
       );
 
@@ -3289,7 +3335,7 @@ class _WidgetScreenState extends State<WidgetScreen>
     bool big = false,
     bool paper = false,
   }) {
-    final cs = ProfileTheme.schemeFor(widget.theme);
+    final cs = _cs;
     const paperBg = Color(0xFFFFF3C4);
     const paperInk = Color(0xFF4A3D13);
     final bg = paper ? paperBg : cs.surfaceContainer;

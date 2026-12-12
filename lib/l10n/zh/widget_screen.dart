@@ -213,4 +213,6 @@ const Map<String, String> widgetScreenZh = {
   'widgetPinXiaomiHint': '在小米手机上，应用需要“桌面快捷方式”权限才能添加小组件。',
   'widgetPinOpenSettings': '打开权限设置',
   'photoGridSaved': '小组件照片已保存',
+  'wcTitle': '小组件颜色',
+  'wcHint': '适用于这台手机上的所有小组件',
 };

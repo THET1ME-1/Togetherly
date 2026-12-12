@@ -221,4 +221,6 @@ const Map<String, String> widgetScreenUk = {
   'widgetPinXiaomiHint': 'На Xiaomi застосунок ставить віджети лише з дозволом «Ярлики на робочому столі».',
   'widgetPinOpenSettings': 'Відкрити дозволи',
   'photoGridSaved': 'Фото для віджета збережено',
+  'wcTitle': 'Колір віджетів',
+  'wcHint': 'Для всіх віджетів на цьому телефоні',
 };
