@@ -63,6 +63,7 @@ import date_rules
 import push_cover
 import restore_keys
 from push_texts import пуш
+from chunk_upload import CHUNK, ChunkStore, UploadError
 from chat_attachments import (attachments_cover_photo, attachments_media_ids,
                               attachments_push_text, valid_attachments)
 from fastapi.responses import (ORJSONResponse, JSONResponse, Response,
@@ -2558,6 +2559,169 @@ async def miss_you(request: Request):
 
 СНЕЖОК_НЕ_ЧАЩЕ_С = 2
 СНЕЖОК_ПУШ_НЕ_ЧАЩЕ_МИН = 10
+
+
+# ── вложения чата: пределы и загрузка частями (скрепка, 12.12.2026) ─────────
+#
+# Видео и файлы бывают по сотне мегабайт, а мобильная сеть рвётся. Телефон
+# шлёт файл кусками (`chunk_upload.CHUNK`), после обрыва спрашивает, сколько
+# дошло, и продолжает. Собранный файл hotpath кладёт в `media` PocketBase
+# токеном человека — права те же, что у прямой загрузки.
+
+_ЗАГРУЗКИ = ChunkStore(os.environ.get("HOTPATH_UPLOADS", "/opt/hotpath/uploads"))
+PB_URL = os.environ.get("PB_URL", "http://127.0.0.1:8090")
+_уборка_загрузок_в = 0.0
+
+# Пределы по умолчанию — предложение владельцу (12.12.2026); правятся полем
+# `app_config.chat_media` без сборки и без перезапуска.
+ПРЕДЕЛЫ_ЧАТА = {"file_mb": 200, "video_min": 10}
+_пределы_кэш: tuple[float, dict] = (0.0, ПРЕДЕЛЫ_ЧАТА)
+
+
+def _пределы_чата_sync() -> dict:
+    try:
+        row = lite.execute("SELECT chat_media FROM app_config LIMIT 1").fetchone()
+        сырое = json.loads(row[0]) if row and row[0] else {}
+    except (sqlite3.Error, ValueError, TypeError):
+        сырое = {}
+    out = dict(ПРЕДЕЛЫ_ЧАТА)
+    for k in out:
+        v = сырое.get(k) if isinstance(сырое, dict) else None
+        if isinstance(v, (int, float)) and v > 0:
+            out[k] = int(v)
+    return out
+
+
+async def _пределы_чата() -> dict:
+    global _пределы_кэш
+    if _пределы_кэш[0] > time.monotonic():
+        return _пределы_кэш[1]
+    v = await asyncio.to_thread(_пределы_чата_sync)
+    _пределы_кэш = (time.monotonic() + 60, v)
+    return v
+
+
+def _ответ_загрузки(e: UploadError):
+    тело = {"ok": False, "error": e.message}
+    if e.received is not None:
+        тело["received"] = e.received
+    return ORJSONResponse(тело, status_code=e.status)
+
+
+@app.get("/api/chat/limits")
+async def chat_limits(request: Request):
+    """Пределы вложений: `{file_mb, video_min}`."""
+    if await _auth(request) is None:
+        return _err(401, "The request requires valid record authorization token.")
+    return ORJSONResponse(await _пределы_чата())
+
+
+@app.post("/api/upload/start")
+async def upload_start(request: Request):
+    """`{name, size, mime, groupId, kind}` → `{id, chunk}`."""
+    global _уборка_загрузок_в
+    auth = await _auth(request)
+    if auth is None:
+        return _err(401, "The request requires valid record authorization token.")
+    uid, groups = auth
+    try:
+        body = await request.json()
+        assert isinstance(body, dict)
+    except Exception:
+        return _err(400, "bad params")
+    group_id = str(body.get("groupId") or "")
+    groups = await _догнать_пары(uid, groups, group_id)
+    пределы = await _пределы_чата()
+    if time.time() - _уборка_загрузок_в > 600:
+        _уборка_загрузок_в = time.time()
+        await asyncio.to_thread(_ЗАГРУЗКИ.cleanup, 24 * 3600)
+    try:
+        номер = await asyncio.to_thread(
+            _ЗАГРУЗКИ.start, uid, groups,
+            name=str(body.get("name") or ""), size=body.get("size"),
+            mime=str(body.get("mime") or ""), group_id=group_id,
+            kind=str(body.get("kind") or ""),
+            max_bytes=пределы["file_mb"] * 1024 * 1024)
+    except UploadError as e:
+        return _ответ_загрузки(e)
+    return ORJSONResponse({"id": номер, "chunk": CHUNK})
+
+
+# Имя параметра пути — латиницей: маршрутизатор Starlette кириллицу в
+# `{…}` не узнаёт и отвечает 404 на любой номер.
+@app.get("/api/upload/{upload_id}")
+async def upload_status(upload_id: str, request: Request):
+    номер = upload_id
+    auth = await _auth(request)
+    if auth is None:
+        return _err(401, "The request requires valid record authorization token.")
+    try:
+        received = await asyncio.to_thread(_ЗАГРУЗКИ.status, auth[0], номер)
+    except UploadError as e:
+        return _ответ_загрузки(e)
+    return ORJSONResponse({"received": received})
+
+
+@app.put("/api/upload/{upload_id}")
+async def upload_put(upload_id: str, request: Request):
+    """Тело — кусок файла с `?offset=N`. Ответ `{received}`; 409 — смещение не
+    то, в ответе сколько дошло."""
+    номер = upload_id
+    auth = await _auth(request)
+    if auth is None:
+        return _err(401, "The request requires valid record authorization token.")
+    try:
+        offset = int(request.query_params.get("offset", "-1"))
+    except ValueError:
+        return _err(400, "bad offset")
+    data = await request.body()
+    if len(data) > CHUNK:
+        return _err(413, "chunk too large")
+    try:
+        received = await asyncio.to_thread(_ЗАГРУЗКИ.put, auth[0], номер, offset, data)
+    except UploadError as e:
+        return _ответ_загрузки(e)
+    return ORJSONResponse({"received": received})
+
+
+def _в_медиа_sync(собранное, uid: str, токен: str) -> tuple[int, dict]:
+    """Собранный файл → запись `media` токеном человека, потоком с диска."""
+    with open(собранное.path, "rb") as f, httpx.Client(base_url=PB_URL, timeout=900) as c:
+        r = c.post(
+            "/api/collections/media/records",
+            data={"uid": uid, "group_id": собранное.group_id, "kind": собранное.kind},
+            files={"file": (собранное.name, f,
+                            собранное.mime or "application/octet-stream")},
+            headers={"authorization": токен})
+    try:
+        return r.status_code, r.json()
+    except ValueError:
+        return r.status_code, {}
+
+
+@app.post("/api/upload/{upload_id}/finish")
+async def upload_finish(upload_id: str, request: Request):
+    """Всё дошло → `{ref: "pb://media/<id>/<файл>"}`."""
+    номер = upload_id
+    auth = await _auth(request)
+    if auth is None:
+        return _err(401, "The request requires valid record authorization token.")
+    uid = auth[0]
+    try:
+        собранное = await asyncio.to_thread(_ЗАГРУЗКИ.finish, uid, номер)
+    except UploadError as e:
+        return _ответ_загрузки(e)
+    токен = request.headers.get("authorization", "")
+    try:
+        код, запись = await asyncio.to_thread(_в_медиа_sync, собранное, uid, токен)
+    except Exception as e:
+        log.warning("загрузка %s: PocketBase не принял: %s", номер, e)
+        return _err(502, "storage unavailable")
+    if код != 200 or not запись.get("id") or not запись.get("file"):
+        log.warning("загрузка %s: PocketBase ответил %s %s", номер, код, str(запись)[:200])
+        return _err(502 if код >= 500 else 400, "storage refused")
+    await asyncio.to_thread(_ЗАГРУЗКИ.drop, номер)
+    return ORJSONResponse({"ref": f"pb://media/{запись['id']}/{запись['file']}"})
 
 
 @app.post("/api/group/snowball")
