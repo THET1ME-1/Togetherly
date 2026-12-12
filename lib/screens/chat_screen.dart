@@ -4629,17 +4629,15 @@ class _ChatScreenState extends State<ChatScreen> {
       icon: AnimatedContainer(
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
-        // 42 при микрофоне 44: сплошной кружок глаз читает крупнее круга со
-        // значком, поэтому на 2 точки меньше — на вид они равны. 26 и 36
-        // читались мелкой точкой, 44 — крупнее микрофона.
-        width: 42,
-        height: 42,
+        // Ровно как круг микрофона рядом — 44.
+        width: kComposerInner,
+        height: kComposerInner,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
         child: _selectedFace == null
             ? null
             : CustomPaint(
-                size: const Size(29, 16),
+                size: const Size(30, 17),
                 painter: _FacePainter(
                   color: fill.computeLuminance() > 0.55
                       ? cs.onSurface

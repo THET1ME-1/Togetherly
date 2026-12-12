@@ -63,8 +63,8 @@ void main() {
 
     Widget styleDot() => Center(
           child: Container(
-            width: 42,
-            height: 42,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
           ),
         );
