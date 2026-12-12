@@ -66,7 +66,7 @@ import restore_keys
 from push_texts import пуш
 from chunk_upload import CHUNK, ChunkStore, UploadError
 from chat_attachments import (ВКЛАДКИ, СЧЁТ_ВИДОВ, СЧЁТ_ГОЛОСОВЫХ, СЧЁТ_МЕСЯЦЕВ,
-                              ФАЙЛЫ_В_ВОСПОМИНАНИЯХ,
+                              ФАЙЛЫ_В_ВОСПОМИНАНИЯХ, ФАЙЛ_В_ЧАТЕ,
                               attachments_cover_photo, attachments_media_ids,
                               attachments_push_text, media_stats_json, tab_kinds,
                               valid_attachments)
@@ -4287,6 +4287,25 @@ _MOOD_LOCAL = (
     "THEN tz::interval ELSE interval '0' END)"
 )
 _UTC_NOW = "(now() at time zone 'utc')"
+
+
+@app.post("/internal/media-in-chat")
+async def internal_media_in_chat(request: Request):
+    """Держит ли файл живое сообщение чата: `{id, group}` → `{used}`. Хук
+    `media_guard.pb.js` не даёт удалить такую запись `media` (удаление
+    воспоминания, сохранённого из чата). Наружу закрыто, как прочие
+    `/internal/*`."""
+    try:
+        body = await request.json()
+        rid = str(body.get("id") or "")
+        group = str(body.get("group") or "")
+    except Exception:
+        return _err(400, "bad params")
+    if not re.match(r"^[a-z0-9]{15}$", rid) or not group:
+        return ORJSONResponse({"used": False})
+    async with pg.acquire() as c:
+        used = await c.fetchval(ФАЙЛ_В_ЧАТЕ, group, rid)
+    return ORJSONResponse({"used": bool(used)})
 
 
 @app.post("/internal/push-cover")

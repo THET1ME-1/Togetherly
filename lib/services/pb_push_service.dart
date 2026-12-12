@@ -185,7 +185,8 @@ class PbPushService {
                 : (text.isEmpty ? '✉️' : text);
         // Фото и видео из скрепки — миниатюрой в переписке шторки, как у
         // кружка его кадр.
-        final attPhoto = attachmentsCoverPhoto(msg.attachments);
+        // «Спрятать» — без картинки: уведомление видно на экране блокировки.
+        final attPhoto = msg.attachSpoiler ? '' : attachmentsCoverPhoto(msg.attachments);
         _notify(r.id.hashCode, name, body, thread: 'chat', cover: {
           'from_name': name,
           'body': body,

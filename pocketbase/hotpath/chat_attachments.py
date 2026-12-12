@@ -150,7 +150,16 @@ def attachments_push_text(вложения, язык: str = "") -> str:
 
 
 def attachments_cover_photo(вложения) -> str:
-    """Картинка для обложки пуша: миниатюра первой плитки."""
+    """Картинка для обложки пуша: миниатюра первой плитки. У «Спрятать»
+    картинки нет: пуш виден на экране блокировки, а снимок отправитель
+    прятал даже от случайного взгляда в чате."""
+    if isinstance(вложения, str):
+        try:
+            вложения = json.loads(вложения)
+        except ValueError:
+            return ""
+    if isinstance(вложения, dict) and вложения.get("spoiler"):
+        return ""
     for a in _список(вложения):
         if a.get("kind") in ПЛИТКИ:
             return a.get("thumb") or (a.get("url") if a.get("kind") == "photo" else "") or ""
@@ -217,6 +226,15 @@ def media_stats_json(строки_видов, голосовых: int, меся�
         v.sort(key=lambda m: m["month"], reverse=True)
     return {"tabs": tabs, "bytes": sum(t["bytes"] for t in tabs.values()), "months": months}
 
+
+# Держит ли файл `media` ($2) живое сообщение чата пары ($1). Спрашивает
+# хук PocketBase перед удалением записи `media`: «В воспоминания» кладёт в
+# запись ту же ссылку, и удаление воспоминания иначе стёрло бы фото в чате.
+ФАЙЛ_В_ЧАТЕ = (
+    "SELECT EXISTS (SELECT 1 FROM chat_messages WHERE group_id = $1 "
+    "AND attachments IS NOT NULL AND NOT deleted "
+    "AND attachments::text LIKE '%pb://media/' || $2 || '/%')"
+)
 
 # Какие из номеров `media` ($2) держат живые воспоминания пары ($1): их
 # файлы при удалении сообщения остаются.

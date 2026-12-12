@@ -136,10 +136,38 @@ def main():
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S.000Z", time.gmtime()), "deleted": False,
         "data": {"type": "photo", "imageUrl": ref2}}, ta)
     check("воспоминание с файлом из чата создано", code == 200, f"{code} {res}")
+    # Автор правит подпись: заглушка «Фото» уходит, auto снимается.
+    item2 = {"kind": "photo", "url": ref2, "w": 1, "h": 1}
+    code, res = api(f"/api/collections/chat_messages/records/{msg2}", {
+        "text": "Море", "edited_ts": int(time.time() * 1000),
+        "attachments": {"items": [item2], "auto": False}}, ta, method="PATCH")
+    check("автор правит подпись к вложению", code == 200 and res.get("text") == "Море"
+          and not (res.get("attachments") or {}).get("auto"), f"{code} {res}")
+
+    # Удаление воспоминания пытается стереть свой файл — пока его держит
+    # сообщение, сервер не даёт.
+    code, _ = api(f"/api/collections/media/records/{media2}", token=ta, method="DELETE")
+    check("файл, который держит сообщение чата, не удаляется", code == 400, str(code))
+    code, _ = api(f"/api/collections/media/records/{media2}", token=ta)
+    check("файл на месте", code == 200, str(code))
+
     code, _ = api(f"/api/collections/chat_messages/records/{msg2}", {"deleted": True, "text": ""}, ta, method="PATCH")
     time.sleep(2)
     code, _ = api(f"/api/collections/media/records/{media2}", token=ta)
     check("файл, который держит воспоминание, остался", code == 200, str(code))
+
+    # Живое место: «Остановить» — автор меняет срок в сообщении.
+    live_id = new_id()
+    now = int(time.time() * 1000)
+    live = {"kind": "live", "lat": 47.0, "lng": 28.8, "until": now + 3600_000}
+    api("/api/collections/chat_messages/records", {
+        "id": live_id, "group_id": group, "user_uid": ua, "user_name": "Тест", "text": "Делюсь, где я",
+        "ts": now, "attachments": {"items": [live], "auto": True}}, ta)
+    code, res = api(f"/api/collections/chat_messages/records/{live_id}", {
+        "attachments": {"items": [dict(live, until=now)], "auto": True}}, ta, method="PATCH")
+    items = ((res.get("attachments") or {}).get("items") or [{}])
+    check("«Остановить» правит срок живого места", code == 200 and items[0].get("until") == now, f"{code} {res}")
+    api(f"/api/collections/chat_messages/records/{live_id}", token=ta, method="DELETE")
     api(f"/api/collections/chat_messages/records/{msg2}", token=ta, method="DELETE")
     api(f"/api/collections/memories/records/{mem_id}", token=ta, method="DELETE")
     api(f"/api/collections/media/records/{media2}", token=ta, method="DELETE")

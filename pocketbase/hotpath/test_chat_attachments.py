@@ -70,6 +70,9 @@ v = valid_attachments({"items": [ФОТО, ВИДЕО], "auto": True})
 проверить("обложка — миниатюра первого кадра",
           attachments_cover_photo([ФАЙЛ, ФОТО]) == ФОТО["thumb"])
 проверить("без кадров обложки нет", attachments_cover_photo([ФАЙЛ]) == "")
+проверить("«Спрятать» — без картинки в пуше",
+          attachments_cover_photo({"items": [ФОТО], "spoiler": True}) == ""
+          and attachments_cover_photo(json.dumps({"items": [ФОТО], "spoiler": True})) == "")
 проверить("файлы на удаление — все наши",
           attachments_media_ids([ФОТО, ВИДЕО, ФАЙЛ, ПЕСНЯ]) ==
           ["abc123def456ghi", "abc123def456ghj", "abc123def456ghk", "abc123def456ghl",

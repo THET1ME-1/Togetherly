@@ -451,7 +451,10 @@ class _ChatMediaScreenState extends State<ChatMediaScreen> {
                   children: [
                     ClipRRect(
                       borderRadius: radius,
-                      child: MediaTile(att: t.media[t.index], size: box.biggest, dpr: dpr),
+                      // «Спрятать» и здесь под пеленой: снимок раскрывается
+                      // только в просмотре.
+                      child: MediaTile(
+                          att: t.media[t.index], size: box.biggest, dpr: dpr, hidden: t.msg.attachSpoiler),
                     ),
                     if (_selecting)
                       Positioned(
