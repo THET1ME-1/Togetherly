@@ -60,6 +60,9 @@ import WidgetKit
     // в фоне их нет, потому что сокет мёртв, а на переднем плане — из-за этой
     // строки.
     UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
+    // Режим покоя: система могла поднять приложение из-за выхода из круга —
+    // менеджер с делегатом должен существовать до того, как она отдаст событие.
+    LocationWake.shared.boot()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -422,6 +425,19 @@ import WidgetKit
       switch call.method {
       case "status":
         result(self?.locationAlwaysStatus())
+      // Режим покоя (12.12.2026): можно ли усыплять поток — будить его
+      // будет система по выходу из круга, а это только с «Всегда».
+      case "canWake":
+        result(LocationWake.shared.canWake())
+      case "armWake":
+        let a = call.arguments as? [String: Any] ?? [:]
+        let lat = (a["lat"] as? NSNumber)?.doubleValue ?? 0
+        let lng = (a["lng"] as? NSNumber)?.doubleValue ?? 0
+        let radius = (a["radius"] as? NSNumber)?.doubleValue ?? 150
+        result(LocationWake.shared.arm(lat: lat, lng: lng, radius: radius))
+      case "disarmWake":
+        LocationWake.shared.disarm()
+        result(true)
       case "request":
         guard let self else {
           result("unknown")
@@ -443,6 +459,8 @@ import WidgetKit
       }
     }
     locationAlwaysChannel = channel
+    FlutterEventChannel(name: "love_app/location_wake", binaryMessenger: messenger)
+      .setStreamHandler(LocationWake.shared)
   }
 
   private func locationAlwaysStatus() -> String {
@@ -1547,5 +1565,117 @@ extension AppDelegate {
       }
       DispatchQueue.main.async { result(ChatFilePreview.shared.open(path)) }
     }
+  }
+}
+
+// MARK: - Режим покоя геопозиции (12.12.2026)
+
+/// Будит показ места, когда человек ушёл с места, где долго стоял.
+///
+/// Пока человек дома, Dart снимает поток geolocator (ни спутника, ни синей
+/// стрелки), а здесь просит систему следить за выходом из круга вокруг точки
+/// и за крупными сдвигами (вышки). Оба способа почти не тратят заряд и
+/// поднимают даже выгруженное приложение. Событие уходит в Dart каналом
+/// `love_app/location_wake`; пришло раньше, чем Dart подписался (система
+/// подняла приложение из-за выхода), — ждёт подписки.
+///
+/// Только с «Всегда»: без него система круги в фоне не отслеживает, и Dart
+/// поток не усыпляет (`canWake`).
+final class LocationWake: NSObject, CLLocationManagerDelegate, FlutterStreamHandler {
+  static let shared = LocationWake()
+  private static let regionId = "togetherly.still"
+
+  private var manager: CLLocationManager?
+  private var sink: FlutterEventSink?
+  private var pending: String?
+  /// Где человек уснул и радиус круга — крупный сдвиг ближе не будит.
+  private var anchor: CLLocation?
+  private var radius: Double = 150
+
+  /// Менеджер с делегатом — при каждом запуске, до событий системы.
+  func boot() {
+    if manager != nil { return }
+    let m = CLLocationManager()
+    m.delegate = self
+    manager = m
+  }
+
+  func canWake() -> Bool {
+    boot()
+    guard let m = manager else { return false }
+    return m.authorizationStatus == .authorizedAlways
+      && CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)
+  }
+
+  /// Следить за выходом из круга [radius] м вокруг точки и за крупными сдвигами.
+  func arm(lat: Double, lng: Double, radius: Double) -> Bool {
+    guard canWake(), let m = manager else { return false }
+    disarm()
+    let r = min(max(radius, 100), m.maximumRegionMonitoringDistance)
+    let region = CLCircularRegion(
+      center: CLLocationCoordinate2D(latitude: lat, longitude: lng),
+      radius: r,
+      identifier: LocationWake.regionId
+    )
+    region.notifyOnEntry = false
+    region.notifyOnExit = true
+    anchor = CLLocation(latitude: lat, longitude: lng)
+    self.radius = r
+    m.startMonitoring(for: region)
+    if CLLocationManager.significantLocationChangeMonitoringAvailable() {
+      m.startMonitoringSignificantLocationChanges()
+    }
+    return true
+  }
+
+  func disarm() {
+    guard let m = manager else { return }
+    for r in m.monitoredRegions where r.identifier == LocationWake.regionId {
+      m.stopMonitoring(for: r)
+    }
+    m.stopMonitoringSignificantLocationChanges()
+  }
+
+  private func wake(_ why: String) {
+    // Разбудили один раз — дальше поток ведёт geolocator, Dart переарминит.
+    disarm()
+    if let s = sink {
+      s(why)
+    } else {
+      pending = why
+    }
+  }
+
+  // MARK: CLLocationManagerDelegate
+
+  func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+    if region.identifier == LocationWake.regionId { wake("exit") }
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    // Крупный сдвиг (вышки) — тоже повод проснуться: круг мог не сработать.
+    // При включении слежения iOS сразу отдаёт текущую точку: она рядом и не
+    // будит. Будит точка дальше круга с поправкой на её точность.
+    guard let last = locations.last, let a = anchor else { return }
+    let slack = min(max(last.horizontalAccuracy, 0), 500)
+    if last.distance(from: a) > radius + slack { wake("moved") }
+  }
+
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+
+  // MARK: FlutterStreamHandler
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    sink = events
+    if let p = pending {
+      pending = nil
+      events(p)
+    }
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    sink = nil
+    return nil
   }
 }

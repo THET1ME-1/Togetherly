@@ -17,6 +17,7 @@ import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr;
 
 import '../../models/geo_arc.dart';
 import '../../models/globe_math.dart';
+import '../../l10n/where_places_text.dart' show stillCaption;
 import '../../models/live_point_age.dart';
 import '../../models/map_distance.dart';
 import '../../models/pair_map_widget_view.dart';
@@ -120,18 +121,18 @@ Future<Map<MapWidgetSize, Uint8List>> renderPairMapWidgets(
       lang: lang, nearby: s.liveMapNearby, unitM: s.unitM, unitKm: s.unitKm);
 
   String ageText(LivePoint p) {
-    final age = LivePointAge.of(p.updatedAt, nowMs: input.nowMs);
+    final age = p.ageAt(input.nowMs);
     return switch (age.unit) {
       LivePointAgeUnit.minutes => s.minutesAgo(age.value),
       LivePointAgeUnit.hours => s.hoursAgo(age.value),
       LivePointAgeUnit.days => s.daysAgo(age.value),
+      // Режим покоя: «На месте с 18:40», а не «3 ч назад».
+      LivePointAgeUnit.still => stillCaption(age.sinceMs, nowMs: input.nowMs),
       _ => s.mapWidgetNow,
     };
   }
 
-  final partnerAge = input.partner == null
-      ? null
-      : LivePointAge.of(input.partner!.updatedAt, nowMs: input.nowMs);
+  final partnerAge = input.partner?.ageAt(input.nowMs);
   final partnerStale = partnerAge != null &&
       (partnerAge.unit == LivePointAgeUnit.hours || partnerAge.unit == LivePointAgeUnit.days);
   String initial(String name) => name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase();
@@ -430,8 +431,9 @@ class PairMapWidgetService {
       [for (final e in sizes.entries) '${e.key.id}:${e.value.width.round()}x${e.value.height.round()}'],
       LocaleService.instance.language.code, myPlace, partnerPlace,
       // Подпись давности меняется со временем — её часть подписи.
-      partner == null ? '' : LivePointAge.of(partner.updatedAt, nowMs: now).unit.name,
-      partner == null ? 0 : LivePointAge.of(partner.updatedAt, nowMs: now).value,
+      partner == null ? '' : partner.ageAt(now).unit.name,
+      partner == null ? 0 : partner.ageAt(now).value,
+      partner?.stillSince ?? 0,
     ]);
     // Подписи мало: на iPhone путь в контейнер мог не записаться (мост App
     // Group вернул пусто) или файл оттуда пропал, а подпись уже стояла — и

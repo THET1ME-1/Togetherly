@@ -20,6 +20,18 @@ String wpForm(String lang, int n) {
   }
 }
 
+/// «На месте с 18:40» — точка в режиме покоя. Покой с другого дня — с датой:
+/// «На месте с 11 декабря, 22:10». Время 24-часовое, как в настроениях.
+String stillCaption(int sinceMs, {required int nowMs}) {
+  final since = DateTime.fromMillisecondsSinceEpoch(sinceMs);
+  final now = DateTime.fromMillisecondsSinceEpoch(nowMs);
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hm = '${two(since.hour)}:${two(since.minute)}';
+  final sameDay = since.year == now.year && since.month == now.month && since.day == now.day;
+  final time = sameDay ? hm : '${LocaleService.current.dayLogDate(since)}, $hm';
+  return trKey('wp.stillSince').replaceAll('{time}', time);
+}
+
 /// «12 мест», «5 стран», «9 воспоминаний» на языке приложения. [what] —
 /// `places`, `countries`, `memories`.
 String wpCount(String what, int n) =>

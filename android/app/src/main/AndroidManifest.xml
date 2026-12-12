@@ -960,6 +960,17 @@
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
+        <!-- Показ места партнёру с режимом покоя (location/PairLocationService.kt,
+             12.12.2026): вместо службы geolocator, которая держала спутник и
+             замок процессора круглые сутки. Долго на месте — спит, будит
+             датчик движения. stopWithTask: свайп из недавних гасит и её —
+             движок Dart погиб, точки писать некому. -->
+        <service
+            android:name=".location.PairLocationService"
+            android:foregroundServiceType="location"
+            android:stopWithTask="true"
+            android:exported="false" />
+
         <!-- Пуш без FCM (§5): foreground-сервис flutter_foreground_task, держит
              SSE-подписку PbPushService при свёрнутом/выгруженном приложении.
              ВНИМАНИЕ: имя класса менять нельзя (его ищет плагин). Без

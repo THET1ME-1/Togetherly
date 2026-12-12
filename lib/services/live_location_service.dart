@@ -8,10 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/fgs_start_allowed.dart';
 import '../models/live_location_tuning.dart';
+import '../models/live_point_age.dart';
+import '../models/stillness.dart';
 import '../models/map_distance.dart';
 import 'locale_service.dart';
 import 'centrifugo_service.dart';
 import 'chat/live_share_timer.dart';
+import 'location/pair_location_bridge.dart';
 import 'pb_data_service.dart';
 import 'pb_realtime_service.dart';
 import 'pocketbase_service.dart';
@@ -29,15 +32,23 @@ class LivePoint {
   final double? heading; // градусы (может отсутствовать)
   final int updatedAt; // epoch ms (клиентское время записи точки)
 
+  /// Режим покоя (12.12.2026): телефон автора выключил геопозицию — человек
+  /// давно на месте. [stillSince] — с какого момента (мс), 0 — точка обычная.
+  final int stillSince;
+
   const LivePoint({
     required this.lat,
     required this.lng,
     required this.accuracy,
     required this.updatedAt,
     this.heading,
+    this.stillSince = 0,
   });
 
   LatLng get latLng => LatLng(lat, lng);
+
+  /// Давность точки с учётом покоя.
+  LivePointAge ageAt(int nowMs) => LivePointAge.of(updatedAt, nowMs: nowMs, stillSinceMs: stillSince);
 
   factory LivePoint.fromMap(Map<dynamic, dynamic> m) {
     return LivePoint(
@@ -46,6 +57,7 @@ class LivePoint {
       accuracy: (m['accuracy'] as num?)?.toDouble() ?? 0,
       heading: (m['heading'] as num?)?.toDouble(),
       updatedAt: (m['updatedAt'] as num?)?.toInt() ?? 0,
+      stillSince: m['still'] == true ? ((m['since'] as num?)?.toInt() ?? 0) : 0,
     );
   }
 }
@@ -78,6 +90,26 @@ class LiveLocationService with WidgetsBindingObserver {
   StreamSubscription<Position>? _posSub;
   String? _activePairId;
 
+  // ── Режим покоя (12.12.2026) ──────────────────────────────────────────────
+  // Долго на месте и приложение не на экране — геопозиция спит: на Android
+  // своя служба снимает спутник и замок процессора (будит датчик движения),
+  // на iPhone поток снят, будит система по выходу из круга. Правила —
+  // `models/stillness.dart`.
+  final StillnessTracker _still = StillnessTracker();
+  Timer? _stillTimer;
+  bool _sleeping = false;
+
+  /// Своя служба Android ведёт точку (вместо потока geolocator).
+  bool _native = false;
+  StreamSubscription<PairLocationEvent>? _nativeSub;
+  StreamSubscription<String>? _wakeSub;
+
+  /// Геопозиция спит: человек давно на месте.
+  bool get sleeping => _sleeping;
+
+  /// Радиус круга пробуждения iPhone, м.
+  static const double _wakeRadius = 150;
+
   /// С каким профилем сейчас крутится поток. По нему видно, что пора
   /// перезапуститься: экономный профиль в фоне и точный на экране.
   bool? _streamForeground;
@@ -86,8 +118,8 @@ class LiveLocationService with WidgetsBindingObserver {
   /// Включён ли шеринг (персистентно, между запусками). UI слушает этот флаг.
   final ValueNotifier<bool> sharingEnabled = ValueNotifier<bool>(false);
 
-  /// true, пока крутится стрим позиции.
-  bool get isSharing => _posSub != null;
+  /// true, пока показ места работает (в том числе спит в покое).
+  bool get isSharing => _posSub != null || _native || _sleeping;
 
   /// Последняя своя точка из потока показа. Её берёт экран большой карты:
   /// своя подписка на общий нативный поток держала бы его после «Выключить»
@@ -244,27 +276,149 @@ class LiveLocationService with WidgetsBindingObserver {
       return;
     }
     final channel = _channel(pairId, partnerUid);
-    if (_activePairId == channel && _posSub != null) return;
+    if (_activePairId == channel && isSharing) return;
 
     // Сменился канал — гасим прежний стрим, точку прежнего канала оставляем.
     await _cancelStream();
     _activePairId = channel;
+    _sleeping = false;
+    _still.reset();
 
     // Немедленный первый фикс, чтобы партнёр сразу увидел точку.
     unawaited(_pushCurrent(channel));
 
     _watchLifecycle();
     _streamForeground = _appInForeground();
+    if (Platform.isAndroid && await _startNative()) {
+      _armStillTimer();
+      return;
+    }
+    _listenGeolocator(channel);
+    if (Platform.isIOS) {
+      _wakeSub ??= LocationWakeIos.instance.events.listen((_) => unawaited(_wake()));
+    }
+    _armStillTimer();
+  }
+
+  /// Поток geolocator: iPhone и запасной путь Android, если своя служба не
+  /// поднялась.
+  void _listenGeolocator(String channel) {
     try {
       _posSub = Geolocator.getPositionStream(
         locationSettings: _locationSettings(),
       ).listen(
-        (pos) => _push(channel, pos),
+        (pos) => _onFix(channel, pos),
         onError: (e) => debugPrint('live location stream error: $e'),
       );
     } catch (e) {
-      debugPrint('LiveLocationService.startSharing failed: $e');
+      debugPrint('LiveLocationService: поток не поднялся: $e');
     }
+  }
+
+  /// Своя служба Android (`location/PairLocationService.kt`). false — не
+  /// поднялась, берём поток geolocator, как раньше.
+  Future<bool> _startNative() async {
+    final android = PairLocationAndroid.instance;
+    _nativeSub ??= android.events.listen(_onNative);
+    final ok = await android.start(
+      title: LocaleService.current.liveLocationServiceTitle,
+      text: LocaleService.current.liveLocationServiceText,
+      tune: _tuning(),
+    );
+    _native = ok;
+    return ok;
+  }
+
+  void _onNative(PairLocationEvent e) {
+    final channel = _activePairId;
+    if (channel == null) return;
+    switch (e) {
+      case PairLocationMotion():
+        unawaited(_wake());
+      case PairLocationFix(:final position):
+        unawaited(_onFix(channel, position));
+    }
+  }
+
+  LiveLocationTuning _tuning() => liveLocationTuning(
+        foreground: _appInForeground(),
+        android: Platform.isAndroid,
+      );
+
+  // ── Режим покоя ───────────────────────────────────────────────────────────
+
+  /// Точка из потока: во сне — только проверка «пошёл ли», наяву — партнёру.
+  Future<void> _onFix(String channel, Position pos) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final moved = _still.onFix(pos.latitude, pos.longitude, pos.accuracy, now);
+    if (_sleeping) {
+      // Страховочный редкий запрос сна (Android) показал другое место:
+      // датчик движения промолчал, будим сами.
+      if (moved) {
+        await _wake();
+        await _push(channel, pos);
+      }
+      return;
+    }
+    await _push(channel, pos);
+    _checkStill();
+  }
+
+  void _armStillTimer() {
+    _stillTimer?.cancel();
+    _stillTimer = Timer.periodic(const Duration(minutes: 1), (_) => _checkStill());
+  }
+
+  /// Пора ли спать: давно на месте, а приложение не на экране (на экране
+  /// человек смотрит карту — там нужна живая точка).
+  void _checkStill() {
+    if (_sleeping || _activePairId == null || _appInForeground()) return;
+    if (!_still.shouldSleep(DateTime.now().millisecondsSinceEpoch)) return;
+    unawaited(_goSleep());
+  }
+
+  Future<void> _goSleep() async {
+    final channel = _activePairId;
+    final fix = myFix.value;
+    final anchor = _still.anchor;
+    final since = _still.sinceMs;
+    if (_sleeping || channel == null || fix == null || anchor == null || since == null) return;
+    if (Platform.isAndroid && _native) {
+      if (!await PairLocationAndroid.instance.sleep()) return;
+    } else if (Platform.isIOS) {
+      // Будить поток будет система, а это только с «Всегда»: без него спать
+      // нельзя — проснуться было бы нечем.
+      if (!await LocationWakeIos.instance.canWake()) return;
+      if (!await LocationWakeIos.instance.arm(anchor.latitude, anchor.longitude, radius: _wakeRadius)) return;
+      await _cancelStream();
+    } else {
+      return;
+    }
+    _sleeping = true;
+    _stillTimer?.cancel();
+    debugPrint('LiveLocationService: на месте с $since — геопозиция спит');
+    // Партнёру — «на месте с 18:40», сразу и на диск.
+    await _push(channel, fix, stillSince: since, force: true);
+  }
+
+  /// Человек пошёл (датчик, круг, крупный сдвиг) или открыл приложение.
+  Future<void> _wake() async {
+    if (!_sleeping) return;
+    final channel = _activePairId;
+    _sleeping = false;
+    _still.reset();
+    if (channel == null) return;
+    debugPrint('LiveLocationService: движение — геопозиция проснулась');
+    if (Platform.isAndroid && _native) {
+      await PairLocationAndroid.instance.track(_tuning());
+    } else if (Platform.isIOS) {
+      await LocationWakeIos.instance.disarm();
+      _streamForeground = _appInForeground();
+      _listenGeolocator(channel);
+    }
+    _armStillTimer();
+    // Свежая точка сразу: партнёр видит, что человек пошёл, а не «на месте».
+    unawaited(_pushCurrent(channel));
   }
 
   /// Подхватывает шеринг на старте приложения / при привязке к группе, если
@@ -287,37 +441,35 @@ class LiveLocationService with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
   }
 
-  /// Ушли с экрана — перезапускаем поток экономным профилем, вернулись —
-  /// точным. Настройки `getPositionStream` на лету не меняются, поэтому
-  /// именно перезапуск.
+  /// Ушли с экрана — экономный профиль, вернулись — точный. Вернулись, пока
+  /// геопозиция спит, — будим: человек открыл приложение, нужна живая точка.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_posSub == null) return;
-    final foreground = _appInForeground();
-    if (_streamForeground == foreground) return;
     final channel = _activePairId;
     if (channel == null) return;
-    // На Android поток не трогаем ни в какую сторону: он живёт
-    // foreground-сервисом, и перезапуск заново показывает уведомление
-    // «Геопозиция включена» — на это и жаловались. Профиль там один.
-    if (Platform.isAndroid) return;
-    unawaited(_restartStream(channel, foreground));
+    final foreground = _appInForeground();
+    if (_sleeping) {
+      if (foreground) unawaited(_wake());
+      return;
+    }
+    if (_streamForeground == foreground) return;
+    _streamForeground = foreground;
+    // Своя служба Android меняет запрос на лету, без перезапуска уведомления.
+    if (Platform.isAndroid && _native) {
+      unawaited(PairLocationAndroid.instance.track(_tuning()));
+      return;
+    }
+    // Поток geolocator на Android — запасной путь: его перезапуск заново
+    // показывает уведомление «Геопозиция включена», не трогаем.
+    if (Platform.isAndroid || _posSub == null) return;
+    unawaited(_restartStream(channel));
   }
 
-  Future<void> _restartStream(String channel, bool foreground) async {
+  /// iPhone: настройки `getPositionStream` на лету не меняются — перезапуск.
+  Future<void> _restartStream(String channel) async {
     await _cancelStream();
     _activePairId = channel;
-    _streamForeground = foreground;
-    try {
-      _posSub = Geolocator.getPositionStream(
-        locationSettings: _locationSettings(),
-      ).listen(
-        (pos) => _push(channel, pos),
-        onError: (e) => debugPrint('live location stream error: $e'),
-      );
-    } catch (e) {
-      debugPrint('LiveLocationService: перезапуск потока не вышел: $e');
-    }
+    _listenGeolocator(channel);
   }
 
   /// Приложение на переднем плане? Нужен, чтобы не стартовать location-FGS из
@@ -372,7 +524,9 @@ class LiveLocationService with WidgetsBindingObserver {
   static const Duration _storeEvery = Duration(minutes: 2);
   int? _storedAtMs;
 
-  Future<void> _push(String channel, Position pos) async {
+  /// [stillSince] — точка покоя («на месте с …», мс); [force] — на диск сразу,
+  /// не ждать двух минут: после неё точек долго не будет.
+  Future<void> _push(String channel, Position pos, {int stillSince = 0, bool force = false}) async {
     // Срок «делиться из чата» вышел, а служба ещё шлёт (приложение было
     // закрыто, таймер не жил) — точку не отдаём и выключаемся.
     if (chatTimer.expired) {
@@ -390,6 +544,7 @@ class LiveLocationService with WidgetsBindingObserver {
       'lng': pos.longitude,
       'accuracy': acc,
       if (pos.heading.isFinite && pos.heading >= 0) 'heading': pos.heading,
+      if (stillSince > 0) ...{'still': true, 'since': stillSince},
       'updatedAt': now,
     };
 
@@ -398,7 +553,7 @@ class LiveLocationService with WidgetsBindingObserver {
         .publish('loc:$channel', {'t': 'point', 'uid': _uid, ...point});
 
     final stored = _storedAtMs;
-    if (stored == null || now - stored >= _storeEvery.inMilliseconds) {
+    if (force || stored == null || now - stored >= _storeEvery.inMilliseconds) {
       _storedAtMs = now;
       await _data.setLivePoint(channel, _uid, point);
     }
@@ -420,6 +575,15 @@ class LiveLocationService with WidgetsBindingObserver {
   /// партнёр видел последнее местоположение).
   Future<void> stopSharing({bool removePoint = false}) async {
     await _cancelStream();
+    _stillTimer?.cancel();
+    _stillTimer = null;
+    if (_native) {
+      _native = false;
+      await PairLocationAndroid.instance.stop();
+    }
+    if (_sleeping && Platform.isIOS) await LocationWakeIos.instance.disarm();
+    _sleeping = false;
+    _still.reset();
     myFix.value = null;
     final pairId = _activePairId;
     _activePairId = null;

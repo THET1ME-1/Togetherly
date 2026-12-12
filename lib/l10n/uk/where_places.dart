@@ -15,6 +15,7 @@ const Map<String, String> wherePlacesUk = {
   'wp.points': 'Наші точки',
   'wp.pointsHint': 'Пуш, коли хтось приходить',
   'wp.ptCustom': 'Своє',
+  'wp.stillSince': 'На місці з {time}',
   'wp.partnerGetsPush': 'Пуш отримає {name}',
   'wp.addPoint': 'Позначити точку',
   'wp.pointHere': '{name} тут',

@@ -69,4 +69,4 @@ jobs:
       # в push_cover.py.
       - name: Тесты уведомлений и ключа восстановления на JVM
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.togetherly.love.notif.*' --tests 'com.togetherly.love.restore.*' --no-daemon --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.togetherly.love.notif.*' --tests 'com.togetherly.love.restore.*' --tests 'com.togetherly.love.location.*' --no-daemon --stacktrace

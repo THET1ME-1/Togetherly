@@ -64,4 +64,26 @@ void main() {
     expect(age.unit, LivePointAgeUnit.unknown);
     expect(age.needsCaption, isFalse);
   });
+
+  group('режим покоя: «На месте с 18:40»', () {
+    test('точка покоя трёхчасовой давности — «на месте», а не «3 ч назад»', () {
+      final since = ago(const Duration(hours: 3, minutes: 10));
+      final age = LivePointAge.of(ago(const Duration(hours: 3)), nowMs: now, stillSinceMs: since);
+      expect(age.unit, LivePointAgeUnit.still);
+      expect(age.sinceMs, since);
+      expect(age.needsCaption, isTrue);
+      expect(age.isStale, isFalse);
+    });
+
+    test('покой старше 12 часов — обычная давность: телефон мог выключиться', () {
+      final age = LivePointAge.of(ago(const Duration(hours: 13)), nowMs: now, stillSinceMs: ago(const Duration(hours: 14)));
+      expect(age.unit, LivePointAgeUnit.hours);
+      expect(age.isStale, isTrue);
+    });
+
+    test('без отметки покоя — как раньше', () {
+      final age = LivePointAge.of(ago(const Duration(hours: 3)), nowMs: now);
+      expect(age.unit, LivePointAgeUnit.hours);
+    });
+  });
 }

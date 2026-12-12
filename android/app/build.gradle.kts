@@ -106,6 +106,9 @@ dependencies {
     // Проверка «есть ли на телефоне сервисы Google»: где их нет, остаётся
     // прежний foreground-сервис.
     implementation("com.google.android.gms:play-services-base:18.5.0")
+    // Своя служба показа места с режимом покоя (location/PairLocationService.kt).
+    // Версия — как у geolocator_android 5.0.2, чтобы Gradle не тянул две.
+    implementation("com.google.android.gms:play-services-location:21.2.0")
 
     // EXIF в снимки, сохраняемые в галерею (GallerySaver.kt): дата и место
     // воспоминания. Встроенный в систему ExifInterface на старых Android WebP

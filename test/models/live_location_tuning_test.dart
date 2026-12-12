@@ -65,11 +65,14 @@ void main() {
   });
 
   group('Android', () {
-    final t = liveLocationTuning(foreground: true, android: true);
+    // Фон: своя служба (location/PairLocationService.kt, 12.12.2026) меняет
+    // профиль на лету, без перезапуска уведомления, — на экране точнее.
+    final t = liveLocationTuning(foreground: false, android: true);
 
-    test('профиль один на всё время: перезапуск потока показывает уведомление '
-        'заново', () {
-      expect(t, equals(liveLocationTuning(foreground: false, android: true)));
+    test('на экране — как на iPhone: шаг 15 м, опрос 10 с', () {
+      final fg = liveLocationTuning(foreground: true, android: true);
+      expect(fg, equals(liveLocationTuning(foreground: true)));
+      expect(fg, isNot(equals(t)));
     });
 
     test('процессор держим разбуженным: без wake lock foreground-сервис живёт, '

@@ -15,6 +15,7 @@ const Map<String, String> wherePlacesZh = {
   'wp.points': '我们的点',
   'wp.pointsHint': '有人到达时推送',
   'wp.ptCustom': '自定义',
+  'wp.stillSince': '自 {time} 起在此',
   'wp.partnerGetsPush': '{name} 会收到推送',
   'wp.addPoint': '标记一个点',
   'wp.pointHere': '{name} 在这里',

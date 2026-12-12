@@ -995,7 +995,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   Widget _partnerBalloon(ColorScheme cs, MapPalette palette) {
     final p = _partner;
-    final stale = p != null && _isStale(p.updatedAt);
+    final stale = p != null && _isStale(p);
     return ScaleTransition(
       scale: _bumpScale,
       alignment: const Alignment(0, .85),
@@ -1714,8 +1714,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// «Обновлено 2 д. назад» — или null, пока точка свежая.
   String? _ageCaption(LivePoint? point) {
     if (point == null) return null;
-    final age = LivePointAge.of(point.updatedAt, nowMs: DateTime.now().millisecondsSinceEpoch);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final age = point.ageAt(now);
     if (!age.needsCaption) return null;
+    if (age.unit == LivePointAgeUnit.still) return stillCaption(age.sinceMs, nowMs: now);
     final s = LocaleService.current;
     final ago = switch (age.unit) {
       LivePointAgeUnit.minutes => s.minutesAgo(age.value),
@@ -1725,9 +1727,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     return '${s.liveMapUpdated} $ago';
   }
 
-  bool _isStale(int updatedAt) {
-    if (updatedAt <= 0) return false;
-    return LivePointAge.of(updatedAt, nowMs: DateTime.now().millisecondsSinceEpoch).needsCaption;
+  /// Метка бледнеет у устаревшей точки, но не у точки покоя: человек там.
+  bool _isStale(LivePoint p) {
+    if (p.updatedAt <= 0) return false;
+    return p.ageAt(DateTime.now().millisecondsSinceEpoch).isStale;
   }
 }
 

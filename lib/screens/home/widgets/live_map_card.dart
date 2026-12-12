@@ -608,11 +608,10 @@ class _LiveMapCardState extends State<LiveMapCard> {
   String? _partnerAge() {
     final point = _partner;
     if (point == null) return null;
-    final age = LivePointAge.of(
-      point.updatedAt,
-      nowMs: DateTime.now().millisecondsSinceEpoch,
-    );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final age = point.ageAt(now);
     if (!age.needsCaption) return null;
+    if (age.unit == LivePointAgeUnit.still) return stillCaption(age.sinceMs, nowMs: now);
     final s = LocaleService.current;
     final ago = switch (age.unit) {
       LivePointAgeUnit.minutes => s.minutesAgo(age.value),

@@ -135,6 +135,9 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         ReelsInviteBridge.detach()
         PushArrivedBridge.detach()
+        // Показ места: движок Dart гибнет с активностью, служба без него не
+        // нужна. Поворот экрана активность пересоздаёт — его пропускаем.
+        if (!isChangingConfigurations) com.togetherly.love.location.PairLocationBridge.detach()
         userPresentReceiver?.let {
             try { unregisterReceiver(it) } catch (_: Exception) {}
         }
@@ -146,6 +149,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ReelsInviteBridge.attach(flutterEngine.dartExecutor.binaryMessenger)
         PushArrivedBridge.attach(flutterEngine.dartExecutor.binaryMessenger)
+        // Показ места партнёру своей службой с режимом покоя (location/).
+        com.togetherly.love.location.PairLocationBridge.attach(flutterEngine.dartExecutor.binaryMessenger, this)
         // Уведомления «А»: свои уведомления Dart рисует тем же видом, что пуш.
         com.togetherly.love.notif.NotifChannel.attach(flutterEngine.dartExecutor.binaryMessenger, this)
 

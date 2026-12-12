@@ -22,6 +22,11 @@ enum LivePointAgeUnit {
   minutes,
   hours,
   days,
+
+  /// Режим покоя (12.12.2026): телефон партнёра сам выключил геопозицию,
+  /// потому что человек давно на одном месте. Подпись — «На месте с 18:40»
+  /// ([LivePointAge.sinceMs]), точка не бледнеет.
+  still,
 }
 
 @immutable
@@ -31,21 +36,38 @@ class LivePointAge {
   /// Сколько минут, часов или дней прошло. У `fresh` и `unknown` — ноль.
   final int value;
 
-  const LivePointAge(this.unit, this.value);
+  /// С какого момента человек на месте (мс) — только у `still`.
+  final int sinceMs;
 
-  /// Подпись нужна только тому, у кого точка успела состариться.
+  const LivePointAge(this.unit, this.value, {this.sinceMs = 0});
+
+  /// Подпись нужна только тому, у кого точка успела состариться, и точке
+  /// покоя («На месте с 18:40»).
   bool get needsCaption =>
       unit == LivePointAgeUnit.minutes ||
       unit == LivePointAgeUnit.hours ||
-      unit == LivePointAgeUnit.days;
+      unit == LivePointAgeUnit.days ||
+      unit == LivePointAgeUnit.still;
+
+  /// Точка устарела: метку бледнить. У покоя — нет, человек там.
+  bool get isStale =>
+      unit == LivePointAgeUnit.minutes || unit == LivePointAgeUnit.hours || unit == LivePointAgeUnit.days;
 
   /// До этого срока молчим: человек мог просто не двигаться.
   static const Duration fresh = Duration(minutes: 15);
 
-  /// [updatedAtMs] — время точки (epoch ms, ставит телефон автора).
-  static LivePointAge of(int updatedAtMs, {required int nowMs}) {
+  /// Сколько верить точке покоя. Дольше телефон мог разрядиться или
+  /// приложение — закрыться совсем, и «на месте» стало бы неправдой.
+  static const Duration stillTrust = Duration(hours: 12);
+
+  /// [updatedAtMs] — время точки (epoch ms, ставит телефон автора);
+  /// [stillSinceMs] — отметка покоя точки (`since`), 0 — точка обычная.
+  static LivePointAge of(int updatedAtMs, {required int nowMs, int stillSinceMs = 0}) {
     if (updatedAtMs <= 0) return const LivePointAge(LivePointAgeUnit.unknown, 0);
     final diff = nowMs - updatedAtMs;
+    if (stillSinceMs > 0 && diff < stillTrust.inMilliseconds) {
+      return LivePointAge(LivePointAgeUnit.still, 0, sinceMs: stillSinceMs);
+    }
     // Часы на телефоне партнёра бывают убежавшими вперёд — на проде есть точки
     // с датой из будущего. Такую считаем свежей, а не «минус два дня назад».
     if (diff < fresh.inMilliseconds) {
