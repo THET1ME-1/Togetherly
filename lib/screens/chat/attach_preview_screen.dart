@@ -21,6 +21,7 @@ class AttachPreviewResult {
     required this.quality,
     required this.album,
     required this.spoiler,
+    this.deliverAt,
   });
 
   final List<PickedMedia> items;
@@ -30,6 +31,9 @@ class AttachPreviewResult {
   /// Одним альбомом; выкл. — каждое отдельным сообщением.
   final bool album;
   final bool spoiler;
+
+  /// «К утру»: когда придёт партнёру (epoch-ms); null — сразу.
+  final int? deliverAt;
 }
 
 /// Окно перед отправкой — экран 2 макета
@@ -41,6 +45,7 @@ Future<AttachPreviewResult?> openAttachPreview(
   required List<PickedMedia> items,
   required ChatQuality quality,
   required Future<List<PickedMedia>> Function(int remaining) pickMore,
+  Future<int?> Function()? pickLater,
   ColorScheme? scheme,
 }) {
   final cs = scheme ?? Theme.of(context).colorScheme;
@@ -51,6 +56,7 @@ Future<AttachPreviewResult?> openAttachPreview(
       initial: items,
       quality: quality,
       pickMore: pickMore,
+      pickLater: pickLater,
       scheme: cs,
     ),
     transitionsBuilder: (_, anim, _, child) {
@@ -73,11 +79,16 @@ class AttachPreviewScreen extends StatefulWidget {
     required this.quality,
     required this.pickMore,
     required this.scheme,
+    this.pickLater,
   });
 
   final List<PickedMedia> initial;
   final ChatQuality quality;
   final Future<List<PickedMedia>> Function(int remaining) pickMore;
+
+  /// Долгое нажатие «отправить» — выбрать, когда придёт («к утру»), как у
+  /// текста.
+  final Future<int?> Function()? pickLater;
   final ColorScheme scheme;
 
   @override
@@ -145,7 +156,7 @@ class _AttachPreviewScreenState extends State<AttachPreviewScreen> {
         w: size.width.round(), h: size.height.round(), bytes: File(out).lengthSync()));
   }
 
-  void _send() {
+  void _send({int? deliverAt}) {
     ChatHaptics.send();
     Navigator.of(context).pop(AttachPreviewResult(
       items: List.of(_items),
@@ -153,7 +164,16 @@ class _AttachPreviewScreenState extends State<AttachPreviewScreen> {
       quality: _quality,
       album: _items.length > 1 && _album,
       spoiler: _spoiler,
+      deliverAt: deliverAt,
     ));
+  }
+
+  Future<void> _sendLater() async {
+    final pick = widget.pickLater;
+    if (pick == null) return;
+    ChatHaptics.lift();
+    final at = await pick();
+    if (at != null && mounted) _send(deliverAt: at);
   }
 
   /// Тело карточки качества: объём при выбранном и при другом качестве.
@@ -456,7 +476,12 @@ class _AttachPreviewScreenState extends State<AttachPreviewScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    _SendButton(count: _items.length, color: cs.primary, onColor: cs.onPrimary, onTap: _send),
+                    _SendButton(
+                        count: _items.length,
+                        color: cs.primary,
+                        onColor: cs.onPrimary,
+                        onTap: _send,
+                        onLongPress: widget.pickLater == null ? null : _sendLater),
                   ],
                 ),
               ),
@@ -697,7 +722,14 @@ class _DashedRRect extends CustomPainter {
 }
 
 class _SendButton extends StatefulWidget {
-  const _SendButton({required this.count, required this.color, required this.onColor, required this.onTap});
+  const _SendButton({
+    required this.count,
+    required this.color,
+    required this.onColor,
+    required this.onTap,
+    this.onLongPress,
+  });
+  final VoidCallback? onLongPress;
   final int count;
   final Color color;
   final Color onColor;
@@ -720,6 +752,7 @@ class _SendButtonState extends State<_SendButton> {
           onTapCancel: () => setState(() => _down = false),
           onTapUp: (_) => setState(() => _down = false),
           onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
           child: AnimatedScale(
             scale: _down ? 0.9 : 1,
             duration: const Duration(milliseconds: 160),

@@ -45,7 +45,10 @@ void main() {
             body: TextButton(
               onPressed: () async {
                 result = await openAttachPreview(ctx,
-                    items: list, quality: ChatQuality.sharp, pickMore: (_) async => []);
+                    items: list,
+                    quality: ChatQuality.sharp,
+                    pickMore: (_) async => [],
+                    pickLater: () async => 1797100000000);
                 closed = true;
               },
               child: const Text('открыть'),
@@ -61,6 +64,15 @@ void main() {
     await tester.pumpAndSettle();
     return closed ? result : null;
   }
+
+  testWidgets('долгое нажатие «отправить» — «к утру», как у текста', (tester) async {
+    final list = await items(2);
+    final r = await pump(tester, list, act: (t) async {
+      await t.longPress(find.byKey(const ValueKey('attach-send')));
+    });
+    expect(r?.deliverAt, 1797100000000);
+    expect(r?.items.length, 2);
+  });
 
   testWidgets('счёт «1 из 3», листание меняет его', (tester) async {
     final list = await items(3);

@@ -1823,6 +1823,7 @@ class _ChatScreenState extends State<ChatScreen> {
       items: media,
       quality: quality,
       pickMore: _pickMedia,
+      pickLater: _askDeliverAt,
       scheme: ProfileTheme.themeFor(_t).colorScheme,
     );
     if (res == null || !mounted) return;
@@ -1840,6 +1841,7 @@ class _ChatScreenState extends State<ChatScreen> {
         replyToId: first ? reply?.id : null,
         replyToName: first ? reply?.name : null,
         replyToText: first && reply != null ? _replyQuoteText(reply) : null,
+        deliverAt: res.deliverAt,
       );
       if (id == null && mounted) {
         _toast(LocaleService.current.chatSendFailed);
@@ -2254,6 +2256,20 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _sendLater() async {
     if (_controller.text.trim().isEmpty && _attachedPin == null) return;
     HapticFeedback.mediumImpact();
+    final at = await _askDeliverAt();
+    if (at == null || !mounted) return;
+    await _send(deliverAt: at);
+    if (!mounted) return;
+    showFloatingNote(
+      context,
+      trKey('chatScheduledAt').replaceAll('{t}', _formatDeliver(at)),
+      icon: Icons.schedule_rounded,
+    );
+  }
+
+  /// Календарь, потом часы: когда сообщение придёт партнёру (epoch-ms). Общее
+  /// для текста и вложений; прошедшее время — подсказка и null.
+  Future<int?> _askDeliverAt() async {
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
@@ -2262,26 +2278,20 @@ class _ChatScreenState extends State<ChatScreen> {
       lastDate: now.add(kScheduleMaxAhead),
       helpText: trKey('chatSendLaterTitle'),
     );
-    if (date == null || !mounted) return;
+    if (date == null || !mounted) return null;
     final soon = now.add(const Duration(hours: 1));
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: soon.hour, minute: 0),
       helpText: trKey('chatSendLaterTitle'),
     );
-    if (time == null || !mounted) return;
+    if (time == null || !mounted) return null;
     final at = scheduledMoment(date, time.hour, time.minute);
     if (at == null) {
       showFloatingNote(context, trKey('chatSendPast'), icon: Icons.schedule_rounded);
-      return;
+      return null;
     }
-    await _send(deliverAt: at.millisecondsSinceEpoch);
-    if (!mounted) return;
-    showFloatingNote(
-      context,
-      trKey('chatScheduledAt').replaceAll('{t}', _formatDeliver(at.millisecondsSinceEpoch)),
-      icon: Icons.schedule_rounded,
-    );
+    return at.millisecondsSinceEpoch;
   }
 
   void _startEdit(ChatMsg msg) {
