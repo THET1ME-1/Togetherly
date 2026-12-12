@@ -124,12 +124,18 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
   }
 
   /// Смахивание вниз: сдвиг страницы, по нему тускнеет фон.
-  double _drag = 0;
+  /// Сдвиг смахивания. Отдельным уведомителем: на каждое движение пальца
+  /// перерисовываются только сдвиг, фон и прозрачность шапки, а не весь
+  /// экран со страницами.
+  final ValueNotifier<double> _drag = ValueNotifier(0);
   bool _zoomed = false;
   Offset? _down;
   bool _dragging = false;
+
+  /// Пальцы на экране: смахивание — только одним, второй палец — это щипок.
+  final Set<int> _pointers = {};
   late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
-    ..addListener(() => setState(() => _drag = _dragFrom * (1 - Curves.easeOutCubic.transform(_back.value))));
+    ..addListener(() => _drag.value = _dragFrom * (1 - Curves.easeOutCubic.transform(_back.value)));
   double _dragFrom = 0;
 
   @override
@@ -137,6 +143,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
     _hintTimer?.cancel();
     _pager.dispose();
     _back.dispose();
+    _drag.dispose();
     super.dispose();
   }
 
@@ -150,35 +157,54 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
   // Смахивание ловится сырыми касаниями, а не детектором: детектор спорил бы
   // за жест со щипком и листанием. При приближении — выключено.
   void _pointerDown(PointerDownEvent e) {
+    _pointers.add(e.pointer);
+    // Второй палец — щипок: смахивание отменяется, снимок встаёт на место.
+    if (_pointers.length > 1) {
+      _cancelDrag();
+      return;
+    }
     if (_zoomed) return;
     _down = e.position;
+  }
+
+  void _cancelDrag() {
+    final was = _dragging;
+    _down = null;
     _dragging = false;
+    if (was) setState(() {});
+    if (_drag.value != 0) {
+      _dragFrom = _drag.value;
+      _back.forward(from: 0);
+    }
   }
 
   void _pointerMove(PointerMoveEvent e) {
     final d = _down;
-    if (d == null || _zoomed) return;
+    if (d == null || _zoomed || _pointers.length != 1) return;
     final delta = e.position - d;
     if (!_dragging) {
       if (delta.dy.abs() > 14 && delta.dy.abs() > delta.dx.abs() * 1.4) {
-        _dragging = true;
+        // Листание на время смахивания выключено — один раз, не на каждом кадре.
+        setState(() => _dragging = true);
       } else {
         return;
       }
     }
-    setState(() => _drag = delta.dy);
+    _drag.value = delta.dy;
   }
 
-  void _pointerUp(PointerUpEvent e) {
+  void _pointerUp(PointerEvent e) {
+    _pointers.remove(e.pointer);
     final was = _dragging;
+    if (_pointers.isNotEmpty) return;
     _down = null;
-    _dragging = false;
     if (!was) return;
-    if (_drag.abs() > 110) {
+    setState(() => _dragging = false);
+    if (_drag.value.abs() > 110) {
       _close();
       return;
     }
-    _dragFrom = _drag;
+    _dragFrom = _drag.value;
     _back.forward(from: 0);
   }
 
@@ -258,7 +284,6 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    final fade = (1 - (_drag.abs() / 400)).clamp(0.0, 1.0);
     final text = TextStyle(fontFamily: ProfileTheme.bodyFont, color: Colors.white);
     final many = widget.items.length > 1;
     final counter = many
@@ -293,16 +318,28 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
           ),
         );
 
-    final chrome = (1 - (_drag.abs() / 120)).clamp(0.0, 1.0);
+    // Шапка и низ тают при смахивании — перерисовывается только прозрачность.
+    Widget fading(Widget child) => ValueListenableBuilder<double>(
+          valueListenable: _drag,
+          builder: (_, d, c) => Opacity(opacity: (1 - d.abs() / 120).clamp(0.0, 1.0), child: c),
+          child: child,
+        );
 
     return Scaffold(
-      backgroundColor: _bg.withValues(alpha: fade),
-      body: SafeArea(
+      backgroundColor: Colors.transparent,
+      body: Stack(
+       children: [
+        Positioned.fill(
+          child: ValueListenableBuilder<double>(
+            valueListenable: _drag,
+            builder: (_, d, _) => ColoredBox(color: _bg.withValues(alpha: (1 - d.abs() / 400).clamp(0.0, 1.0))),
+          ),
+        ),
+        SafeArea(
         child: Column(
           children: [
-            Opacity(
-              opacity: chrome,
-              child: Padding(
+            fading(
+              Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                 child: Row(
                   children: [
@@ -338,9 +375,10 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                 onPointerDown: _pointerDown,
                 onPointerMove: _pointerMove,
                 onPointerUp: _pointerUp,
-                onPointerCancel: (_) => _pointerUp(const PointerUpEvent()),
-                child: Transform.translate(
-                  offset: Offset(0, _drag),
+                onPointerCancel: _pointerUp,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _drag,
+                  builder: (_, d, c) => Transform.translate(offset: Offset(0, d), child: c),
                   child: Stack(
                    children: [
                     Positioned.fill(child: PageView.builder(
@@ -396,9 +434,8 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                 ),
               ),
             ),
-            Opacity(
-              opacity: chrome,
-              child: Column(
+            fading(
+              Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (many)
@@ -476,6 +513,8 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
             ),
           ],
         ),
+      ),
+       ],
       ),
     );
   }

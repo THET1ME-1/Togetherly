@@ -54,10 +54,10 @@ import '../models/chat_attachment.dart';
 import '../services/chat/chat_attach_flow.dart';
 import '../services/chat/chat_limits.dart';
 import '../services/chat/picked_media.dart';
-import '../utils/safe_pick.dart';
 import '../widgets/chat/attach/attach_sheet.dart';
 import '../widgets/chat/attach/album_grid.dart';
 import 'chat/attach_preview_screen.dart';
+import 'chat/chat_camera_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import '../utils/audio_picker.dart' show pickAudioFile;
 import '../utils/safe_launch.dart' show safeLaunchUrl;
@@ -1791,20 +1791,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _attachFromCamera() async {
-    final cs = ProfileTheme.themeFor(_t).colorScheme;
-    final video = await showCameraModeSheet(context, scheme: cs);
-    if (video == null || !mounted) return;
     final limits = await ChatLimits.instance.get();
-    final file = await safePick(
-      () => video
-          ? ImagePicker().pickVideo(
-              source: ImageSource.camera,
-              maxDuration: Duration(minutes: limits.videoMin),
-            )
-          : ImagePicker().pickImage(source: ImageSource.camera, requestFullMetadata: false),
-    );
-    if (file == null || !mounted) return;
-    final media = await _describe([file]);
+    if (!mounted) return;
+    final shot = await openChatCamera(context, maxVideo: Duration(minutes: limits.videoMin));
+    if (shot == null || !mounted) return;
+    final media = await _describe([shot.file]);
     if (media.isEmpty || !mounted) return;
     await _previewAndSend(media);
   }

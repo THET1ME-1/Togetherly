@@ -51,62 +51,6 @@ Future<AttachChoice?> showAttachSheet(
   );
 }
 
-/// Камера: снять фото или видео. true — видео, null — передумали.
-Future<bool?> showCameraModeSheet(BuildContext context, {ColorScheme? scheme}) {
-  final cs = scheme ?? Theme.of(context).colorScheme;
-  return showAppSheet<bool>(
-    context,
-    background: cs.surface,
-    builder: (ctx) => Theme(
-      data: Theme.of(context).copyWith(colorScheme: cs),
-      child: SheetScaffold(
-        title: trKey('ca.camera'),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-          child: Row(
-            children: [
-              for (final (video, icon, title, bg, fg) in [
-                (
-                  false,
-                  Icons.photo_camera_rounded,
-                  'ca.shootPhoto',
-                  cs.primary,
-                  cs.onPrimary,
-                ),
-                (
-                  true,
-                  Icons.videocam_rounded,
-                  'ca.shootVideo',
-                  cs.primaryContainer,
-                  cs.onPrimaryContainer,
-                ),
-              ]) ...[
-                if (video) const SizedBox(width: 10),
-                Expanded(
-                  child: _BigTile(
-                    key: ValueKey('camera-${video ? 'video' : 'photo'}'),
-                    icon: icon,
-                    title: trKey(title),
-                    subtitle: trKey(
-                      video ? 'ca.shootVideoSub' : 'ca.shootPhotoSub',
-                    ),
-                    background: bg,
-                    foreground: fg,
-                    onTap: () {
-                      ChatHaptics.tap();
-                      Navigator.of(ctx).pop(video);
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 class AttachSheetBody extends StatefulWidget {
   const AttachSheetBody({
     super.key,

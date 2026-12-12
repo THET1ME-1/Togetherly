@@ -113,6 +113,27 @@ void main() {
     expect(find.text('Аня'), findsNothing);
   });
 
+  testWidgets('щипок не сдвигает снимок и не закрывает', (t) async {
+    await open(t);
+    final c = t.getCenter(find.byKey(const ValueKey('viewer-pager')));
+    final a = await t.startGesture(c, pointer: 1);
+    final b = await t.startGesture(c + const Offset(0, 40), pointer: 2);
+    for (var i = 0; i < 10; i++) {
+      await a.moveBy(const Offset(0, -20));
+      await b.moveBy(const Offset(0, 20));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    final shift = t.widget<Transform>(find.ancestor(
+      of: find.byKey(const ValueKey('viewer-pager')),
+      matching: find.byType(Transform),
+    ).first);
+    expect(shift.transform.getTranslation().y, 0);
+    await a.up();
+    await b.up();
+    await t.pumpAndSettle();
+    expect(find.text('Аня'), findsOneWidget);
+  });
+
   testWidgets('320 точек, шрифт 1,3', (t) async {
     await open(t, width: 320, scale: 1.3);
     expect(t.takeException(), isNull);

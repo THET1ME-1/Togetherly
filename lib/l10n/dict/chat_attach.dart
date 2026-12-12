@@ -12,6 +12,7 @@ const Map<String, Map<String, String>> chatAttachStrings = {
   'ca.photosSub': {'ru': 'До 10 за раз, альбомом', 'en': 'Up to 10 at once, as an album', 'pt': 'Até 10 de uma vez, em álbum', 'it': 'Fino a 10 insieme, in album', 'es': 'Hasta 10 a la vez, en álbum', 'fr': 'Jusqu’à 10 d’un coup, en album', 'de': 'Bis zu 10 auf einmal, als Album'},
   'ca.camera': {'ru': 'Камера', 'en': 'Camera', 'pt': 'Câmera', 'it': 'Fotocamera', 'es': 'Cámara', 'fr': 'Appareil photo', 'de': 'Kamera'},
   'ca.cameraSub': {'ru': 'Снять и отправить', 'en': 'Shoot and send', 'pt': 'Tirar e enviar', 'it': 'Scatta e invia', 'es': 'Hacer y enviar', 'fr': 'Prendre et envoyer', 'de': 'Aufnehmen und senden'},
+  'ca.camHint': {'ru': 'Касание — фото, удержание — видео', 'en': 'Tap for photo, hold for video', 'pt': 'Toque para foto, segure para vídeo', 'it': 'Tocca per foto, tieni premuto per video', 'es': 'Toca para foto, mantén para vídeo', 'fr': 'Touchez pour une photo, maintenez pour une vidéo', 'de': 'Tippen für Foto, halten für Video'},
   'ca.file': {'ru': 'Файл', 'en': 'File', 'pt': 'Arquivo', 'it': 'File', 'es': 'Archivo', 'fr': 'Fichier', 'de': 'Datei'},
   'ca.place': {'ru': 'Место', 'en': 'Place', 'pt': 'Local', 'it': 'Luogo', 'es': 'Lugar', 'fr': 'Lieu', 'de': 'Ort'},
   'ca.song': {'ru': 'Песня', 'en': 'Song', 'pt': 'Música', 'it': 'Canzone', 'es': 'Canción', 'fr': 'Chanson', 'de': 'Song'},
@@ -39,10 +40,6 @@ const Map<String, Map<String, String>> chatAttachStrings = {
   'ca.undo': {'ru': 'Отменить шаг', 'en': 'Undo', 'pt': 'Desfazer', 'it': 'Annulla', 'es': 'Deshacer', 'fr': 'Annuler', 'de': 'Rückgängig'},
   'ca.done': {'ru': 'Готово', 'en': 'Done', 'pt': 'Pronto', 'it': 'Fatto', 'es': 'Listo', 'fr': 'Terminé', 'de': 'Fertig'},
   // Камера и пределы.
-  'ca.shootPhoto': {'ru': 'Фото', 'en': 'Photo', 'pt': 'Foto', 'it': 'Foto', 'es': 'Foto', 'fr': 'Photo', 'de': 'Foto'},
-  'ca.shootPhotoSub': {'ru': 'Один кадр', 'en': 'One shot', 'pt': 'Uma foto', 'it': 'Uno scatto', 'es': 'Una foto', 'fr': 'Une prise', 'de': 'Ein Bild'},
-  'ca.shootVideo': {'ru': 'Видео', 'en': 'Video', 'pt': 'Vídeo', 'it': 'Video', 'es': 'Vídeo', 'fr': 'Vidéo', 'de': 'Video'},
-  'ca.shootVideoSub': {'ru': 'Со звуком', 'en': 'With sound', 'pt': 'Com som', 'it': 'Con audio', 'es': 'Con sonido', 'fr': 'Avec le son', 'de': 'Mit Ton'},
   'ca.videoTooLong': {'ru': 'Видео длиннее {min} минут не отправить, остальное готово', 'en': 'Videos over {min} minutes can’t be sent, the rest is ready', 'pt': 'Vídeos com mais de {min} minutos não podem ser enviados, o resto está pronto', 'it': 'I video oltre {min} minuti non si possono inviare, il resto è pronto', 'es': 'Los vídeos de más de {min} minutos no se pueden enviar, el resto está listo', 'fr': 'Les vidéos de plus de {min} minutes ne peuvent pas être envoyées, le reste est prêt', 'de': 'Videos über {min} Minuten lassen sich nicht senden, der Rest ist bereit'},
   // Песня, аудио, файл.
   'ca.listenFull': {'ru': 'Слушать полностью', 'en': 'Listen in full', 'pt': 'Ouvir completa', 'it': 'Ascolta per intero', 'es': 'Escuchar completa', 'fr': 'Écouter en entier', 'de': 'Ganz anhören'},
