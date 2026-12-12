@@ -30,6 +30,8 @@ const Map<String, String> chatAttachUk = {
   'ca.send': 'Надіслати',
   'ca.undo': 'Скасувати крок',
   'ca.done': 'Готово',
+  'ca.tapToShow': 'Торкнися, щоб відкрити',
+  'ca.cancelSend': 'Скасувати надсилання',
   'ca.fbPhoto': 'Фото',
   'ca.fbAlbum': 'Альбом · {count}',
   'ca.fbVideo': 'Відео',

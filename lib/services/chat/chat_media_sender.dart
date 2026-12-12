@@ -277,6 +277,7 @@ ChatAttachment localAttachmentOf(Map<String, dynamic> item) {
   return ChatAttachment(
     kind: kind,
     url: item['path'] as String? ?? '',
+    thumb: item['thumb'] as String? ?? '',
     w: i('w'),
     h: i('h'),
     ms: i('ms'),

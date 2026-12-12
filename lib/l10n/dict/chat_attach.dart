@@ -35,6 +35,9 @@ const Map<String, Map<String, String>> chatAttachStrings = {
   'ca.send': {'ru': 'Отправить', 'en': 'Send', 'pt': 'Enviar', 'it': 'Invia', 'es': 'Enviar', 'fr': 'Envoyer', 'de': 'Senden'},
   'ca.undo': {'ru': 'Отменить шаг', 'en': 'Undo', 'pt': 'Desfazer', 'it': 'Annulla', 'es': 'Deshacer', 'fr': 'Annuler', 'de': 'Rückgängig'},
   'ca.done': {'ru': 'Готово', 'en': 'Done', 'pt': 'Pronto', 'it': 'Fatto', 'es': 'Listo', 'fr': 'Terminé', 'de': 'Fertig'},
+  // Альбом в ленте.
+  'ca.tapToShow': {'ru': 'Коснись, чтобы открыть', 'en': 'Tap to reveal', 'pt': 'Toque para ver', 'it': 'Tocca per vedere', 'es': 'Toca para ver', 'fr': 'Touche pour voir', 'de': 'Tippen zum Anzeigen'},
+  'ca.cancelSend': {'ru': 'Отменить отправку', 'en': 'Cancel sending', 'pt': 'Cancelar envio', 'it': 'Annulla invio', 'es': 'Cancelar envío', 'fr': 'Annuler l’envoi', 'de': 'Senden abbrechen'},
   // Заглушки текста сообщения для старых сборок и пушей.
   'ca.fbPhoto': {'ru': 'Фото', 'en': 'Photo', 'pt': 'Foto', 'it': 'Foto', 'es': 'Foto', 'fr': 'Photo', 'de': 'Foto'},
   'ca.fbAlbum': {'ru': 'Альбом · {count}', 'en': 'Album · {count}', 'pt': 'Álbum · {count}', 'it': 'Album · {count}', 'es': 'Álbum · {count}', 'fr': 'Album · {count}', 'de': 'Album · {count}'},

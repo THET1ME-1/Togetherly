@@ -13,8 +13,13 @@ class PendingAttachment {
     this.w = 0,
     this.h = 0,
     this.ms = 0,
+    this.thumb = '',
     this.att,
   });
+
+  /// Кадр видео на телефоне: свой ролик в ленте показывает его, пока
+  /// сжимается и грузится.
+  final String thumb;
 
   final ChatAttachKind kind;
 
@@ -40,6 +45,7 @@ class PendingAttachment {
         w: w,
         h: h,
         ms: ms,
+        thumb: thumb,
         att: att,
       );
 
@@ -53,6 +59,7 @@ class PendingAttachment {
         if (w > 0) 'w': w,
         if (h > 0) 'h': h,
         if (ms > 0) 'ms': ms,
+        if (thumb.isNotEmpty) 'thumb': thumb,
         if (att != null) 'att': att!.toJson(),
       };
 }

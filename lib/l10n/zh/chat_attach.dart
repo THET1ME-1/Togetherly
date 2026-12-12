@@ -30,6 +30,8 @@ const Map<String, String> chatAttachZh = {
   'ca.send': '发送',
   'ca.undo': '撤销',
   'ca.done': '完成',
+  'ca.tapToShow': '轻触查看',
+  'ca.cancelSend': '取消发送',
   'ca.fbPhoto': '照片',
   'ca.fbAlbum': '相册 · {count}',
   'ca.fbVideo': '视频',
