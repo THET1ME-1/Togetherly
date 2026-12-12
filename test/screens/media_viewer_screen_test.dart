@@ -14,7 +14,12 @@ void main() {
   ];
 
   Future<void> open(WidgetTester t,
-      {bool mine = false, VoidCallback? onReply, Future<void> Function()? onDelete, double width = 390, double scale = 1}) async {
+      {bool mine = false,
+      VoidCallback? onReply,
+      Future<void> Function()? onDelete,
+      VoidCallback? onShowInChat,
+      double width = 390,
+      double scale = 1}) async {
     t.view.physicalSize = Size(width * 3, 844 * 3);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
@@ -35,6 +40,7 @@ void main() {
                 mine: mine,
                 onReply: onReply,
                 onDelete: onDelete,
+                onShowInChat: onShowInChat,
               ),
               child: const Text('открыть'),
             ),
@@ -85,6 +91,19 @@ void main() {
     await t.tap(find.byKey(const ValueKey('viewer-more')));
     await t.pumpAndSettle();
     expect(find.text('Удалить'), findsWidgets);
+  });
+
+  testWidgets('подсказка жестов и «Показать в чате» у любого снимка', (t) async {
+    var shown = 0;
+    await open(t, onShowInChat: () => shown++);
+    expect(find.text('Щипок — приблизить, смахнуть вниз — закрыть'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('viewer-more')));
+    await t.pumpAndSettle();
+    expect(find.text('Показать в чате'), findsOneWidget);
+    expect(find.text('Удалить'), findsNothing);
+    await t.tap(find.text('Показать в чате'));
+    await t.pumpAndSettle();
+    expect(shown, 1);
   });
 
   testWidgets('смахивание вниз закрывает', (t) async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -33,6 +34,7 @@ Future<void> openChatMediaViewer(
   VoidCallback? onReply,
   VoidCallback? onDelete,
   Future<bool> Function(ChatAttachment a)? onToMemory,
+  VoidCallback? onShowInChat,
 }) {
   ChatHaptics.open();
   return Navigator.of(context).push<void>(PageRouteBuilder(
@@ -50,6 +52,7 @@ Future<void> openChatMediaViewer(
       onReply: onReply,
       onDelete: onDelete,
       onToMemory: onToMemory,
+      onShowInChat: onShowInChat,
     ),
     transitionsBuilder: (_, anim, _, child) =>
         FadeTransition(opacity: CurvedAnimation(parent: anim, curve: Curves.easeOutCubic), child: child),
@@ -81,7 +84,11 @@ class MediaViewerScreen extends StatefulWidget {
     this.onReply,
     this.onDelete,
     this.onToMemory,
+    this.onShowInChat,
   });
+
+  /// «Показать в чате» — прокрутить ленту к сообщению.
+  final VoidCallback? onShowInChat;
 
   final String messageId;
   final List<ChatAttachment> items;
@@ -103,6 +110,18 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
   late final PageController _pager = PageController(initialPage: widget.index);
   late int _page = widget.index;
 
+  /// Подсказка жестов видна первые три секунды.
+  bool _hint = true;
+  Timer? _hintTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _hintTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _hint = false);
+    });
+  }
+
   /// Смахивание вниз: сдвиг страницы, по нему тускнеет фон.
   double _drag = 0;
   bool _zoomed = false;
@@ -114,6 +133,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
 
   @override
   void dispose() {
+    _hintTimer?.cancel();
     _pager.dispose();
     _back.dispose();
     super.dispose();
@@ -201,24 +221,38 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
     ));
   }
 
+  /// «⋮»: показать сообщение в чате; у своего — ещё «Удалить».
   Future<void> _more() async {
     ChatHaptics.tap();
-    final del = await showModalBottomSheet<bool>(
+    const white = TextStyle(color: Colors.white);
+    final pick = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF231A1C),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: ListTile(
-          leading: const Icon(Icons.delete_rounded, color: Color(0xFFFFB4AB)),
-          title: Text(trKey('delete'), style: const TextStyle(color: Color(0xFFFFB4AB))),
-          onTap: () => Navigator.of(ctx).pop(true),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.onShowInChat != null)
+              ListTile(
+                leading: const Icon(Icons.chat_bubble_rounded, color: Colors.white),
+                title: Text(trKey('ca.showInChat'), style: white),
+                onTap: () => Navigator.of(ctx).pop('show'),
+              ),
+            if (widget.mine && widget.onDelete != null)
+              ListTile(
+                leading: const Icon(Icons.delete_rounded, color: Color(0xFFFFB4AB)),
+                title: Text(trKey('delete'), style: const TextStyle(color: Color(0xFFFFB4AB))),
+                onTap: () => Navigator.of(ctx).pop('delete'),
+              ),
+          ],
         ),
       ),
     );
-    if (del == true && mounted) {
-      Navigator.of(context).pop();
-      widget.onDelete?.call();
-    }
+    if (pick == null || !mounted) return;
+    Navigator.of(context).pop();
+    if (pick == 'delete') widget.onDelete?.call();
+    if (pick == 'show') widget.onShowInChat?.call();
   }
 
   @override
@@ -288,8 +322,12 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                         ],
                       ),
                     ),
-                    if (widget.mine && widget.onDelete != null)
-                      _Round(key: const ValueKey('viewer-more'), icon: Icons.more_vert_rounded, tip: trKey('delete'), onTap: _more),
+                    if (widget.onShowInChat != null || (widget.mine && widget.onDelete != null))
+                      _Round(
+                          key: const ValueKey('viewer-more'),
+                          icon: Icons.more_vert_rounded,
+                          tip: trKey('ca.more'),
+                          onTap: _more),
                   ],
                 ),
               ),
@@ -302,7 +340,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                 onPointerCancel: (_) => _pointerUp(const PointerUpEvent()),
                 child: Transform.translate(
                   offset: Offset(0, _drag),
-                  child: PageView.builder(
+                  child: Stack(
+                   children: [
+                    Positioned.fill(child: PageView.builder(
                     key: const ValueKey('viewer-pager'),
                     controller: _pager,
                     physics: _zoomed || _dragging ? const NeverScrollableScrollPhysics() : null,
@@ -326,6 +366,31 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
                               },
                             );
                     },
+                  )),
+                    // Подсказка жестов — первые секунды, потом тихо уходит.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 12,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: AnimatedOpacity(
+                            opacity: _hint ? 1 : 0,
+                            duration: const Duration(milliseconds: 400),
+                            curve: Curves.easeOutCubic,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0x73000000),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(trKey('ca.viewerHint'), style: text.copyWith(fontSize: 12)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                   ],
                   ),
                 ),
               ),

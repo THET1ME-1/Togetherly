@@ -829,6 +829,11 @@ class _ChatScreenState extends State<ChatScreen> {
             caption: msg.caption,
             mine: msg.uid == _myUid,
             onToMemory: (a) => _attachmentToMemory(msg, a),
+            // Из «Медиа чата»: закрыть и его, и показать сообщение в ленте.
+            onShowInChat: () {
+              Navigator.of(ctx).pop();
+              _jumpTo(msg);
+            },
           ),
           onOpenFile: _openChatFile,
           onPlay: (msg) {
@@ -3011,6 +3016,7 @@ class _ChatScreenState extends State<ChatScreen> {
       onReply: () => _startReply(msg),
       onDelete: mine ? () => _confirmDelete(msg) : null,
       onToMemory: (a) => _attachmentToMemory(msg, a),
+      onShowInChat: () => _scrollToMessage(msg.id),
     );
   }
 
