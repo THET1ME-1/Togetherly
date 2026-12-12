@@ -11,6 +11,8 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../dict_strings.dart' show trKey;
 import '../../../models/chat_attachment.dart';
+import '../../../services/chat/nearby_places.dart' show distanceLabel;
+import '../../../services/locale_service.dart';
 import '../../../services/map/map_tiles.dart';
 import '../../../theme/profile_theme.dart';
 import '../../../theme/theme_scope.dart';
@@ -207,20 +209,32 @@ class _PlaceMapState extends State<PlaceMap> {
 
 TextStyle _title(Color fg) =>
     TextStyle(fontFamily: ProfileTheme.bodyFont, fontSize: 14.5, fontWeight: FontWeight.w700, color: fg);
-TextStyle _sub(Color fg) =>
+TextStyle _subStyle(Color fg) =>
     TextStyle(fontFamily: ProfileTheme.bodyFont, fontSize: 12.5, color: fg.withValues(alpha: 0.75));
 
 /// Точка на карте в ленте: карта, название и адрес; касание — в карты.
 class PlaceBubble extends StatelessWidget {
-  const PlaceBubble({super.key, required this.att, required this.foreground, required this.onOpen});
+  const PlaceBubble({super.key, required this.att, required this.foreground, required this.onOpen, this.meters});
 
   final ChatAttachment att;
   final Color foreground;
   final VoidCallback onOpen;
 
+  /// Сколько от этого телефона; null — неизвестно (нет доступа к месту).
+  final double? meters;
+
   @override
   Widget build(BuildContext context) {
     final title = att.title.isNotEmpty ? att.title : trKey('ca.fbPlaceBare');
+    final addr = att.addr != att.title ? att.addr : '';
+    final m = meters;
+    final dist = m == null ? '' : distanceLabel(m, LocaleService.instance.language.code);
+    // «ул. Пушкина, 12 · 1,4 км от тебя»
+    final sub = dist.isEmpty
+        ? addr
+        : (addr.isEmpty
+            ? trKey('ca.fromYou').replaceAll('{d}', dist)
+            : trKey('ca.addrFromYou').replaceAll('{addr}', addr).replaceAll('{d}', dist));
     return Semantics(
       button: true,
       label: '$title. ${trKey('ca.openMap')}',
@@ -241,8 +255,8 @@ class PlaceBubble extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: _title(foreground)),
-                  if (att.addr.isNotEmpty && att.addr != att.title)
-                    Text(att.addr, maxLines: 2, overflow: TextOverflow.ellipsis, style: _sub(foreground)),
+                  if (sub.isNotEmpty)
+                    Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: _subStyle(foreground)),
                 ],
               ),
             ),
@@ -253,13 +267,15 @@ class PlaceBubble extends StatelessWidget {
   }
 }
 
-/// Живое место: точка едет за человеком до срока; по сроку — «больше не
-/// делится», последняя точка остаётся. У автора — «Остановить».
+/// Живое место — экран 5 макета: значок с ореолом, «Аня делится, где она»,
+/// «Ещё 47 мин · открыть на карте». Касание открывает карты на последней
+/// точке; по сроку — «больше не делится». У автора — «Остановить».
 class LiveBubble extends StatefulWidget {
   const LiveBubble({
     super.key,
     required this.att,
     required this.foreground,
+    required this.title,
     required this.points,
     required this.onOpen,
     this.onStop,
@@ -268,8 +284,13 @@ class LiveBubble extends StatefulWidget {
 
   final ChatAttachment att;
   final Color foreground;
+
+  /// «Аня делится, где она» или «Ты делишься, где ты».
+  final String title;
   final Stream<LatLng?> points;
-  final VoidCallback onOpen;
+
+  /// Открыть карты на последней известной точке.
+  final ValueChanged<LatLng> onOpen;
 
   /// Есть только у автора, пока срок не вышел.
   final VoidCallback? onStop;
@@ -306,12 +327,23 @@ class _LiveBubbleState extends State<LiveBubble> {
     _sub = widget.points.listen((p) {
       if (p != null && mounted && _live) setState(() => _point = p);
     });
-    // Один таймер на срок, а не тикающие часы: в нужную минуту пузырь
-    // перерисуется в «больше не делится».
+    _tick();
+  }
+
+  /// «Ещё 47 мин» меняется раз в минуту: один таймер на ближайшую смену
+  /// минуты, а не тикающие часы. По сроку — «больше не делится».
+  void _tick() {
+    _end?.cancel();
     final left = widget.att.until - _now.millisecondsSinceEpoch;
-    _end = Timer(Duration(milliseconds: left), () {
+    if (left <= 0) {
       _sub?.cancel();
-      if (mounted) setState(() {});
+      return;
+    }
+    final next = left % 60000 == 0 ? 60000 : left % 60000;
+    _end = Timer(Duration(milliseconds: next), () {
+      if (!mounted) return;
+      setState(() {});
+      _tick();
     });
   }
 
@@ -324,64 +356,56 @@ class _LiveBubbleState extends State<LiveBubble> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final fg = widget.foreground;
     final live = _live;
     final at = _point ?? LatLng(widget.att.lat, widget.att.lng);
-    final until = DateTime.fromMillisecondsSinceEpoch(widget.att.until);
-    final hm = '${until.hour.toString().padLeft(2, '0')}:${until.minute.toString().padLeft(2, '0')}';
-    const liveInk = Color(0xFF2F7A3B);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onOpen,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: PlaceMap(
-              center: at,
-              // Пока делится — карта едет за точкой; срок вышел — обычный
-              // снимок последней точки.
-              follow: live,
-              marker: Container(
-                key: ValueKey('live-point-${at.latitude},${at.longitude}'),
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: live ? liveInk : cs.outline,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
-                ),
+    final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
+    final tint = dark ? const Color(0xFF1F3A24) : const Color(0xFFD9F1DD);
+    const ink = Color(0xFF2F7A3B);
+    final left = ((widget.att.until - _now.millisecondsSinceEpoch) / 60000).ceil();
+    final sub = live
+        ? trKey('ca.liveLeft').replaceAll('{min}', '$left')
+        : trKey('ca.liveEnded');
+    return Semantics(
+      button: true,
+      label: '${widget.title}. $sub',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onOpen(at),
+        child: Row(
+          children: [
+            // Значок с мягким ореолом, пока делится; после срока — серый.
+            Container(
+              key: ValueKey('live-point-${at.latitude},${at.longitude}'),
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: live ? tint : fg.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+                border: live ? Border.all(color: ink.withValues(alpha: 0.18), width: 4) : null,
+              ),
+              child: Icon(live ? Icons.near_me_rounded : Icons.location_off_rounded,
+                  size: 22, color: live ? ink : fg.withValues(alpha: 0.6)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: _title(fg)),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _subStyle(fg)),
+                ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 4, 0),
-            child: Row(
-              children: [
-                Icon(live ? Icons.near_me_rounded : Icons.location_off_rounded,
-                    size: 18, color: live ? liveInk : fg.withValues(alpha: 0.6)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    live ? trKey('ca.liveUntil').replaceAll('{t}', hm) : trKey('ca.liveEnded'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: _title(fg),
-                  ),
-                ),
-                if (live && widget.onStop != null)
-                  TextButton(
-                    onPressed: widget.onStop,
-                    style: TextButton.styleFrom(foregroundColor: fg, minimumSize: const Size(0, 36)),
-                    child: Text(trKey('ca.liveStop')),
-                  ),
-              ],
-            ),
-          ),
-        ],
+            if (live && widget.onStop != null)
+              TextButton(
+                onPressed: widget.onStop,
+                style: TextButton.styleFrom(foregroundColor: fg, minimumSize: const Size(0, 36)),
+                child: Text(trKey('ca.liveStop')),
+              ),
+          ],
+        ),
       ),
     );
   }

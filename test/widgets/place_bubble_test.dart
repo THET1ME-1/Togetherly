@@ -47,19 +47,20 @@ void main() {
     expect(mapsLinkFor(47.0245, 28.8323, '', ios: true).host, 'maps.apple.com');
   });
 
-  testWidgets('место: название, адрес, касание открывает', (t) async {
+  testWidgets('место: название, «адрес · 1,4 км от тебя», касание открывает', (t) async {
     var opened = 0;
     await pump(t, PlaceBubble(
         att: const ChatAttachment(kind: ChatAttachKind.place, lat: 47.02, lng: 28.83, title: 'Кофейня', addr: 'ул. Пушкина, 12'),
         foreground: Colors.black,
+        meters: 1400,
         onOpen: () => opened++));
     expect(find.text('Кофейня'), findsOneWidget);
-    expect(find.text('ул. Пушкина, 12'), findsOneWidget);
+    expect(find.text('ул. Пушкина, 12 · 1,4 км от тебя'), findsOneWidget);
     await t.tap(find.byType(PlaceBubble));
     expect(opened, 1);
   });
 
-  testWidgets('живое: «делится до», точка едет, по сроку — «больше не делится»', (t) async {
+  testWidgets('живое: «ещё 60 мин», точка едет, по сроку — «больше не делится»', (t) async {
     final now = DateTime(2026, 12, 12, 13, 30);
     final until = DateTime(2026, 12, 12, 14, 30);
     final points = StreamController<LatLng?>();
@@ -68,12 +69,14 @@ void main() {
     await pump(t, LiveBubble(
       att: ChatAttachment(kind: ChatAttachKind.live, lat: 47.02, lng: 28.83, until: until.millisecondsSinceEpoch),
       foreground: Colors.black,
+      title: 'Аня делится, где она',
       points: points.stream,
       clock: () => now,
       onStop: () => stopped++,
-      onOpen: () {},
+      onOpen: (_) {},
     ));
-    expect(find.text('Делится до 14:30'), findsOneWidget);
+    expect(find.text('Аня делится, где она'), findsOneWidget);
+    expect(find.text('Ещё 60 мин · открыть на карте'), findsOneWidget);
     points.add(const LatLng(47.03, 28.84));
     // Событие потока доходит микрозадачей, кадр после неё — следующий.
     await t.pump();
@@ -85,9 +88,10 @@ void main() {
     await pump(t, LiveBubble(
       att: ChatAttachment(kind: ChatAttachKind.live, lat: 47.02, lng: 28.83, until: until.millisecondsSinceEpoch),
       foreground: Colors.black,
+      title: 'Аня делится, где она',
       points: const Stream.empty(),
       clock: () => until.add(const Duration(minutes: 1)),
-      onOpen: () {},
+      onOpen: (_) {},
     ));
     expect(find.text('Больше не делится'), findsOneWidget);
     expect(find.text('Остановить'), findsNothing);

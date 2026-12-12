@@ -35,6 +35,18 @@ class AudioBubble extends StatelessWidget {
 
   String get _title => att.title.isNotEmpty ? att.title : att.name;
 
+  String _subtitle(VoicePlayback? st, int total) {
+    final playing = st != null && st.position > Duration.zero;
+    if (!playing && att.kind == ChatAttachKind.song) {
+      final t = _clock(total);
+      return att.artist.isEmpty
+          ? trKey('ca.excerpt').replaceAll('{t}', t)
+          : trKey('ca.excerptBy').replaceAll('{artist}', att.artist).replaceAll('{t}', t);
+    }
+    final time = playing ? '${_clock(st.position.inMilliseconds)} / ${_clock(total)}' : _clock(total);
+    return att.artist.isEmpty ? time : '${att.artist} · $time';
+  }
+
   @override
   Widget build(BuildContext context) {
     final link = Uri.tryParse(att.link);
@@ -80,34 +92,24 @@ class AudioBubble extends StatelessWidget {
                           color: foreground,
                         ),
                       ),
-                      if (att.artist.isNotEmpty)
-                        Text(
-                          att.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: ProfileTheme.bodyFont,
-                            fontSize: 13,
-                            color: foreground.withValues(alpha: 0.75),
-                          ),
+                      // «Сансара · отрывок 0:30»; во время игры — сколько
+                      // прослушано, полоса ниже ведёт дальше.
+                      Text(
+                        _subtitle(st, total),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: ProfileTheme.bodyFont,
+                          fontSize: 12.5,
+                          color: foreground.withValues(alpha: 0.8),
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                      const SizedBox(height: 6),
+                      ),
+                      const SizedBox(height: 5),
                       _Progress(
                         value: st?.progress ?? 0,
                         foreground: foreground,
                         onSeek: st == null ? null : (f) => player.seekFraction(messageId, f),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        st != null && st.position > Duration.zero
-                            ? '${_clock(st.position.inMilliseconds)} / ${_clock(total)}'
-                            : _clock(total),
-                        style: TextStyle(
-                          fontFamily: ProfileTheme.bodyFont,
-                          fontSize: 11.5,
-                          color: foreground.withValues(alpha: 0.7),
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
                       ),
                     ],
                   ),
@@ -182,14 +184,16 @@ class _Cover extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: SizedBox(
-          width: 56,
-          height: 56,
+          width: 58,
+          height: 58,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ColoredBox(color: foreground.withValues(alpha: 0.14)),
+                // Тёмная плитка, как в макете: белый значок читается на любом
+                // пузыре.
+                const ColoredBox(color: Color(0xFF3A2528)),
                 if (cover.isNotEmpty)
                   StorageImage(
                     imageUrl: cover,
@@ -198,8 +202,8 @@ class _Cover extends StatelessWidget {
                     placeholder: (_, _) => const SizedBox.shrink(),
                     errorWidget: (_, _, _) => const SizedBox.shrink(),
                   ),
-                // На обложке кнопка — тёмный кружок; без обложки — сама
-                // плитка цвета пузыря с крупным значком, без пятна поверх ноты.
+                // На обложке кнопка — тёмный кружок; без обложки — крупный
+                // значок прямо на тёмной плитке.
                 Center(
                   child: Container(
                     width: 34,
@@ -208,10 +212,9 @@ class _Cover extends StatelessWidget {
                         ? null
                         : const BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle),
                     child: loading
-                        ? Padding(
-                            padding: const EdgeInsets.all(9),
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: cover.isEmpty ? foreground : Colors.white),
+                        ? const Padding(
+                            padding: EdgeInsets.all(9),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
                         : AnimatedSwitcher(
                             duration: const Duration(milliseconds: 180),
@@ -219,8 +222,8 @@ class _Cover extends StatelessWidget {
                             child: Icon(
                               playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                               key: ValueKey(playing),
-                              color: cover.isEmpty ? foreground : Colors.white,
-                              size: cover.isEmpty ? 30 : 22,
+                              color: Colors.white,
+                              size: cover.isEmpty ? 28 : 22,
                             ),
                           ),
                   ),

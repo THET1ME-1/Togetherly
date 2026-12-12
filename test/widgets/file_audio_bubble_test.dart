@@ -38,19 +38,29 @@ void main() {
       expect(fileBadgeOf('очень.длинноерасширение'), 'ДЛИН');
     });
 
-    testWidgets('имя, ярлык и вес; касание открывает', (t) async {
+    testWidgets('имя и «2,4 МБ · PDF · открыть»; касание открывает', (t) async {
       var opened = 0;
       await pump(t, FileBubble(att: pdf, foreground: Colors.black, onOpen: () => opened++));
       expect(find.text('Билеты на поезд.pdf'), findsOneWidget);
-      expect(find.text('PDF'), findsOneWidget);
-      expect(find.textContaining('2,4 МБ'), findsOneWidget);
+      expect(find.text('2,4 МБ · PDF · открыть'), findsOneWidget);
+      expect(find.byIcon(Icons.picture_as_pdf_rounded), findsOneWidget);
       await t.tap(find.byType(FileBubble));
       expect(opened, 1);
     });
 
-    testWidgets('скачивание: кольцо с долей вместо ярлыка', (t) async {
-      await pump(t, FileBubble(att: pdf, foreground: Colors.black, onOpen: () {}, progress: 0.3));
+    testWidgets('скачивание: кольцо и «1,2 из 2,4 МБ»', (t) async {
+      await pump(t, FileBubble(att: pdf, foreground: Colors.black, onOpen: () {}, progress: 0.5));
       expect(find.byKey(const ValueKey('file-progress')), findsOneWidget);
+      expect(find.text('1,2 из 2,4 МБ'), findsOneWidget);
+    });
+
+    testWidgets('отправка: крестик отменяет, «без сжатия»', (t) async {
+      var cancelled = 0;
+      await pump(t, FileBubble(
+          att: pdf, foreground: Colors.white, onOpen: () {}, progress: 0.5, sending: true, onCancel: () => cancelled++));
+      expect(find.text('1,2 из 2,4 МБ · без сжатия'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('file-cancel')));
+      expect(cancelled, 1);
     });
 
     testWidgets('320 точек, шрифт 1,3 — длинное имя не вылезает', (t) async {
@@ -76,7 +86,7 @@ void main() {
           att: song, messageId: 'm1', foreground: Colors.black, accent: Colors.pink,
           onPlay: () => played++, onOpenLink: (u) => opened = u));
       expect(find.text('Звёзды'), findsOneWidget);
-      expect(find.text('Группа'), findsOneWidget);
+      expect(find.text('Группа · отрывок 0:30'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('audio-play')));
       expect(played, 1);
       await t.tap(find.text('Слушать полностью'));
@@ -101,10 +111,18 @@ void main() {
 
   group('мини-плеер', () {
     testWidgets('виден, пока играет песня; голосовое его не показывает', (t) async {
-      await pump(t, const MiniPlayerBar(playback: VoicePlayback(messageId: 'm1', title: 'Звёзды', artist: 'Группа', playing: true)));
-      expect(find.text('Звёзды'), findsOneWidget);
+      await pump(t, const MiniPlayerBar(
+          playback: VoicePlayback(
+              messageId: 'm1',
+              title: 'Звёзды',
+              artist: 'Группа',
+              playing: true,
+              position: Duration(seconds: 12),
+              duration: Duration(seconds: 30))));
+      expect(find.text('Группа — Звёзды'), findsOneWidget);
+      expect(find.text('Играет из чата · 0:12 из 0:30'), findsOneWidget);
       await pump(t, const MiniPlayerBar(playback: VoicePlayback(messageId: 'v1', playing: true)));
-      expect(find.text('Звёзды'), findsNothing);
+      expect(find.text('Группа — Звёзды'), findsNothing);
       expect(find.byKey(const ValueKey('mini-player')), findsNothing);
     });
   });

@@ -3,12 +3,17 @@ import 'package:flutter/material.dart';
 import '../../../dict_strings.dart' show trKey;
 import '../../../services/voice_player_service.dart';
 import '../../../theme/profile_theme.dart';
-import '../../storage_image.dart';
 import '../chat_haptics.dart';
 
-/// Мини-плеер под шапкой чата — экран 5 макета. Виден, пока играет песня или
-/// аудиофайл из скрепки; голосовые его не показывают. Появляется и уходит
-/// мягко: высота и прозрачность за 260 мс.
+String _clock(Duration d) {
+  final s = d.inSeconds;
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+}
+
+/// Мини-плеер под шапкой чата — экран 5 макета: тёплая карточка с паузой,
+/// «Исполнитель — Песня» и «Играет из чата · 0:12 из 0:30». Виден, пока
+/// играет песня или аудиофайл из скрепки; голосовые его не показывают.
+/// Появляется и уходит мягко: высота за 260 мс.
 class MiniPlayerBar extends StatelessWidget {
   const MiniPlayerBar({
     super.key,
@@ -30,87 +35,70 @@ class MiniPlayerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = scheme ?? Theme.of(context).colorScheme;
-    final show = playback.isTrack;
+    final dark = cs.brightness == Brightness.dark;
+    // Тот же тёплый тон, что у пункта «Песня» в листе скрепки.
+    final bg = HSLColor.fromAHSL(1, 35, dark ? 0.32 : 0.7, dark ? 0.24 : 0.88).toColor();
+    final ink = HSLColor.fromAHSL(1, 35, dark ? 0.55 : 0.75, dark ? 0.78 : 0.3).toColor();
+    final p = playback;
+    final title = p.artist.isEmpty ? p.title : '${p.artist} — ${p.title}';
+    final sub = trKey('ca.playingFromChat')
+        .replaceAll('{pos}', _clock(p.position))
+        .replaceAll('{total}', _clock(p.duration));
     return AnimatedSize(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
-      child: !show
+      child: !p.isTrack
           ? const SizedBox(width: double.infinity)
-          : Container(
+          : Padding(
               key: const ValueKey('mini-player'),
-              width: double.infinity,
-              color: cs.surfaceContainerHigh,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+              child: Material(
+                color: bg,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: onTapTrack,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 2, 2, 2),
                     child: Row(
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: SizedBox(
-                            width: 36,
-                            height: 36,
-                            child: playback.cover.isEmpty
-                                ? ColoredBox(
-                                    color: cs.primaryContainer,
-                                    child: Icon(Icons.music_note_rounded, size: 20, color: cs.onPrimaryContainer),
-                                  )
-                                : StorageImage(
-                                    imageUrl: playback.cover,
-                                    fit: BoxFit.cover,
-                                    memCacheWidth: 108,
-                                    placeholder: (_, _) => ColoredBox(color: cs.primaryContainer),
-                                    errorWidget: (_, _, _) => ColoredBox(color: cs.primaryContainer),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onTapTrack,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  playback.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: ProfileTheme.bodyFont,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: cs.onSurface,
-                                  ),
-                                ),
-                                if (playback.artist.isNotEmpty)
-                                  Text(
-                                    playback.artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: ProfileTheme.bodyFont,
-                                      fontSize: 12.5,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
                         IconButton(
-                          tooltip: trKey(playback.playing ? 'ca.pause' : 'ca.play'),
+                          tooltip: trKey(p.playing ? 'ca.pause' : 'ca.play'),
                           onPressed: () {
                             ChatHaptics.tap();
                             onToggle?.call();
                           },
-                          icon: Icon(
-                            playback.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            color: cs.primary,
+                          icon: Icon(p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: ink),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: ProfileTheme.bodyFont,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: cs.onSurface,
+                                ),
+                              ),
+                              Text(
+                                sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: ProfileTheme.bodyFont,
+                                  fontSize: 12,
+                                  color: cs.onSurfaceVariant,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         IconButton(
@@ -119,18 +107,12 @@ class MiniPlayerBar extends StatelessWidget {
                             ChatHaptics.close();
                             onClose?.call();
                           },
-                          icon: Icon(Icons.close_rounded, color: cs.onSurfaceVariant),
+                          icon: Icon(Icons.close_rounded, size: 20, color: cs.onSurfaceVariant),
                         ),
                       ],
                     ),
                   ),
-                  LinearProgressIndicator(
-                    value: playback.progress,
-                    minHeight: 2,
-                    color: cs.primary,
-                    backgroundColor: Colors.transparent,
-                  ),
-                ],
+                ),
               ),
             ),
     );

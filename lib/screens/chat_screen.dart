@@ -64,7 +64,7 @@ import '../services/chat/pending_attachment.dart';
 import '../services/chat/song_search.dart';
 import 'chat/song_pick_screen.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:latlong2/latlong.dart' show Distance, LatLng, LengthUnit;
 import '../services/live_location_service.dart';
 import '../widgets/chat/attach/place_bubble.dart';
 import 'chat/chat_place_screen.dart';
@@ -444,6 +444,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     // Есть ли сеть — для строки «Нет сети — отправится, как появится».
     _onlineSub = ConnectivityService.instance.onOnlineChanged.listen((v) => _onlineNotifier.value = v);
+    unawaited(_loadMyPoint());
     // Пока этот чат открыт — foreground-пуш о новом сообщении не дублируем.
     PbPushService.activeChatGroupId = _groupId;
     unawaited(_loadPartnerPlus());
@@ -1963,10 +1964,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 listenable: AttachSendStatus.instance,
                 builder: (context, _) {
                   final send = isMine && !a.isUploaded ? AttachSendStatus.instance.of(msg.id) : null;
+                  final uploading = isMine && !a.isUploaded && a.url.isNotEmpty;
                   return FileBubble(
                     att: a,
                     foreground: fg,
-                    progress: send?.progress ?? prog[msg.id] ?? (isMine && !a.isUploaded ? 0 : null),
+                    progress: send?.progress ?? prog[msg.id] ?? (uploading ? 0 : null),
+                    sending: uploading,
+                    onCancel: () => _chat.cancelAttachments(msg.id),
                     onOpen: () => _openChatFile(msg, a),
                   );
                 },
@@ -2083,6 +2087,20 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// Где этот телефон — для «1,4 км от тебя» под местом партнёра. Только
+  /// последняя известная точка и только с уже данным доступом: окно
+  /// разрешения ради подписи не открываем.
+  LatLng? _myPoint;
+
+  Future<void> _loadMyPoint() async {
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
+      final p = LiveLocationService.instance.myFix.value ?? await Geolocator.getLastKnownPosition();
+      if (p != null && mounted) setState(() => _myPoint = LatLng(p.latitude, p.longitude));
+    } catch (_) {}
+  }
+
   /// Потоки точек живого места — по сообщению, чтобы перестройка пузыря не
   /// переподписывала его на каждом кадре.
   final Map<String, Stream<LatLng?>> _liveStreams = {};
@@ -2097,8 +2115,19 @@ class _ChatScreenState extends State<ChatScreen> {
     final bubbleMax = MediaQuery.sizeOf(context).width * (msg.reactions.isNotEmpty ? 0.6 : 0.72);
     final width = (bubbleMax - 2 * kMediaInset).clamp(180.0, 300.0);
     final timer = LiveLocationService.instance.chatTimer;
-    void open() => launchUrl(mapsLinkFor(a.lat, a.lng, a.title, ios: Platform.isIOS),
-        mode: LaunchMode.externalApplication);
+    void openAt(double lat, double lng) =>
+        launchUrl(mapsLinkFor(lat, lng, a.title, ios: Platform.isIOS), mode: LaunchMode.externalApplication);
+    void open() => openAt(a.lat, a.lng);
+    final name = msg.name.trim().isEmpty ? widget.pairData.partnerDisplayName : msg.name.trim();
+    final liveTitle = isMine
+        ? trKey('ca.liveTitleMine')
+        : trKey(switch (_partnerGender) {
+            'female' => 'ca.liveTitleShe',
+            'male' => 'ca.liveTitleHe',
+            _ => 'ca.liveTitleAny',
+          }).replaceAll('{name}', name);
+    final me = _myPoint;
+    final meters = me == null ? null : const Distance().as(LengthUnit.Meter, me, LatLng(a.lat, a.lng));
     return SizedBox(
       width: width,
       child: Column(
@@ -2111,8 +2140,9 @@ class _ChatScreenState extends State<ChatScreen> {
             LiveBubble(
               att: a,
               foreground: fg,
+              title: liveTitle,
               points: _liveStreamFor(msg, isMine),
-              onOpen: open,
+              onOpen: (p) => openAt(p.latitude, p.longitude),
               // «Остановить» — у своего, пока срок не вышел. Доступ выключает
               // только тот срок, что его включил; срок в сообщении кончается
               // всегда, и у обоих пузырь пишет «больше не делится».
@@ -2126,7 +2156,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   : null,
             )
           else
-            PlaceBubble(att: a, foreground: fg, onOpen: open),
+            PlaceBubble(att: a, foreground: fg, onOpen: open, meters: isMine ? null : meters),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
             child: Align(alignment: Alignment.centerRight, child: _metaRow(msg, isMine, metaColor)),
@@ -4283,7 +4313,7 @@ class _ChatScreenState extends State<ChatScreen> {
           // Альбом стоит почти вплотную к краю пузыря: рамка в 4 точки, как
           // у фото в мессенджерах. Мордочке на фото места нет. Так же стоит
           // карта места.
-          padding: media.isNotEmpty || placeAtt != null
+          padding: media.isNotEmpty || placeAtt?.kind == ChatAttachKind.place
               ? EdgeInsets.fromLTRB(kMediaInset + extra, kMediaInset + extra,
                   kMediaInset + extra, kMediaInset + low + extra)
               : expr == null
