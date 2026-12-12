@@ -31,13 +31,17 @@ void main() {
 
   test('снимок карты: имя по точке, палитре, размеру; пустой кадр не берётся', () {
     expect(placeSnapKey(const LatLng(47.024512, 28.832311), 'pink', 600, 450), '47.02451_28.83231_pink_600x450');
+    const land = Color(0xFFC8C8C8);
     final flat = Uint8List(4 * 10000)..fillRange(0, 4 * 10000, 200);
-    expect(snapLooksDrawn(flat), isFalse);
-    final drawn = Uint8List(4 * 10000);
-    for (var i = 0; i < drawn.length; i++) {
-      drawn[i] = (i * 37) % 256;
+    expect(snapLooksDrawn(flat, background: land), isFalse);
+    // Однотонный парк — не цвет суши: снимок годится.
+    final park = Uint8List(4 * 10000);
+    for (var i = 0; i < park.length; i += 4) {
+      park[i] = 120;
+      park[i + 1] = 190;
+      park[i + 2] = 120;
     }
-    expect(snapLooksDrawn(drawn), isTrue);
+    expect(snapLooksDrawn(park, background: land), isTrue);
   });
 
   test('ссылка в карты: точка и подпись', () {
@@ -76,7 +80,7 @@ void main() {
       onOpen: (_) {},
     ));
     expect(find.text('Аня делится, где она'), findsOneWidget);
-    expect(find.text('Ещё 60 мин · открыть на карте'), findsOneWidget);
+    expect(find.text('Ещё 1 ч · открыть на карте'), findsOneWidget);
     points.add(const LatLng(47.03, 28.84));
     // Событие потока доходит микрозадачей, кадр после неё — следующий.
     await t.pump();
@@ -95,6 +99,22 @@ void main() {
     ));
     expect(find.text('Больше не делится'), findsOneWidget);
     expect(find.text('Остановить'), findsNothing);
+  });
+
+  testWidgets('8 часов — «Ещё 8 ч», дальше часы и минуты', (t) async {
+    final now = DateTime(2026, 12, 12, 10);
+    Future<void> at(Duration left) => pump(t, LiveBubble(
+          att: ChatAttachment(kind: ChatAttachKind.live, lat: 1, lng: 2, until: now.add(left).millisecondsSinceEpoch),
+          foreground: Colors.black,
+          title: 'Ты делишься, где ты',
+          points: const Stream.empty(),
+          clock: () => now,
+          onOpen: (_) {},
+        ));
+    await at(const Duration(hours: 8));
+    expect(find.text('Ещё 8 ч · открыть на карте'), findsOneWidget);
+    await at(const Duration(hours: 7, minutes: 59));
+    expect(find.text('Ещё 7 ч 59 мин · открыть на карте'), findsOneWidget);
   });
 
   testWidgets('320 точек, шрифт 1,3', (t) async {

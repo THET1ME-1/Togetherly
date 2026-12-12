@@ -69,6 +69,8 @@ const Map<String, String> chatAttachZh = {
   'ca.fromYou': '距你 {d}',
   'ca.addrFromYou': '{addr} · 距你 {d}',
   'ca.liveLeft': '还剩 {min} 分钟 · 在地图中打开',
+  'ca.liveLeftH': '还剩 {h} 小时 · 在地图中打开',
+  'ca.liveLeftHM': '还剩 {h} 小时 {min} 分钟 · 在地图中打开',
   'ca.liveTitleShe': '{name} 正在共享她的位置',
   'ca.liveTitleHe': '{name} 正在共享他的位置',
   'ca.liveTitleAny': '{name} 正在共享位置',

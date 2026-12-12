@@ -14,6 +14,7 @@ import '../../services/offline/media_view_cache.dart' show ChatMediaCacheManager
 import '../../services/pb_media_service.dart';
 import '../../theme/profile_theme.dart';
 import '../../widgets/chat/attach/album_grid.dart' show MediaTile, chatMediaHeroTag;
+import '../../widgets/app_sheet.dart' show showModalSheet;
 import '../../widgets/chat/chat_haptics.dart';
 import '../../widgets/memory_save/save_flow.dart';
 import '../../widgets/storage_image.dart';
@@ -225,7 +226,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> with SingleTicker
   Future<void> _more() async {
     ChatHaptics.tap();
     const white = TextStyle(color: Colors.white);
-    final pick = await showModalBottomSheet<String>(
+    final pick = await showModalSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF231A1C),
       showDragHandle: true,

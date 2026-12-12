@@ -59,7 +59,8 @@ import '../widgets/chat/attach/attach_sheet.dart';
 import '../widgets/chat/attach/album_grid.dart';
 import 'chat/attach_preview_screen.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../utils/audio_picker.dart' show pickAudioFile;
+import '../utils/safe_launch.dart' show safeLaunchUrl;
 import '../models/chat_audio_queue.dart';
 import '../services/chat/pending_attachment.dart';
 import '../services/chat/song_search.dart';
@@ -839,8 +840,7 @@ class _ChatScreenState extends State<ChatScreen> {
               VoicePlayerService.instance.toggle(messageId: msg.id, url: v.url, knownDuration: v.duration);
             }
           },
-          onOpenPlace: (a) => launchUrl(mapsLinkFor(a.lat, a.lng, a.title, ios: Platform.isIOS),
-              mode: LaunchMode.externalApplication),
+          onOpenPlace: (a) => safeLaunchUrl(mapsLinkFor(a.lat, a.lng, a.title, ios: Platform.isIOS)),
           onDelete: (list) async {
             final ok = await AppDialog.confirm(
               ctx,
@@ -1867,10 +1867,20 @@ class _ChatScreenState extends State<ChatScreen> {
             if (f.path != null) (path: f.path!, name: f.name, size: f.size),
         ];
       },
+      // «Фото без сжатия»: исходные байты, как сняты (HEIC остаётся HEIC).
+      // Выбор фото ImagePicker на iPhone может перекодировать снимок, поэтому
+      // здесь окно файлов с выключенным сжатием системы.
       pickPhotos: () async {
-        final picked = await safePick(() => ImagePicker().pickMultiImage(requestFullMetadata: false));
+        final picked = await safePick(() => FilePicker.platform.pickFiles(
+              type: FileType.image,
+              allowMultiple: true,
+              allowCompression: false,
+              compressionQuality: 0,
+              withData: false,
+            ));
         return [
-          for (final x in picked ?? const <XFile>[]) (path: x.path, name: x.name, size: await x.length()),
+          for (final f in picked?.files ?? const <PlatformFile>[])
+            if (f.path != null) (path: f.path!, name: f.name, size: f.size),
         ];
       },
     );
@@ -1971,7 +1981,7 @@ class _ChatScreenState extends State<ChatScreen> {
               foreground: fg,
               accent: _t.primary,
               onPlay: () => _playChatAudio(msg, a),
-              onOpenLink: (u) => launchUrl(u, mode: LaunchMode.externalApplication),
+              onOpenLink: (u) => safeLaunchUrl(u),
             )
           else
             ValueListenableBuilder<Map<String, double>>(
@@ -2134,7 +2144,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final width = (bubbleMax - 2 * kMediaInset).clamp(180.0, 300.0);
     final timer = LiveLocationService.instance.chatTimer;
     void openAt(double lat, double lng) =>
-        launchUrl(mapsLinkFor(lat, lng, a.title, ios: Platform.isIOS), mode: LaunchMode.externalApplication);
+        safeLaunchUrl(mapsLinkFor(lat, lng, a.title, ios: Platform.isIOS));
     void open() => openAt(a.lat, a.lng);
     final name = msg.name.trim().isEmpty ? widget.pairData.partnerDisplayName : msg.name.trim();
     final liveTitle = isMine
@@ -2190,9 +2200,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (pick.audioFile) {
       // «Выбрать аудиофайл»: песня целиком с телефона, играет в чате.
       final limits = await ChatLimits.instance.get();
-      final picked = await safePick(
-        () => FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true, withData: false),
-      );
+      // Только через pickAudioFile: прямой выбор звука на iPhone открыл бы
+      // медиатеку Apple Music и уронил приложение (ios_audio_picker_test).
+      final picked = await pickAudioFile(allowMultiple: true);
       final files = [
         for (final f in picked?.files ?? const <PlatformFile>[])
           if (f.path != null && f.size > 0 && f.size <= limits.fileBytes) (path: f.path!, name: f.name, size: f.size),
@@ -2806,7 +2816,11 @@ class _ChatScreenState extends State<ChatScreen> {
             if (msg.uid == _myUid) ...[
               // Пока вложения грузятся, править нечего: в сообщении ещё пути
               // с телефона, сервер такую правку не примет.
-              if (!msg.attachments.any((a) => a.url.isNotEmpty && !a.isUploaded))
+              // У места и живого места подписи в пузыре нет — править нечего.
+              if (!msg.attachments.any((a) =>
+                  (a.url.isNotEmpty && !a.isUploaded) ||
+                  a.kind == ChatAttachKind.place ||
+                  a.kind == ChatAttachKind.live))
               ListTile(
                 leading: Icon(Icons.edit_rounded, color: _t.primary),
                 title: Text(s.chatEditMessage),

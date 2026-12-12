@@ -42,6 +42,7 @@ void resetAudioPickerForTest() => _picking = false;
 
 Future<FilePickerResult?> pickAudioFile({
   Future<FilePickerResult?> Function()? open,
+  bool allowMultiple = false,
 }) async {
   if (_picking) return null;
   _picking = true;
@@ -51,9 +52,10 @@ Future<FilePickerResult?> pickAudioFile({
       return await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: _audioExtensions,
+        allowMultiple: allowMultiple,
       );
     }
-    return await FilePicker.platform.pickFiles(type: FileType.audio);
+    return await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: allowMultiple);
   } finally {
     // Отказ системы тоже закрывает окно: без сброса кнопка осталась бы мёртвой
     // до перезапуска приложения.

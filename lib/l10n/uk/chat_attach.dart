@@ -69,6 +69,8 @@ const Map<String, String> chatAttachUk = {
   'ca.fromYou': '{d} від тебе',
   'ca.addrFromYou': '{addr} · {d} від тебе',
   'ca.liveLeft': 'Ще {min} хв · відкрити на мапі',
+  'ca.liveLeftH': 'Ще {h} год · відкрити на мапі',
+  'ca.liveLeftHM': 'Ще {h} год {min} хв · відкрити на мапі',
   'ca.liveTitleShe': '{name} ділиться, де вона',
   'ca.liveTitleHe': '{name} ділиться, де він',
   'ca.liveTitleAny': '{name} ділиться, де зараз',

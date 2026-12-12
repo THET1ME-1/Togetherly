@@ -270,24 +270,19 @@ class MediaTile extends StatelessWidget {
       child: child,
     );
 
+    // Превью 24 точки, растянутое с мягкой выборкой, и так размыто: фильтр
+    // размытия поверх считался бы на каждой перерисовке плитки (перелёт в
+    // просмотр, проявление снимка) — без него кадр дешевле.
     final base = blur != null
-        ? ImageFiltered(
-            imageFilter: ui.ImageFilter.blur(
-              sigmaX: 6,
-              sigmaY: 6,
-              tileMode: TileMode.clamp,
-            ),
-            child: Image.memory(
-              blur,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              filterQuality: FilterQuality.medium,
-              width: size.width,
-              height: size.height,
-              // Битое превью — просто тон плитки, а не ошибка в журнале.
-              errorBuilder: (_, _, _) =>
-                  ColoredBox(color: cs.surfaceContainerHighest),
-            ),
+        ? Image.memory(
+            blur,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            width: size.width,
+            height: size.height,
+            // Битое превью — просто тон плитки, а не ошибка в журнале.
+            errorBuilder: (_, _, _) => ColoredBox(color: cs.surfaceContainerHighest),
           )
         : ColoredBox(color: cs.surfaceContainerHighest);
 

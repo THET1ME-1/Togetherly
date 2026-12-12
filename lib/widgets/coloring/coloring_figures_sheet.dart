@@ -5,6 +5,7 @@ import '../../models/coloring_figures.dart';
 import '../../models/coloring_picture.dart';
 import '../../services/locale_service.dart';
 import '../../theme/app_theme.dart';
+import '../app_sheet.dart' show showModalSheet;
 
 /// Лист «Кто на рисунке»: на каждой половине раскраски — девушка или парень.
 ///
@@ -24,10 +25,11 @@ Future<ColoringFigures?> showColoringFiguresSheet(
   bool leftLocked = false,
   bool rightLocked = false,
 }) {
-  return showModalBottomSheet<ColoringFigures>(
+  // Через общий показ листа: высокий лист на маленьком экране не уходит под
+  // вырез и строку состояния (app_sheet_small_screen_test).
+  return showModalSheet<ColoringFigures>(
     context: context,
     isScrollControlled: true,
-    useSafeArea: true,
     backgroundColor: theme.cardSurface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

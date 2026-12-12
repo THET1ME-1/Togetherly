@@ -69,6 +69,9 @@ void main() {
     final preview = tester.widget<Image>(find.byKey(const ValueKey('coloring-figures-preview-right')));
     expect((preview.image as AssetImage).assetName, 'assets/coloring/snowman_right_girl.png');
 
+    // Лист под верхним зазором ниже экрана — до кнопки долистать.
+    await tester.ensureVisible(find.byKey(const ValueKey('coloring-figures-done')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('coloring-figures-done')));
     await tester.pumpAndSettle();
     expect(result, const ColoringFigures(left: ColoringFigure.girl, right: ColoringFigure.girl));
@@ -78,6 +81,8 @@ void main() {
     await open(tester, rightLocked: true);
     expect(find.textContaining('Уже раскрашено'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('coloring-figure-right-girl')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('coloring-figures-done')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('coloring-figures-done')));
     await tester.pumpAndSettle();

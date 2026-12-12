@@ -30,15 +30,18 @@ Uri mapsLinkFor(double lat, double lng, String label, {required bool ios}) {
 String placeSnapKey(LatLng c, String palette, int w, int h) =>
     '${c.latitude.toStringAsFixed(5)}_${c.longitude.toStringAsFixed(5)}_${palette}_${w}x$h';
 
-/// Снимок с картой, а не пустой фон: плитки успели лечь, если на кадре
-/// набралось хотя бы с десяток разных цветов.
-bool snapLooksDrawn(Uint8List rgba, {int step = 97}) {
-  final seen = <int>{};
+/// Снимок с картой, а не пустой фон. Пока плитки не легли, кадр — сплошной
+/// цвет суши ([background]); легли — хотя бы двадцатая часть точек от него
+/// отличается (дорога, вода, парк, подписи). Однотонный парк или море тоже
+/// проходят: они не цвета суши.
+bool snapLooksDrawn(Uint8List rgba, {required Color background, int step = 97}) {
+  final br = (background.r * 255).round(), bg = (background.g * 255).round(), bb = (background.b * 255).round();
+  var samples = 0, differ = 0;
   for (var i = 0; i + 3 < rgba.length; i += step * 4) {
-    seen.add((rgba[i] >> 3) << 10 | (rgba[i + 1] >> 3) << 5 | (rgba[i + 2] >> 3));
-    if (seen.length >= 10) return true;
+    samples++;
+    if ((rgba[i] - br).abs() + (rgba[i + 1] - bg).abs() + (rgba[i + 2] - bb).abs() > 18) differ++;
   }
-  return false;
+  return samples > 0 && differ * 20 >= samples;
 }
 
 /// Карта в пузыре — без жестов, в цветах темы.
@@ -122,7 +125,7 @@ class _PlaceMapState extends State<PlaceMap> {
     try {
       final image = await ro.toImage(pixelRatio: MediaQuery.devicePixelRatioOf(context));
       final raw = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (raw == null || !snapLooksDrawn(raw.buffer.asUint8List())) {
+      if (raw == null || !snapLooksDrawn(raw.buffer.asUint8List(), background: mapBackground(context.appTheme))) {
         image.dispose();
         // Плитки ещё не легли (или нет сети) — ещё две попытки, потом живая
         // карта так и остаётся до следующего показа.
@@ -363,9 +366,14 @@ class _LiveBubbleState extends State<LiveBubble> {
     final tint = dark ? const Color(0xFF1F3A24) : const Color(0xFFD9F1DD);
     const ink = Color(0xFF2F7A3B);
     final left = ((widget.att.until - _now.millisecondsSinceEpoch) / 60000).ceil();
-    final sub = live
-        ? trKey('ca.liveLeft').replaceAll('{min}', '$left')
-        : trKey('ca.liveEnded');
+    // «Ещё 47 мин», «Ещё 7 ч 59 мин», «Ещё 8 ч».
+    final sub = !live
+        ? trKey('ca.liveEnded')
+        : left < 60
+            ? trKey('ca.liveLeft').replaceAll('{min}', '$left')
+            : (left % 60 == 0
+                ? trKey('ca.liveLeftH').replaceAll('{h}', '${left ~/ 60}')
+                : trKey('ca.liveLeftHM').replaceAll('{h}', '${left ~/ 60}').replaceAll('{min}', '${left % 60}'));
     return Semantics(
       button: true,
       label: '${widget.title}. $sub',
