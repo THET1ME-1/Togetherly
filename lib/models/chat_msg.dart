@@ -98,6 +98,9 @@ class ChatMsg {
   /// человека: новые сборки её не показывают.
   final bool attachTextAuto;
 
+  /// «Спрятать»: фото и видео у партнёра размыты, пока он не коснётся.
+  final bool attachSpoiler;
+
   const ChatMsg({
     required this.id,
     required this.uid,
@@ -134,6 +137,7 @@ class ChatMsg {
     this.pinnedBy,
     this.attachments = const [],
     this.attachTextAuto = false,
+    this.attachSpoiler = false,
   });
 
   bool get hasAttachments => attachments.isNotEmpty;
@@ -214,6 +218,7 @@ class ChatMsg {
     return ChatMsg(
       attachments: atts.items,
       attachTextAuto: atts.auto,
+      attachSpoiler: atts.spoiler,
       id: rec.id,
       uid: (m['user_uid'] ?? '').toString(),
       name: (m['user_name'] ?? '').toString(),

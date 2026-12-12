@@ -100,6 +100,9 @@ def valid_attachments(сырое) -> dict | None:
     out: dict = {"items": items}
     if сырое.get("auto") is True and items:
         out["auto"] = True
+    # «Спрятать»: кадры у партнёра размыты до касания. Без кадров не нужно.
+    if сырое.get("spoiler") is True and плиток:
+        out["spoiler"] = True
     return out
 
 

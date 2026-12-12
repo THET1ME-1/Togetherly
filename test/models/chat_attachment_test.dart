@@ -90,6 +90,22 @@ void main() {
     expect(withCaption.caption, 'Вот что купили');
   });
 
+  test('«Спрятать» держится только при фото или видео', () {
+    expect(parseAttachments(encodeAttachments([photo], spoiler: true)).spoiler, isTrue);
+    expect(
+        parseAttachments(encodeAttachments(
+                [const ChatAttachment(kind: ChatAttachKind.file, name: 'a')],
+                spoiler: true))
+            .spoiler,
+        isFalse);
+    final msg = ChatMsg.fromPb(RecordModel.fromJson({
+      'id': 'm4',
+      'ts': 1,
+      'attachments': encodeAttachments([photo], spoiler: true),
+    }));
+    expect(msg.attachSpoiler, isTrue);
+  });
+
   test('у удалённого сообщения вложений нет', () {
     final msg = ChatMsg.fromPb(RecordModel.fromJson({
       'id': 'm3',

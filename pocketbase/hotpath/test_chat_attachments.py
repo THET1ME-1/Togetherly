@@ -51,6 +51,10 @@ v = valid_attachments({"items": [ФОТО, ВИДЕО], "auto": True})
 проверить("лишние ключи отбрасываются",
           valid_attachments({"items": [dict(МЕСТО, hack=1)]}) == {"items": [МЕСТО]})
 проверить("мусор — отказ", valid_attachments("{не json") is None)
+проверить("«Спрятать» сохраняется",
+          valid_attachments({"items": [ФОТО], "spoiler": True}) == {"items": [ФОТО], "spoiler": True})
+проверить("«Спрятать» без кадров не нужно",
+          valid_attachments({"items": [ФАЙЛ], "spoiler": True}) == {"items": [ФАЙЛ]})
 
 # ── текст пуша без подписи ──
 проверить("пуш: фото", attachments_push_text([ФОТО], "ru") == "Фото")

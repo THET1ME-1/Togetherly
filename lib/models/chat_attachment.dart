@@ -173,16 +173,21 @@ class ChatAttachment {
   }
 }
 
-/// Вложения сообщения и пометка, что текст сообщения — заглушка.
-typedef ChatAttachments = ({List<ChatAttachment> items, bool auto});
+/// Вложения сообщения, пометка, что текст сообщения — заглушка, и «Спрятать»:
+/// фото и видео у партнёра размыты, пока он не коснётся.
+typedef ChatAttachments = ({List<ChatAttachment> items, bool auto, bool spoiler});
 
-const ChatAttachments kNoAttachments = (items: <ChatAttachment>[], auto: false);
+const ChatAttachments kNoAttachments =
+    (items: <ChatAttachment>[], auto: false, spoiler: false);
 
 /// Значение колонки `attachments`. [auto] — в `text` лежит заглушка для
 /// старых сборок, а не подпись человека.
-Map<String, dynamic> encodeAttachments(List<ChatAttachment> items, {bool auto = false}) => {
+Map<String, dynamic> encodeAttachments(List<ChatAttachment> items,
+        {bool auto = false, bool spoiler = false}) =>
+    {
       'items': [for (final a in items) a.toJson()],
       if (auto) 'auto': true,
+      if (spoiler) 'spoiler': true,
     };
 
 /// Разбор колонки: объект, строка JSON или голый список. Незнакомое и
@@ -199,10 +204,12 @@ ChatAttachments parseAttachments(Object? raw) {
   }
   List? list;
   var auto = false;
+  var spoiler = false;
   if (v is Map) {
     final items = v['items'];
     if (items is List) list = items;
     auto = v['auto'] == true;
+    spoiler = v['spoiler'] == true;
   } else if (v is List) {
     list = v;
   }
@@ -218,7 +225,11 @@ ChatAttachments parseAttachments(Object? raw) {
     }
     out.add(a);
   }
-  return (items: out, auto: auto && out.isNotEmpty);
+  return (
+    items: out,
+    auto: auto && out.isNotEmpty,
+    spoiler: spoiler && out.any((a) => a.isVisual),
+  );
 }
 
 /// Что показать вместо пустого текста у старых сборок и в пуше:

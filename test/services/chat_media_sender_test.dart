@@ -85,6 +85,14 @@ void main() {
     expect(atts.items.single.blur, 'B');
   });
 
+  test('«Спрятать» доезжает до сообщения', () async {
+    await sender().apply({
+      ...payload([{'kind': 'photo', 'path': '/a'}]),
+      'spoiler': true,
+    });
+    expect(parseAttachments(sent!['attachments']).spoiler, isTrue);
+  });
+
   test('подпись остаётся текстом, заглушки нет', () async {
     await sender().apply(payload([{'kind': 'photo', 'path': '/a'}], caption: 'Вот'));
     expect(sent!['text'], 'Вот');

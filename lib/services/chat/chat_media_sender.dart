@@ -115,6 +115,7 @@ class ChatMediaSender {
     final quality = ChatQuality.values.where((q) => q.name == p['quality']).firstOrNull ??
         ChatQuality.sharp;
     final caption = (p['caption'] as String? ?? '').trim();
+    final spoiler = p['spoiler'] == true;
     final items = [for (final e in (p['items'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
     final msg = Map<String, dynamic>.from(p['msg'] as Map? ?? const {});
     final cancel = _cancels[id] ??= ChatUploadCancel();
@@ -225,7 +226,8 @@ class ChatMediaSender {
         debugPrint('chatMedia: вложение $i отклонено: $e');
         dropped[i] = true;
       }
-      await _patchCached(id, {'attachments': _cacheValue(items, done, dropped, caption)});
+      await _patchCached(
+          id, {'attachments': _cacheValue(items, done, dropped, caption, spoiler)});
     }
 
     final ready = [for (var i = 0; i < items.length; i++) if (!dropped[i] && done[i] != null) done[i]!];
@@ -235,7 +237,7 @@ class ChatMediaSender {
       _cancels.remove(id);
       return true;
     }
-    msg['attachments'] = encodeAttachments(ready, auto: caption.isEmpty);
+    msg['attachments'] = encodeAttachments(ready, auto: caption.isEmpty, spoiler: spoiler);
     msg['text'] = caption.isEmpty ? attachmentsFallbackText(ready) : caption;
     final ok = await _send(groupId, id, msg);
     if (ok) {
@@ -255,13 +257,13 @@ class ChatMediaSender {
   /// Кэш сообщения по ходу: готовое — с серверными ссылками, остальное — с
   /// путями на телефоне, выпавшее убрано. Пузырь показывает это сразу.
   static Map<String, dynamic> _cacheValue(List<Map<String, dynamic>> items,
-      List<ChatAttachment?> done, List<bool> dropped, String caption) {
+      List<ChatAttachment?> done, List<bool> dropped, String caption, bool spoiler) {
     final list = <ChatAttachment>[];
     for (var i = 0; i < items.length; i++) {
       if (dropped[i]) continue;
       list.add(done[i] ?? localAttachmentOf(items[i]));
     }
-    return encodeAttachments(list, auto: caption.isEmpty);
+    return encodeAttachments(list, auto: caption.isEmpty, spoiler: spoiler);
   }
 }
 
