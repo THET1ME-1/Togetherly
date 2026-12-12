@@ -9,6 +9,11 @@ const Map<String, String> settingsHubZh = {
   'set.dataHint': '存档、手机存储、隐私',
   'set.aboutHint': '支持、频道、条款',
   'set.accountHint': '邮箱、登录、密码',
+  'set.tzTitle': '时区',
+  'set.tzAuto': '与手机相同',
+  'set.tzHint': '对方按这个时区看到你的时间，提醒也按它发送',
+  'set.tzSearch': '城市或时区',
+  'set.tzNothing': '没有找到',
   'set.motionTitle': '动画',
   'set.motionHint': '应用卡顿时可以关闭',
 };

@@ -74,6 +74,7 @@ import 'widgets/offline_sync_banner.dart';
 import 'services/pair_jar_service.dart';
 import 'widgets/chest/jar_toast.dart';
 import 'services/app_motion.dart';
+import 'services/app_zone.dart';
 import 'services/restore_key_service.dart';
 
 // ATT/трекинг убран НАМЕРЕННО: приложение НЕ отслеживает пользователей
@@ -637,6 +638,8 @@ void main() async {
   // Переключатель «Анимации» в настройках — до заставки: выключенные
   // анимации выключают и её.
   await AppMotion.instance.load();
+  // Часовой пояс из настроек приложения — до главной: по нему её часы пары.
+  await AppZone.instance.load();
   LaunchSplashOverlay.pending = await LaunchSplashService.instance.prepareLaunch(
     xtNow(),
     calm: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations ||

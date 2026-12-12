@@ -9,6 +9,11 @@ const Map<String, String> settingsHubUk = {
   'set.dataHint': 'Архів, пам’ять телефона, конфіденційність',
   'set.aboutHint': 'Підтримка, канал, умови',
   'set.accountHint': 'Пошта, вхід, пароль',
+  'set.tzTitle': 'Часовий пояс',
+  'set.tzAuto': 'Як на телефоні',
+  'set.tzHint': 'За цим поясом партнер бачить ваш час, і за ним приходять нагадування',
+  'set.tzSearch': 'Місто або пояс',
+  'set.tzNothing': 'Нічого не знайшлося',
   'set.motionTitle': 'Анімації',
   'set.motionHint': 'Вимкніть, якщо застосунок гальмує',
 };

@@ -85,6 +85,7 @@ import '../services/pb_auth_service.dart';
 import '../services/presence_service.dart';
 import '../services/tu_wear_service.dart';
 import '../services/zone_share.dart';
+import '../services/app_zone.dart';
 import '../services/pair_dates_service.dart';
 import '../services/centrifugo_service.dart';
 import '../services/locale_service.dart';
@@ -489,6 +490,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     await TogetherLauncher.open(context, pairId: invite.groupId, reels: true, reelsSource: invite.source);
   }
 
+  /// Пояс сменили в настройках приложения: партнёр сразу видит моё новое
+  /// время, а сервер шлёт напоминания по новым часам.
+  void _onAppZoneChanged() {
+    unawaited(ZoneShare.sync(_pairData.pairId));
+    unawaited(NotifPrefsSync.pushToServer());
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -498,6 +507,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     AppTimeService.instance.seconds.addListener(_onAppTimeChanged);
     HomeLayoutService.instance.addListener(_onLayoutChanged);
     PlusService.instance.addListener(_onLayoutChanged);
+    AppZone.instance.name.addListener(_onAppZoneChanged);
     unawaited(HomeLayoutService.instance.ensureLoaded());
     _moodService.addListener(_onMoodServiceChanged);
     _timerService.addListener(_onTimerServiceChanged);
@@ -780,6 +790,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     PlusService.instance.removeListener(_onLayoutChanged);
     _moodService.removeListener(_onMoodServiceChanged);
     _widgetService.removeListener(_onWidgetData);
+    AppZone.instance.name.removeListener(_onAppZoneChanged);
     _partnerZone.dispose();
     _timeOpen.dispose();
     _avatarsShift.dispose();

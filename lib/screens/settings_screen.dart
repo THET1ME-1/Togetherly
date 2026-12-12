@@ -14,6 +14,7 @@ import '../widgets/settings/storage_settings.dart';
 import '../widgets/settings_scaffold.dart';
 import 'settings/login_methods_screen.dart';
 import '../widgets/settings/app_motion_row.dart';
+import '../widgets/settings/time_zone_row.dart';
 
 /// Экран настроек.
 ///
@@ -437,6 +438,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: const SettingsChevron(),
           onTap: w.onLanguage,
         ),
+        // Часовой пояс приложения: «моё время» для партнёра (12.12.2026).
+        const TimeZoneRow(),
         // Слабый телефон не тянет анимации сундука (обращение 03.12.2026).
         const AppMotionRow(),
       ]),

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/partner_clock.dart';
-import '../utils/pair_time.dart';
+import 'app_zone.dart';
 import 'device_time_zone.dart';
 import 'pb_data_service.dart';
 import 'pocketbase_service.dart';
@@ -19,7 +19,8 @@ class ZoneShare {
     if (groupId.isEmpty || groupId == 'solo') return;
     final uid = PocketBaseService().userId ?? '';
     if (uid.isEmpty) return;
-    final zone = PairTime.zoneNow();
+    // Пояс из настроек приложения, если выбран, иначе телефона.
+    final zone = AppZone.instance.zoneNow();
     // Имя пояса (`Europe/Kyiv`) нужно серверу для напоминаний «Наших дат».
     final name = await deviceTimeZone();
     final mark = '$zone|${name ?? ''}';

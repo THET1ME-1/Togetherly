@@ -1,4 +1,5 @@
 import '../dict_strings.dart' show trKey;
+import '../services/app_zone.dart';
 import '../utils/pair_time.dart';
 
 /// «Наше время» (12.12.2026): карточка с часами пары. Владелец: «в
@@ -31,12 +32,15 @@ String dayPartKey(DayPart p) => switch (p) {
   final offset = PairTime.zoneToDuration(partnerZone);
   if (offset == null) return null;
   final moment = now ?? DateTime.now();
-  final diff = offset - moment.timeZoneOffset;
+  // Моё смещение — пояс из настроек приложения или телефона ([AppZone]).
+  final myOffset = AppZone.instance.offsetAt(moment);
+  final diff = offset - myOffset;
   if (diff == Duration.zero) return null;
   // Время партнёра — как будто часы на стене у него: UTC плюс его смещение.
   final u = moment.toUtc().add(offset);
   final theirs = DateTime(u.year, u.month, u.day, u.hour, u.minute, u.second);
-  final mine = DateTime(moment.year, moment.month, moment.day, moment.hour, moment.minute, moment.second);
+  final me = moment.toUtc().add(myOffset);
+  final mine = DateTime(me.year, me.month, me.day, me.hour, me.minute, me.second);
   return (mine: mine, theirs: theirs, diff: diff);
 }
 

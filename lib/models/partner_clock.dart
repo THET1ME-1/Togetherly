@@ -1,3 +1,4 @@
+import '../services/app_zone.dart';
 import '../utils/pair_time.dart';
 
 /// Время партнёра (TOG-48, 14.11.2026).
@@ -52,7 +53,7 @@ String? partnerClock(String? partnerZone, {DateTime? now}) {
   final offset = PairTime.zoneToDuration(partnerZone);
   if (offset == null) return null;
   final moment = now ?? DateTime.now();
-  if (offset == moment.timeZoneOffset) return null;
+  if (offset == AppZone.instance.offsetAt(moment)) return null;
   final there = moment.toUtc().add(offset);
   return '${there.hour.toString().padLeft(2, '0')}:${there.minute.toString().padLeft(2, '0')}';
 }
