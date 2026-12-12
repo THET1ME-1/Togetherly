@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show VelocityTracker, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -605,19 +606,85 @@ class _PhotoFlightStageState extends State<PhotoFlightStage> {
     return unfoldSnapshot(boundary, crop, pixelRatio);
   }
 
+  // ── Жест «вниз» на сырых касаниях (12.12.2026) ─────────────────────────────
+  // Был распознаватель вертикального перетаскивания, и он спорил за пальцы с
+  // приближением кадра: стоило первому пальцу сдвинуться до того, как ляжет
+  // второй, — щипок не срабатывал вовсе (владелец: «фото из воспоминания
+  // нельзя масштабировать, как фото из чата»). Теперь как в просмотре чата:
+  // смахивание — только одним пальцем, второй палец его отменяет, а за пальцы
+  // никто не спорит.
+  final Set<int> _pointers = {};
+  Offset? _down;
+  bool _dragging = false;
+  VelocityTracker? _velocity;
+
+  void _pointerDown(PointerDownEvent e) {
+    _pointers.add(e.pointer);
+    if (_pointers.length > 1) {
+      _cancel();
+      return;
+    }
+    if (!widget.canDismiss) return;
+    _down = e.position;
+    _velocity = VelocityTracker.withKind(e.kind)..addPosition(e.timeStamp, e.position);
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    final d = _down, host = _host;
+    if (d == null || host == null || _pointers.length != 1 || !widget.canDismiss) return;
+    _velocity?.addPosition(e.timeStamp, e.position);
+    if (!_dragging) {
+      final delta = e.position - d;
+      // Почти вертикально и дальше дрожи пальца — это смахивание.
+      if (delta.dy.abs() <= kTouchSlop || delta.dy.abs() <= delta.dx.abs() * 1.4) return;
+      if (!host.beginDrag()) {
+        _down = null;
+        return;
+      }
+      _dragging = true;
+    }
+    host.dragBy(e.delta);
+  }
+
+  void _pointerUp(PointerEvent e) {
+    _pointers.remove(e.pointer);
+    if (_pointers.isNotEmpty) return;
+    final was = _dragging;
+    _dragging = false;
+    _down = null;
+    final v = _velocity?.getVelocity().pixelsPerSecond.dy ?? 0;
+    _velocity = null;
+    if (!was) return;
+    if (e is PointerCancelEvent) {
+      _host?.endDrag(cancel: true);
+    } else {
+      _host?.endDrag(velocity: v);
+    }
+  }
+
+  /// Второй палец — щипок: смахивание отменяется, кадр встаёт на место.
+  void _cancel() {
+    if (_dragging) _host?.endDrag(cancel: true);
+    _dragging = false;
+    _down = null;
+    _velocity = null;
+  }
+
+  @override
+  void didUpdateWidget(PhotoFlightStage old) {
+    super.didUpdateWidget(old);
+    if (!widget.canDismiss && _dragging) _cancel();
+  }
+
   @override
   Widget build(BuildContext context) {
     final host = _host;
     if (host == null) return widget.child;
-    final drags = widget.canDismiss;
-    return GestureDetector(
-      onVerticalDragStart: drags ? (_) => host.beginDrag() : null,
-      onVerticalDragUpdate: drags ? (details) => host.dragBy(details.delta) : null,
-      onVerticalDragEnd: drags
-          ? (details) =>
-              host.endDrag(velocity: details.velocity.pixelsPerSecond.dy)
-          : null,
-      onVerticalDragCancel: drags ? () => host.endDrag(cancel: true) : null,
+    return Listener(
+      onPointerDown: _pointerDown,
+      onPointerMove: _pointerMove,
+      onPointerUp: _pointerUp,
+      onPointerCancel: _pointerUp,
       child: AnimatedBuilder(
         animation: host.ticks,
         builder: (context, child) {

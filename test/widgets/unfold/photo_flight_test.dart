@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/widgets/common/zoomable_photo.dart';
 import 'package:love_app/widgets/unfold/photo_flight.dart';
 import 'package:love_app/widgets/unfold/unfold_touch.dart';
 
@@ -64,6 +65,44 @@ class _Viewer extends StatelessWidget {
             child: PhotoFlightChrome(index: 1, child: Text('низ')),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Просмотр воспоминания: кадр в [ZoomablePhoto], как в `FullscreenGallery`.
+/// Жест «вниз» включён, пока кадр не увеличен.
+class _ZoomViewer extends StatefulWidget {
+  const _ZoomViewer();
+
+  static bool zoomed = false;
+
+  @override
+  State<_ZoomViewer> createState() => _ZoomViewerState();
+}
+
+class _ZoomViewerState extends State<_ZoomViewer> {
+  bool _zoomed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Padding(
+        padding: const EdgeInsets.only(top: 60, bottom: 140),
+        child: PhotoFlightStage(
+          canDismiss: !_zoomed,
+          // Листание кадров, как в FullscreenGallery.
+          child: PageView.builder(
+            itemCount: 2,
+            itemBuilder: (_, i) => ZoomablePhoto(
+              onZoomChanged: (z) => setState(() => _zoomed = _ZoomViewer.zoomed = z),
+              child: SizedBox.expand(
+                child: RawImage(key: i == 0 ? _photo : null, image: PhotoFlight.thumbOf(context), fit: BoxFit.contain),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -367,5 +406,29 @@ void main() {
     await tester.drag(find.byKey(_photo), const Offset(0, 200));
     await tester.pumpAndSettle();
     expect(find.byType(_Viewer), findsOneWidget);
+  });
+
+  // Просмотр фото из воспоминания (12.12.2026): «нельзя масштабировать, как
+  // фото из чата». Жест «вниз» сцены забирал щипок раньше приближения —
+  // второй палец обязан его отключать.
+  testWidgets('щипок увеличивает кадр, а не тянет просмотр вниз', (tester) async {
+    _ZoomViewer.zoomed = false;
+    await _pumpFeed(tester, viewer: const _ZoomViewer());
+    await _tapThumb(tester);
+    await tester.pumpAndSettle();
+    final c = tester.getCenter(find.byKey(_photo));
+    final a = await tester.startGesture(c - const Offset(0, 30), pointer: 1);
+    await tester.pump(const Duration(milliseconds: 16));
+    final b = await tester.startGesture(c + const Offset(0, 30), pointer: 2);
+    for (var i = 0; i < 12; i++) {
+      await a.moveBy(const Offset(0, -8));
+      await b.moveBy(const Offset(0, 8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(_ZoomViewer.zoomed, isTrue, reason: 'кадр должен увеличиться');
+    expect(find.byType(_ZoomViewer), findsOneWidget, reason: 'просмотр не закрылся');
   });
 }
