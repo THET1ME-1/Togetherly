@@ -44,6 +44,8 @@ import '../widgets/avatar_widget.dart';
 import '../widgets/chat/bottom_stick.dart';
 import '../widgets/chat/pinned_bar.dart';
 import '../widgets/chat/send_mic_button.dart';
+import '../widgets/chat/chat_haptics.dart';
+import '../widgets/chat/composer/chat_composer_bar.dart';
 import '../dict_strings.dart' show trKey;
 import '../widgets/chat/voice_bubble.dart';
 import '../widgets/chat/chat_drawing_card.dart';
@@ -2192,48 +2194,13 @@ class _ChatScreenState extends State<ChatScreen> {
     final preview = r.deleted
         ? s.chatDeletedPlaceholder
         : (r.text.isNotEmpty ? r.text : (r.pinTitle ?? '📌'));
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-      decoration: BoxDecoration(
-        color: _t.primary.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.reply_rounded, color: _t.primary, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  s.chatReplyingTo(r.name),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _t.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-                Text(
-                  preview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: _t.textSecondary, fontSize: 12.5),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close_rounded, color: _t.textMuted, size: 20),
-            onPressed: () => setState(() => _replyingTo = null),
-          ),
-        ],
-      ),
+    return ComposerBanner(
+      key: const ValueKey('composer-reply'),
+      scheme: ProfileTheme.themeFor(_t).colorScheme,
+      icon: Icons.reply_rounded,
+      title: s.chatReplyingTo(r.name),
+      text: preview,
+      onClose: () => setState(() => _replyingTo = null),
     );
   }
 
@@ -3848,7 +3815,90 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// Кнопка оформления внутри поля: кружок цвета сообщения с выбранной
+  /// мордочкой. Круг 26 в области нажатия 44 — та же сетка, что у поля.
+  Widget _buildStyleButton(AppStrings s, ColorScheme cs) {
+    final fill = _selectedColor ?? cs.primary;
+    return IconButton(
+      onPressed: () {
+        ChatHaptics.open();
+        _showStyleSheet();
+      },
+      tooltip: s.chatStyleTooltip,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(
+          width: kComposerInner, height: kComposerInner),
+      icon: AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        width: 26,
+        height: 26,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+        child: _selectedFace == null
+            ? null
+            : CustomPaint(
+                size: const Size(19, 11),
+                painter: _FacePainter(
+                  color: fill.computeLuminance() > 0.55
+                      ? cs.onSurface
+                      : Colors.white,
+                  expr: _selectedFace!,
+                ),
+              ),
+      ),
+    );
+  }
+
+  /// Кнопка записи и отправки. Одна и та же в обычном поле и во время
+  /// записи — палец держит именно её, и жест не должен рваться.
+  Widget _buildSendMic(ColorScheme cs) => SendMicButton(
+        hasText: _hasText,
+        editing: _editing != null,
+        noteMode: _noteMode,
+        noteShape: _noteShape,
+        onModeToggle: _toggleNoteMode,
+        handsFree: _noteMode,
+        primary: cs.primary,
+        onPrimary: cs.onPrimary,
+        idleBackground: cs.surfaceContainerHigh,
+        idleForeground: cs.onSurfaceVariant,
+        onSend: _send,
+        onSendLater: _sendLater,
+        onRecordStart: _noteMode ? _startNote : _startVoice,
+        onRecordGesture: _noteMode ? _onNoteGesture : _onVoiceGesture,
+        onRecordEnd: ({required cancelled, required locked}) => _noteMode
+            ? _endNote(cancelled: cancelled, locked: locked)
+            : _endVoice(cancelled: cancelled, locked: locked),
+      );
+
   Widget _buildComposer(AppStrings s) {
+    final cs = ProfileTheme.themeFor(_t).colorScheme;
+    final banners = <Widget>[
+      if (_replyingTo != null) _buildReplyComposerBanner(s),
+      if (_editing != null)
+        _buildBanner(
+          key: const ValueKey('composer-edit'),
+          icon: Icons.edit_rounded,
+          title: s.chatEditMessage,
+          text: _editing!.text,
+          onClose: () {
+            setState(() {
+              _editing = null;
+              _restoreStyleSnap();
+            });
+            _controller.clear();
+          },
+        ),
+      if (_attachedPin != null)
+        _buildBanner(
+          key: const ValueKey('composer-pin'),
+          icon: Icons.auto_stories_rounded,
+          title: trKey('ca.memory'),
+          text: _memoryLabel(_attachedPin!),
+          onClose: () => setState(() => _attachedPin = null),
+        ),
+    ];
     return Container(
       decoration: BoxDecoration(color: _t.cardSurface),
       // Когда клавиатура открыта, Scaffold уже поднимает композер над ней —
@@ -3863,238 +3913,78 @@ class _ChatScreenState extends State<ChatScreen> {
                 ? 0
                 : MediaQuery.of(context).viewPadding.bottom),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Баннеры (ответ/редактирование/пин) появляются и схлопываются плавно.
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_replyingTo != null) _buildReplyComposerBanner(s),
-                if (_editing != null)
-                  _buildBanner(
-                    icon: Icons.edit_rounded,
-                    label: '${s.chatEditMessage}: ${_editing!.text}',
-                    onClose: () {
-                      setState(() {
-                        _editing = null;
-                        _restoreStyleSnap();
-                      });
-                      _controller.clear();
-                    },
-                  ),
-                if (_attachedPin != null)
-                  _buildBanner(
-                    icon: Icons.push_pin_rounded,
-                    label: _memoryLabel(_attachedPin!),
-                    onClose: () => setState(() => _attachedPin = null),
-                  ),
-              ],
-            ),
-          ),
-          // Панель ввода: действия живут внутри поля, снаружи — одна кнопка.
-          // Пока текста нет, она тональная и молчит; с первым символом
-          // наливается primary — маленькое движение, а отклик от него живой.
-          Builder(
-            builder: (context) {
-              final cs = ProfileTheme.themeFor(_t).colorScheme;
-              final hasText = _hasText;
-              // Идёт запись — поле ввода уступает место полосе с таймером и
-              // волной. Кнопка при этом ОСТАЁТСЯ: палец держит именно её, и
-              // вместе с ней живёт распознавание жеста. Пока её убирали из
-              // дерева, арена жеста закрывалась на первом же кадре — подсказка
-              // «влево — отмена, вверх — закрепить» висела, а вести палец было
-              // некуда и не по чему.
-              if (_recording) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: VoiceRecordingBar(
+      // Поле ввода по направлению «Б. Печенька» (макет 12.12.2026): скрепка,
+      // поле и кнопка записи — одна высота 52 на одной линии.
+      //
+      // Идёт запись — поле уступает место полосе с таймером и волной. Кнопка
+      // при этом ОСТАЁТСЯ тем же элементом (ключ `composer-send` в баре):
+      // палец держит именно её, и вместе с ней живёт распознавание жеста.
+      // Пока её убирали из дерева, арена жеста закрывалась на первом же кадре.
+      child: ChatComposerBar(
+        scheme: cs,
+        banners: banners,
+        filled: _hasText,
+        replaceField: !_recording
+            ? null
+            : VoiceRecordingBar(
                         elapsed: _voiceElapsed,
                         levels: _voiceLevels,
                         gesture: _voiceGesture,
                         locked: _voiceLocked,
                         onCancel: () => _finishVoice(cancelled: true),
-                        onSend: () => _finishVoice(cancelled: false),
-                      ),
-                    ),
-                    if (!_voiceLocked) ...[
-                      const SizedBox(width: 8),
-                      SendMicButton(
-                        hasText: false,
-                        editing: false,
-                        primary: cs.primary,
-                        onPrimary: cs.onPrimary,
-                        idleBackground: cs.surfaceContainerHigh,
-                        idleForeground: cs.onSurfaceVariant,
-                        onSend: _send,
-                        onRecordStart: _startVoice,
-                        onRecordGesture: _onVoiceGesture,
-                        onRecordEnd: ({required cancelled, required locked}) =>
-                            _endVoice(cancelled: cancelled, locked: locked),
-                      ),
-                    ],
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          // Прикрепить пин — вставляет '@' и открывает подсказки.
-                          IconButton(
-                            onPressed: _triggerPinPicker,
-                            icon: Icon(
-                              Icons.attach_file_rounded,
-                              size: 21,
-                              color: cs.onSurfaceVariant,
-                            ),
-                            tooltip: s.chatPinTooltip,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          Expanded(
-                            child: TextField(
-                              controller: _controller,
-                              focusNode: _focusNode,
-                              minLines: 1,
-                              maxLines: 5,
-                              textCapitalization: TextCapitalization.sentences,
-                              style: TextStyle(
-                                fontFamily: ProfileTheme.bodyFont,
-                                fontSize: 15,
-                                color: cs.onSurface,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: s.chatHint,
-                                hintMaxLines: 1,
-                                hintStyle: TextStyle(
-                                  fontFamily: ProfileTheme.bodyFont,
-                                  fontSize: 15,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                                isDense: true,
-                                filled: false,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 12,
-                                ),
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                              ),
-                            ),
-                          ),
-                          // Оформление сообщения: цвет, мордочка и её положение.
-                          IconButton(
-                            onPressed: _showStyleSheet,
-                            tooltip: s.chatStyleTooltip,
-                            visualDensity: VisualDensity.compact,
-                            icon: Container(
-                              width: 24,
-                              height: 24,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: _selectedColor ?? cs.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: _selectedFace == null
-                                  ? null
-                                  : CustomPaint(
-                                      size: const Size(19, 11),
-                                      painter: _FacePainter(
-                                        color:
-                                            (_selectedColor ?? cs.primary)
-                                                    .computeLuminance() >
-                                                0.55
-                                            ? cs.onSurface
-                                            : Colors.white,
-                                        expr: _selectedFace!,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SendMicButton(
-                    hasText: hasText,
-                    editing: _editing != null,
-                    noteMode: _noteMode,
-                    noteShape: _noteShape,
-                    onModeToggle: _toggleNoteMode,
-                    handsFree: _noteMode,
-                    primary: cs.primary,
-                    onPrimary: cs.onPrimary,
-                    idleBackground: cs.surfaceContainerHigh,
-                    idleForeground: cs.onSurfaceVariant,
-                    onSend: _send,
-                    onSendLater: _sendLater,
-                    onRecordStart: _noteMode ? _startNote : _startVoice,
-                    onRecordGesture: _noteMode
-                        ? _onNoteGesture
-                        : _onVoiceGesture,
-                    onRecordEnd: ({required cancelled, required locked}) =>
-                        _noteMode
-                        ? _endNote(cancelled: cancelled, locked: locked)
-                        : _endVoice(cancelled: cancelled, locked: locked),
-                  ),
-                ],
-              );
-            },
+                onSend: () => _finishVoice(cancelled: false),
+              ),
+        // Скрепка: лист вложений появится следующей задачей, пока —
+        // прикрепить воспоминание, как раньше.
+        attachButton: ComposerAttachButton(
+          scheme: cs,
+          open: false,
+          tooltip: trKey('ca.attach'),
+          onTap: _triggerPinPicker,
+        ),
+        field: TextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          minLines: 1,
+          maxLines: 5,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(
+            fontFamily: ProfileTheme.bodyFont,
+            fontSize: 16,
+            height: 1.3,
+            color: cs.onSurface,
           ),
-        ],
+          decoration: composerFieldDecoration(
+            hint: s.chatHint,
+            hintStyle: TextStyle(
+              fontFamily: ProfileTheme.bodyFont,
+              fontSize: 16,
+              height: 1.3,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ),
+        fieldTrailing: _buildStyleButton(s, cs),
+        sendButton: _recording && _voiceLocked ? null : _buildSendMic(cs),
       ),
     );
   }
 
+  /// Карточка над полем: правка сообщения, прикреплённое воспоминание.
   Widget _buildBanner({
     required IconData icon,
-    required String label,
+    required String title,
+    required String text,
     required VoidCallback onClose,
+    Key? key,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-      decoration: BoxDecoration(
-        color: _t.primaryLight,
-        borderRadius: BorderRadius.circular(12),
-        border: Border(left: BorderSide(color: _t.primary, width: 3)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: _t.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13, color: _t.textSecondary),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close_rounded, size: 18),
-            color: _t.textMuted,
-            onPressed: onClose,
-          ),
-        ],
-      ),
+    return ComposerBanner(
+      key: key,
+      scheme: ProfileTheme.themeFor(_t).colorScheme,
+      icon: icon,
+      title: title,
+      text: text,
+      onClose: onClose,
     );
   }
 }

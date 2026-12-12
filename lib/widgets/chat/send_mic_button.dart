@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import 'chat_haptics.dart';
+import 'composer/chat_composer_bar.dart' show kComposerHeight;
+import 'composer/cookie_shape.dart';
 import 'note_shape_view.dart';
 import 'note_shapes.dart';
 
@@ -18,12 +20,13 @@ enum VoiceGesture {
   locking,
 }
 
-/// Одна кнопка справа от поля ввода: пока текста нет — микрофон, с первым
-/// символом — самолётик.
+/// Одна кнопка справа от поля ввода: пока текста нет — микрофон на
+/// «печеньке», с первым символом — стрелка на круге.
 ///
-/// Переход между ними плавный (значок сменяется поворотом и масштабом, фон
-/// перетекает из тональной поверхности в `primary`), поэтому кнопка читается
-/// как одна и та же, просто в другом настроении.
+/// Форма перетекает из печеньки в круг и обратно (направление «Б. Печенька»,
+/// макет 12.12.2026), значок сменяется поворотом и масштабом — кнопка
+/// читается как одна и та же, просто в другом настроении. Во время записи
+/// печенька медленно вращается; в покое не движется ничего.
 ///
 /// Жесты записи: держишь — пишет, ведёшь влево — отмена, вверх —
 /// закрепление, отпустил на месте — отправилось. На каждом переломе короткая
@@ -93,7 +96,43 @@ class SendMicButton extends StatefulWidget {
   State<SendMicButton> createState() => _SendMicButtonState();
 }
 
-class _SendMicButtonState extends State<SendMicButton> {
+class _SendMicButtonState extends State<SendMicButton>
+    with TickerProviderStateMixin {
+  /// 1 — печенька (микрофон), 0 — круг (отправить).
+  late final AnimationController _shape = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    value: _activeOf(widget) ? 0 : 1,
+  );
+
+  /// Медленное вращение печеньки, только пока идёт запись.
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 9),
+  );
+
+  static bool _activeOf(SendMicButton w) => w.hasText || w.editing;
+
+  @override
+  void didUpdateWidget(covariant SendMicButton old) {
+    super.didUpdateWidget(old);
+    final was = _activeOf(old), now = _activeOf(widget);
+    if (was != now) {
+      ChatHaptics.morph();
+      _shape.animateTo(now ? 0 : 1, curve: Curves.easeInOutCubicEmphasized);
+    }
+  }
+
+  void _setSpinning(bool on) {
+    if (on && !MediaQuery.of(context).disableAnimations) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else if (_spin.isAnimating) {
+      // Доворачивать не нужно: печенька симметрична, остановка на любом угле
+      // выглядит так же спокойно, как начало.
+      _spin.stop();
+    }
+  }
+
   /// Сдвиг пальца, после которого жест засчитывается. Порог небольшой —
   /// «чуть-чуть влево» должно хватать, — но не настолько, чтобы дрожь руки
   /// отменяла запись.
@@ -129,7 +168,7 @@ class _SendMicButtonState extends State<SendMicButton> {
   void _report(VoiceGesture g) {
     if (g == _gesture) return;
     _gesture = g;
-    HapticFeedback.selectionClick();
+    ChatHaptics.step();
     widget.onRecordGesture(g);
   }
 
@@ -144,7 +183,7 @@ class _SendMicButtonState extends State<SendMicButton> {
       _gesture = VoiceGesture.recording;
       _shift = Offset.zero;
     });
-    HapticFeedback.selectionClick();
+    ChatHaptics.tap();
   }
 
   /// Порог пройден — теперь это запись.
@@ -152,7 +191,8 @@ class _SendMicButtonState extends State<SendMicButton> {
     _holdTimer = null;
     if (!_pressing || !mounted) return;
     _recording = true;
-    HapticFeedback.mediumImpact();
+    ChatHaptics.recordStart();
+    _setSpinning(true);
     widget.onRecordStart();
   }
 
@@ -185,6 +225,7 @@ class _SendMicButtonState extends State<SendMicButton> {
     _holdTimer = null;
     final wasRecording = _recording;
     _recording = false;
+    _setSpinning(false);
     setState(() {
       _pressing = false;
       _shift = Offset.zero;
@@ -202,7 +243,7 @@ class _SendMicButtonState extends State<SendMicButton> {
     // всё равно уважаем — она уже привычна по голосовым.
     if (widget.handsFree && _gesture != VoiceGesture.cancelling) {
       _gesture = VoiceGesture.recording;
-      HapticFeedback.lightImpact();
+      ChatHaptics.lock();
       widget.onRecordEnd(cancelled: false, locked: true);
       return;
     }
@@ -210,9 +251,11 @@ class _SendMicButtonState extends State<SendMicButton> {
     final cancelled = _gesture == VoiceGesture.cancelling;
     final locked = _gesture == VoiceGesture.locking;
     if (cancelled) {
-      HapticFeedback.heavyImpact();
+      ChatHaptics.cancel();
+    } else if (locked) {
+      ChatHaptics.lock();
     } else {
-      HapticFeedback.lightImpact();
+      ChatHaptics.send();
     }
     widget.onRecordEnd(cancelled: cancelled, locked: locked);
     _gesture = VoiceGesture.recording;
@@ -226,7 +269,7 @@ class _SendMicButtonState extends State<SendMicButton> {
       return NoteShapeGlyph(
         key: ValueKey('note_${shape.id}'),
         shape: shape,
-        size: 21,
+        size: 24,
         color: fg,
       );
     }
@@ -238,18 +281,20 @@ class _SendMicButtonState extends State<SendMicButton> {
               : widget.editing
                   ? Icons.check_rounded
                   : widget.hasText
-                      ? Icons.send_rounded
+                      ? Icons.arrow_upward_rounded
                       : Icons.mic_rounded,
       key: ValueKey('${cancelling}_${locking}_'
           '${widget.editing}_${widget.hasText}'),
       color: fg,
-      size: 21,
+      size: 24,
     );
   }
 
   @override
   void dispose() {
     _holdTimer?.cancel();
+    _shape.dispose();
+    _spin.dispose();
     super.dispose();
   }
 
@@ -259,12 +304,10 @@ class _SendMicButtonState extends State<SendMicButton> {
     final cancelling = _pressing && _gesture == VoiceGesture.cancelling;
     final locking = _pressing && _gesture == VoiceGesture.locking;
     final cs = Theme.of(context).colorScheme;
-    final bg = cancelling
-        ? cs.errorContainer
-        : (active || _pressing ? widget.primary : widget.idleBackground);
-    final fg = cancelling
-        ? cs.onErrorContainer
-        : (active || _pressing ? widget.onPrimary : widget.idleForeground);
+    // Печенька залита цветом темы и в покое: справа один яркий предмет,
+    // скрепка и поле — тональные. Отмена записи краснеет.
+    final bg = cancelling ? cs.errorContainer : widget.primary;
+    final fg = cancelling ? cs.onErrorContainer : widget.onPrimary;
 
     // Кнопка едет за пальцем, но вдвое медленнее и в пределах жеста: движение
     // читается, а палец не теряет цель.
@@ -280,9 +323,11 @@ class _SendMicButtonState extends State<SendMicButton> {
     return Transform.translate(
       offset: follow,
       child: AnimatedScale(
-        scale: _pressing ? 1.28 : (active ? 1 : 0.94),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutBack,
+        // Под пальцем кнопка вырастает мягко, без отскока: движение должно
+        // быть нежным (владелец 12.12.2026).
+        scale: _pressing ? 1.16 : 1,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
         // Запись начинается от касания, а не после долгого нажатия. Раньше
         // стоял onLongPress: полсекунды кнопка молчала, и человек успевал
         // решить, что она не работает. Listener берёт палец сразу и держит
@@ -299,23 +344,38 @@ class _SendMicButtonState extends State<SendMicButton> {
           onPointerUp: active ? null : (_) => _end(),
           onPointerCancel: active ? null : (_) => _end(),
           child: GestureDetector(
-            onTap: active ? widget.onSend : null,
+            onTap: active
+                ? () {
+                    ChatHaptics.send();
+                    widget.onSend();
+                  }
+                : null,
             onLongPress: widget.hasText && !widget.editing
                 ? widget.onSendLater
                 : null,
-            child: AnimatedContainer(
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: bg),
               duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+              curve: Curves.easeOutCubic,
+              builder: (context, color, child) => AnimatedBuilder(
+                animation: Listenable.merge([_shape, _spin]),
+                builder: (context, child) => CookieShape(
+                  size: kComposerHeight,
+                  cookie: _shape.value,
+                  turns: _spin.value,
+                  color: color ?? bg,
+                  child: child,
+                ),
+                child: child,
+              ),
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                switchInCurve: Curves.easeOutBack,
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
                 transitionBuilder: (child, anim) => RotationTransition(
-                  turns: Tween<double>(begin: 0.6, end: 1).animate(anim),
+                  turns: Tween<double>(begin: 0.75, end: 1).animate(anim),
                   child: ScaleTransition(
-                    scale: anim,
+                    scale: Tween<double>(begin: 0.6, end: 1).animate(anim),
                     child: FadeTransition(opacity: anim, child: child),
                   ),
                 ),
