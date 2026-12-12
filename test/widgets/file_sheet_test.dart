@@ -10,7 +10,7 @@ void main() {
   const mb = 1024 * 1024;
 
   Future<Future<FileSheetResult?> Function()> open(WidgetTester t,
-      {List<PickedFile> files = const [], List<PickedFile> photos = const [], double width = 390, double scale = 1}) async {
+      {List<ChatPickedFile> files = const [], List<ChatPickedFile> photos = const [], double width = 390, double scale = 1}) async {
     FileSheetResult? res;
     var done = false;
     t.view.physicalSize = Size(width * 3, 844 * 3);

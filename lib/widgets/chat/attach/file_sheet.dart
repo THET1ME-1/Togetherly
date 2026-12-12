@@ -12,11 +12,11 @@ import 'file_bubble.dart' show fileIconOf;
 /// Что уходит из листа «Файл»: файлы по порядку и подпись последнего.
 class FileSheetResult {
   const FileSheetResult(this.files, this.caption);
-  final List<PickedFile> files;
+  final List<ChatPickedFile> files;
   final String caption;
 }
 
-typedef FilePickFn = Future<List<PickedFile>> Function();
+typedef FilePickFn = Future<List<ChatPickedFile>> Function();
 
 const _photoExt = {'jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'gif', 'dng', 'raw', 'tif', 'tiff'};
 
@@ -62,11 +62,11 @@ class FileSheetBody extends StatefulWidget {
 }
 
 class _FileSheetBodyState extends State<FileSheetBody> {
-  final List<PickedFile> _files = [];
+  final List<ChatPickedFile> _files = [];
   final _caption = TextEditingController();
 
   int get _max => widget.fileMb * 1024 * 1024;
-  List<PickedFile> get _sendable => [for (final f in _files) if (f.size > 0 && f.size <= _max) f];
+  List<ChatPickedFile> get _sendable => [for (final f in _files) if (f.size > 0 && f.size <= _max) f];
 
   @override
   void dispose() {
@@ -251,7 +251,7 @@ class _FileSheetBodyState extends State<FileSheetBody> {
 
 class _Row extends StatelessWidget {
   const _Row({required this.file, required this.tooBig, required this.lang, required this.scheme, required this.onRemove});
-  final PickedFile file;
+  final ChatPickedFile file;
   final bool tooBig;
   final String lang;
   final ColorScheme scheme;

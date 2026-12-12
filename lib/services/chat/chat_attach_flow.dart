@@ -44,7 +44,7 @@ List<AttachBatch> attachBatches(List<PickedMedia> items, {required String captio
 }
 
 /// Файл, выбранный «Файлом»: путь, имя, вес.
-typedef PickedFile = ({String path, String name, int size});
+typedef ChatPickedFile = ({String path, String name, int size});
 
 const _audioExt = {'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'amr', 'wma'};
 
@@ -57,7 +57,7 @@ ChatAttachKind chatFileKindOf(String name, String? mime) {
   return m.startsWith('audio/') || _audioExt.contains(ext) ? ChatAttachKind.audio : ChatAttachKind.file;
 }
 
-PendingAttachment pendingFromFile(PickedFile f, {String mime = '', int ms = 0, String title = '', String artist = ''}) {
+PendingAttachment pendingFromFile(ChatPickedFile f, {String mime = '', int ms = 0, String title = '', String artist = ''}) {
   final kind = chatFileKindOf(f.name, mime);
   return PendingAttachment(
     kind: kind,

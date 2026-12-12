@@ -19,6 +19,17 @@ void main() {
     expect(s.cover, contains('/300x300bb.jpg'));
     expect(s.link, startsWith('https://music.apple.com/'));
     expect(s.ms, 30000);
+    expect(s.fullMs, 330557);
+    expect(parseDeezerSongs(fixture('deezer_search.json')).first.fullMs, 227000);
+  });
+
+  test('ссылка на песню узнаётся, остальное — поиск', () {
+    expect(isSongLink('https://open.spotify.com/track/abc'), isTrue);
+    expect(isSongLink('https://music.yandex.ru/album/1/track/2'), isTrue);
+    expect(isSongLink('https://music.apple.com/ru/album/x/1?i=2'), isTrue);
+    expect(isSongLink('https://www.deezer.com/track/4459739512'), isTrue);
+    expect(isSongLink('сансара'), isFalse);
+    expect(isSongLink('https://example.com/song'), isFalse);
   });
 
   test('Deezer: в ссылке — трек, отрывок обновляется по нему', () {

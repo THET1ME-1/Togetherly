@@ -1871,8 +1871,12 @@ class _ChatScreenState extends State<ChatScreen> {
       },
     );
     if (res == null || res.files.isEmpty || !mounted) return;
-    final files = res.files;
-    final caption = res.caption;
+    await _sendFiles(res.files, res.caption);
+  }
+
+  /// Файлы — каждый отдельным сообщением, подпись у последнего, ответ у
+  /// первого. Звук уходит аудио с названием и длительностью из файла.
+  Future<void> _sendFiles(List<ChatPickedFile> files, String caption) async {
     final reply = _replyingTo;
     setState(() => _replyingTo = null);
     for (final (i, f) in files.indexed) {
@@ -2174,8 +2178,25 @@ class _ChatScreenState extends State<ChatScreen> {
   }
   /// «Песня»: поиск и отрывок на 30 с, текст из поля — подписью.
   Future<void> _attachSong() async {
-    final s = await openSongPick(context, scheme: ProfileTheme.themeFor(_t).colorScheme);
-    if (s == null || !mounted) return;
+    final pick = await openSongPick(context, scheme: ProfileTheme.themeFor(_t).colorScheme);
+    if (pick == null || !mounted) return;
+    if (pick.audioFile) {
+      // «Выбрать аудиофайл»: песня целиком с телефона, играет в чате.
+      final limits = await ChatLimits.instance.get();
+      final picked = await safePick(
+        () => FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true, withData: false),
+      );
+      final files = [
+        for (final f in picked?.files ?? const <PlatformFile>[])
+          if (f.path != null && f.size > 0 && f.size <= limits.fileBytes) (path: f.path!, name: f.name, size: f.size),
+      ].take(10).toList();
+      if (files.isEmpty || !mounted) return;
+      final caption = _controller.text.trim();
+      if (caption.isNotEmpty) clearSentText(_controller, caption, () => mounted);
+      await _sendFiles(files, caption);
+      return;
+    }
+    final s = pick.song!;
     final caption = _controller.text.trim();
     if (caption.isNotEmpty) clearSentText(_controller, caption, () => mounted);
     final reply = _replyingTo;

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../models/chat_attachment.dart';
+import '../music_meta_service.dart';
 
 /// Песня из поиска: отрывок на 30 с, обложка, ссылка целиком.
 class FoundSong {
@@ -15,6 +16,7 @@ class FoundSong {
     this.cover = '',
     this.link = '',
     this.ms = 30000,
+    this.fullMs = 0,
   });
 
   final String title;
@@ -25,6 +27,12 @@ class FoundSong {
 
   /// Длина отрывка: оба сервиса отдают 30 с.
   final int ms;
+
+  /// Длина песни целиком — «Сансара · 3:41» в списке; 0 — неизвестна.
+  final int fullMs;
+
+  FoundSong withLink(String l) =>
+      FoundSong(title: title, artist: artist, preview: preview, cover: cover, link: l, ms: ms, fullMs: fullMs);
 
   ChatAttachment toAttachment() => ChatAttachment(
         kind: ChatAttachKind.song,
@@ -52,6 +60,7 @@ List<FoundSong> parseItunesSongs(dynamic body) {
           preview: _s(r['previewUrl']),
           cover: _s(r['artworkUrl100']).replaceFirst('/100x100bb.', '/300x300bb.'),
           link: _s(r['trackViewUrl']),
+          fullMs: r['trackTimeMillis'] is num ? (r['trackTimeMillis'] as num).toInt() : 0,
         ),
   ];
 }
@@ -70,6 +79,7 @@ List<FoundSong> parseDeezerSongs(dynamic body) {
           preview: _s(r['preview']),
           cover: r['album'] is Map ? _s((r['album'] as Map)['cover_medium']) : '',
           link: _s(r['link']).isNotEmpty ? _s(r['link']) : 'https://www.deezer.com/track/${r['id']}',
+          fullMs: r['duration'] is num ? (r['duration'] as num).toInt() * 1000 : 0,
         ),
   ];
 }
@@ -78,6 +88,14 @@ String? deezerTrackId(String link) => RegExp(r'deezer\.com/(?:[a-z]{2}/)?track/(
 
 /// Отрывок, который надо взять заново перед включением (подписанный Deezer).
 bool needsFreshPreview(FoundSong s) => s.preview.contains('dzcdn.net') && deezerTrackId(s.link) != null;
+
+/// Вставили ссылку на песню из музыкального сервиса, а не слова поиска.
+bool isSongLink(String q) {
+  final u = Uri.tryParse(q.trim());
+  if (u == null || !u.hasScheme || !u.scheme.startsWith('http')) return false;
+  const hosts = ['spotify.com', 'spotify.link', 'music.yandex.', 'music.apple.com', 'itunes.apple.com', 'deezer.com', 'deezer.page.link'];
+  return hosts.any(u.host.contains);
+}
 
 String _norm(String s) => s.toLowerCase().replaceAll('ё', 'е').replaceAll(RegExp(r'\s+'), ' ').trim();
 
@@ -113,6 +131,30 @@ class SongSearch {
       ],
     ];
     return dedupeSongs(mixed);
+  }
+
+  /// Вставили ссылку: узнать песню (`MusicMetaService` — Spotify, Яндекс,
+  /// Apple, Deezer), найти её отрывок поиском, а «Слушать полностью» вести
+  /// по той самой ссылке, что вставили.
+  Future<List<FoundSong>> byLink(String link, {String country = 'us'}) async {
+    final meta = await MusicMetaService.instance.fetch(link.trim());
+    final title = (meta['title'] ?? '').trim();
+    final artist = (meta['artist'] ?? '').trim();
+    if (title.isEmpty) return const [];
+    final found = await search('$artist $title'.trim(), country: country);
+    final cover = (meta['cover'] ?? '').trim();
+    if (found.isEmpty) return const [];
+    final best = found.first;
+    return [
+      FoundSong(
+        title: title,
+        artist: artist.isEmpty ? best.artist : artist,
+        preview: best.preview,
+        cover: cover.isNotEmpty ? cover : best.cover,
+        link: link.trim(),
+        fullMs: best.fullMs,
+      ),
+    ];
   }
 
   /// Свежий отрывок Deezer по ссылке на трек; null — оставить прежний.
