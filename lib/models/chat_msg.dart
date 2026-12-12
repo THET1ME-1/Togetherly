@@ -255,3 +255,12 @@ class ChatMsg {
     );
   }
 }
+
+/// Текст своего уведомления о сообщении со вложением: подпись, а без неё —
+/// «Фото», «Альбом · 3» на языке этого телефона. Заглушка в `text` написана
+/// на языке автора и тут не годится.
+String chatNotifBody(ChatMsg m) {
+  final caption = m.caption.trim();
+  if (caption.isNotEmpty) return caption;
+  return attachmentsFallbackText(m.attachments);
+}

@@ -234,6 +234,17 @@ ChatAttachments parseAttachments(Object? raw) {
 
 /// Что показать вместо пустого текста у старых сборок и в пуше:
 /// «Фото», «Альбом · 3», «Файл: Билеты.pdf», «Песня: …», «Место: …».
+/// Картинка уведомления о сообщении: миниатюра первого фото или видео (у фото
+/// без миниатюры — сам снимок). У файла, песни, места — пусто.
+String attachmentsCoverPhoto(List<ChatAttachment> items) {
+  for (final a in items) {
+    if (!a.isVisual) continue;
+    if (a.thumb.isNotEmpty) return a.thumb;
+    if (a.kind == ChatAttachKind.photo) return a.url;
+  }
+  return '';
+}
+
 String attachmentsFallbackText(List<ChatAttachment> items) {
   if (items.isEmpty) return '';
   final visual = items.where((a) => a.isVisual).toList();

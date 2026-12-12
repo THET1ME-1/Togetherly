@@ -125,4 +125,27 @@ void main() {
     test('место', () => expect(attachmentsFallbackText([const ChatAttachment(kind: ChatAttachKind.place, title: 'Кофейня у парка')]), 'Место: Кофейня у парка'));
     test('живое место', () => expect(attachmentsFallbackText([const ChatAttachment(kind: ChatAttachKind.live)]), 'Делюсь, где я'));
   });
+
+  group('своё уведомление о сообщении со вложением', () {
+    ChatMsg msg(List<ChatAttachment> items, {String text = '', bool auto = true}) => ChatMsg.fromPb(RecordModel.fromJson({
+          'id': 'p1',
+          'ts': 1,
+          'text': text,
+          'attachments': encodeAttachments(items, auto: auto),
+        }));
+
+    test('без подписи — заглушка на языке телефона, а не автора', () {
+      // Автор писал по-английски: «Photo» в тексте; у нас — «Фото».
+      expect(chatNotifBody(msg([photo], text: 'Photo')), 'Фото');
+    });
+    test('с подписью — подпись', () {
+      expect(chatNotifBody(msg([photo], text: 'Вот море', auto: false)), 'Вот море');
+    });
+    test('обложка — миниатюра первого снимка, у файла — нет', () {
+      const thumbed = ChatAttachment(
+          kind: ChatAttachKind.video, url: 'pb://media/abc123def456ghi/v.mp4', thumb: 'pb://media/abc123def456ghx/t.webp');
+      expect(attachmentsCoverPhoto([thumbed, photo]), 'pb://media/abc123def456ghx/t.webp');
+      expect(attachmentsCoverPhoto([const ChatAttachment(kind: ChatAttachKind.file, url: 'pb://media/abc123def456ghi/a.pdf')]), '');
+    });
+  });
 }

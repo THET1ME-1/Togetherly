@@ -3394,6 +3394,41 @@ def _зеркало_группы_пишем(строки, вставка, мес
     return сделано
 
 
+def _дни_рождения_в_пару(карта, профили) -> dict:
+    """Какие дни рождения дописать в member_birthdays пары.
+
+    Пары с 15.08.2026 заводит hotpath прямо в Postgres, и хук birthdays.pb.js
+    на создание записи PocketBase больше не срабатывает: человек, указавший
+    день рождения до знакомства, в новой паре оставался без него (на 12.12.2026
+    так 4350 человек в живых парах). Берём users.birth_date участников и
+    дописываем недостающее. Только дописываем: ключ без даты в профиле не
+    трогаем, как и хук (у пар из Firebase дата живёт только в карте).
+    """
+    if isinstance(карта, str):
+        try:
+            карта = json.loads(карта)
+        except ValueError:
+            карта = {}
+    if not isinstance(карта, dict):
+        карта = {}
+    итог = {}
+    for uid, дата in профили:
+        дата = (дата or "").strip()
+        if not uid or not дата:
+            continue
+        iso = дата.replace(" ", "T")
+        if карта.get(uid) != iso:
+            итог[uid] = iso
+    return итог
+
+
+def _даты_рождения_sync(uids: list) -> list:
+    with _lite_read_lock:
+        места = ",".join("?" for _ in uids)
+        return lite_read.execute(
+            f"SELECT id, birth_date FROM users WHERE id IN ({места})", list(uids)).fetchall()
+
+
 async def _после_правки_пары(group_id: str, участники: list | None = None,
                              событие: str = "update") -> None:
     """Разослать событие пары и, если состав менялся, обновить зеркало и группы.
@@ -3402,6 +3437,23 @@ async def _после_правки_пары(group_id: str, участники: l
     пересчёт прочитает в SQLite прежний состав и вернёт человеку права на
     пару, из которой он только что вышел.
     """
+    if участники:
+        # Дни рождения участников — до рассылки, чтобы событие о новой паре
+        # уже несло их (раньше это делал хук PocketBase на создание записи).
+        try:
+            профили = await asyncio.to_thread(_даты_рождения_sync, [str(u) for u in участники])
+            async with pg.acquire() as c:
+                карта = await c.fetchval(
+                    "SELECT member_birthdays FROM groups WHERE id = $1", group_id)
+                новые = _дни_рождения_в_пару(карта, профили)
+                if новые:
+                    await c.execute(
+                        "UPDATE groups SET member_birthdays = "
+                        "COALESCE(member_birthdays, '{}'::jsonb) || $1::jsonb WHERE id = $2",
+                        json.dumps(новые), group_id)
+        except Exception as e:
+            # день рождения не повод ронять создание пары
+            log.warning("дни рождения пары %s не дописались: %s", group_id, e)
     async with pg.acquire() as c:
         row = await c.fetchrow("SELECT * FROM groups WHERE id = $1", group_id)
     if row is None:

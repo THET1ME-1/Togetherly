@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:pocketbase/pocketbase.dart';
 
 import '../utils/notification_permission.dart';
+import '../models/chat_attachment.dart' show attachmentsCoverPhoto;
 import '../models/chat_msg.dart';
 import '../models/avatar_frame.dart';
 import '../models/gift.dart';
@@ -176,10 +177,15 @@ class PbPushService {
         // У голосового текста нет: в шторке показываем подпись с длительностью,
         // иначе уведомление приходило бы пустым конвертом.
         final voiceUrl = (r.data['voice_url'] ?? '').toString();
+        final msg = ChatMsg.fromPb(r);
         final body = voiceUrl.isNotEmpty
-            ? ChatService.voiceQuote(
-                ChatMsg.fromPb(r), LocaleService.current.voiceMessage)
-            : (text.isEmpty ? '✉️' : text);
+            ? ChatService.voiceQuote(msg, LocaleService.current.voiceMessage)
+            : msg.hasAttachments
+                ? chatNotifBody(msg)
+                : (text.isEmpty ? '✉️' : text);
+        // Фото и видео из скрепки — миниатюрой в переписке шторки, как у
+        // кружка его кадр.
+        final attPhoto = attachmentsCoverPhoto(msg.attachments);
         _notify(r.id.hashCode, name, body, thread: 'chat', cover: {
           'from_name': name,
           'body': body,
@@ -190,7 +196,7 @@ class PbPushService {
           'frame': AvatarFrames.instance.frameOf(partnerUid) ?? '',
           // Кружок видеосообщения — его кадр картинкой в переписке,
           // голосовое — волной, как пузырь в чате.
-          'photo': r.data['note_thumb'] ?? '',
+          'photo': attPhoto.isNotEmpty ? attPhoto : (r.data['note_thumb'] ?? ''),
           'peaks': '${r.data['voice_url'] ?? ''}'.isEmpty ? '' : (r.data['voice_peaks'] ?? ''),
         });
       } catch (err) {
