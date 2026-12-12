@@ -114,15 +114,6 @@ const Map<String, Map<String, String>> profileScreenStrings = {
     'fr': 'Actualiser',
     'de': 'Aktualisieren',
   },
-  'memoriesMapTooltip': {
-    'ru': 'Карта воспоминаний',
-    'en': 'Memories map',
-    'pt': 'Mapa das lembranças',
-    'it': 'Mappa dei ricordi',
-    'es': 'Mapa de recuerdos',
-    'fr': 'Carte des souvenirs',
-    'de': 'Karte der Erinnerungen',
-  },
   'editLocation': {
     'ru': 'Изменить геолокацию',
     'en': 'Edit location',

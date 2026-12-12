@@ -3525,8 +3525,6 @@ abstract class DictStrings extends AppStrings {
   @override
   String get refreshTooltip => _t('refreshTooltip');
   @override
-  String get memoriesMapTooltip => _t('memoriesMapTooltip');
-  @override
   String get editLocation => _t('editLocation');
   @override
   String get addLocation => _t('addLocation');

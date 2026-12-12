@@ -18,7 +18,6 @@ const Map<String, String> midEZh = {
   'timeHintFormat': '时:分',
   'openCalendar': '打开日历',
   'refreshTooltip': '刷新',
-  'memoriesMapTooltip': '回忆地图',
   'editLocation': '修改位置',
   'addLocation': '添加位置',
   'photoVideoNote': '照片 / 视频 / 笔记',

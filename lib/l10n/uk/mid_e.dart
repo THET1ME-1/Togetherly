@@ -17,7 +17,6 @@ const Map<String, String> midEUk = {
   'timeHintFormat': 'ГГ:ХХ',
   'openCalendar': 'Відкрити календар',
   'refreshTooltip': 'Оновити',
-  'memoriesMapTooltip': 'Карта спогадів',
   'editLocation': 'Змінити геолокацію',
   'addLocation': 'Додати геолокацію',
   'photoVideoNote': 'Фото / Відео / Нотатка',

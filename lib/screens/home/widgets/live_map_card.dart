@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../theme/fonts.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -18,6 +19,16 @@ import '../../../services/map/map_tiles.dart';
 import '../../../widgets/map/map_arc_layer.dart';
 import '../../../utils/safe_text.dart';
 import '../../../widgets/unfold/unfold_route.dart';
+import '../../../dict_strings.dart' show trKey;
+import '../../../l10n/where_places_text.dart';
+import '../../../models/globe_math.dart';
+import '../../../models/memory.dart';
+import '../../../models/pair_places.dart';
+import '../../../services/map/country_shapes.dart';
+import '../../../services/memory_repository.dart';
+import '../../../widgets/map/globe_view.dart';
+import '../../../widgets/map/land_shapes.dart';
+import '../../../widgets/map/place_marker.dart';
 
 const String _kCollapsedKey = 'live_map_card_collapsed';
 const Color _kPartnerColor = Color(0xFFFF5C8A);
@@ -33,6 +44,9 @@ class LiveMapCard extends StatefulWidget {
   final String partnerAvatarUrl;
   final AppTheme theme;
 
+  /// «Открыть воспоминание» в карточке места на большой карте.
+  final ValueChanged<Memory>? onOpenMemory;
+
   const LiveMapCard({
     super.key,
     required this.pairId,
@@ -40,7 +54,12 @@ class LiveMapCard extends StatefulWidget {
     required this.partnerName,
     required this.partnerAvatarUrl,
     required this.theme,
+    this.onOpenMemory,
   });
+
+  /// Подмена ленты воспоминаний в тестах (вместо кэша [MemoryRepository]).
+  @visibleForTesting
+  static Stream<List<Memory>> Function(String pairId)? debugMemories;
 
   @override
   State<LiveMapCard> createState() => _LiveMapCardState();
@@ -62,13 +81,53 @@ class _LiveMapCardState extends State<LiveMapCard> {
   String get _myAvatarUrl =>
       PbAuthService().currentProfile()?['avatarUrl'] as String? ?? '';
 
+  // ── Наши места (макет «Б», карточка главной) ─────────────────────────────
+  StreamSubscription<List<Memory>>? _memSub;
+  List<Memory> _places = const [];
+  PlacesSummary _summary = PlacesSummary.empty;
+  CountryShapes? _countries;
+  List<LandRing>? _land;
+
+  /// Партнёр не делится местом, а места есть — карточка показывает полшара с
+  /// ними, а не пустую карту с одной точкой.
+  bool get _showPlaces => _partner == null && _places.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
     _loadPrefs();
     _subscribe();
+    _subscribePlaces();
     LiveLocationService.instance.sharingEnabled.addListener(_onSharingChanged);
   }
+
+  void _subscribePlaces() {
+    _memSub?.cancel();
+    if (widget.pairId.isEmpty) return;
+    // С главной PIN не вводится: секретных на карте нет.
+    final source = LiveMapCard.debugMemories ?? MemoryRepository.instance.watch;
+    _memSub = source(widget.pairId).listen((all) {
+      final places = mappableMemories(all);
+      if (!mounted) return;
+      setState(() {
+        _places = places;
+        _summary = _summarize(places);
+      });
+    }, onError: (Object e) => debugPrint('LiveMapCard memories: $e'));
+    CountryShapes.load().then((c) {
+      if (!mounted) return;
+      setState(() {
+        _countries = c;
+        _summary = _summarize(_places);
+      });
+    }).catchError((Object e) => debugPrint('LiveMapCard countries: $e'));
+    LandShapes.coarse().then((l) {
+      if (mounted) setState(() => _land = l);
+    }).catchError((Object e) => debugPrint('LiveMapCard land: $e'));
+  }
+
+  PlacesSummary _summarize(List<Memory> places) =>
+      summarizePlaces(places, countryOf: (lat, lng) => _countries?.countryOf(lat, lng));
 
   @override
   void didUpdateWidget(covariant LiveMapCard old) {
@@ -76,12 +135,14 @@ class _LiveMapCardState extends State<LiveMapCard> {
     if (old.pairId != widget.pairId || old.partnerUid != widget.partnerUid) {
       _subscribe();
     }
+    if (old.pairId != widget.pairId) _subscribePlaces();
   }
 
   @override
   void dispose() {
     _partnerSub?.cancel();
     _meSub?.cancel();
+    _memSub?.cancel();
     LiveLocationService.instance.sharingEnabled
         .removeListener(_onSharingChanged);
     super.dispose();
@@ -198,6 +259,7 @@ class _LiveMapCardState extends State<LiveMapCard> {
           theme: widget.theme,
           initialCenter: both,
           initialZoom: both == null ? 13 : 14,
+          onOpenMemory: widget.onOpenMemory,
         ),
       ),
     );
@@ -274,14 +336,30 @@ class _LiveMapCardState extends State<LiveMapCard> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                LocaleService.current.liveMapTitle,
-                style: TextStyle(
-                  fontFamily: ProfileTheme.displayFont,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurface,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    LocaleService.current.liveMapTitle,
+                    style: TextStyle(
+                      fontFamily: ProfileTheme.displayFont,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  // «12 мест · 4 страны» — видно и в свёрнутой карточке.
+                  if (_summary.places > 0)
+                    Text(
+                      [
+                        wpCount('places', _summary.places),
+                        if (_summary.countries > 0) wpCount('countries', _summary.countries),
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.onest(size: 13, weight: 500, color: cs.onSurfaceVariant),
+                    ),
+                ],
               ),
             ),
             if (!_collapsed)
@@ -305,7 +383,99 @@ class _LiveMapCardState extends State<LiveMapCard> {
     );
   }
 
+  /// Полшара с местами из-под низа, крупно число мест, «Наши места» и, пока
+  /// я не делюсь, «Поделиться своим» — кнопки поровну на всю ширину.
+  Widget _placesPreview(AppTheme t) {
+    final cs = ProfileTheme.themeFor(t).colorScheme;
+    final sharing = LiveLocationService.instance.sharingEnabled.value;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: SizedBox(
+              height: 176,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openFull,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: ColoredBox(color: cs.surfaceContainer)),
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        child: LayoutBuilder(
+                          builder: (_, box) => _PlacesGlobe(
+                            size: box.biggest,
+                            places: _places,
+                            land: _land ?? const [],
+                            theme: t,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 14,
+                      top: 14,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${_summary.places}',
+                                style: AppFonts.unbounded(size: 26, weight: 700, color: cs.onSurface, height: 1)),
+                            const SizedBox(height: 4),
+                            Text(trKey('wp.onMap'),
+                                maxLines: 2,
+                                style: AppFonts.onest(size: 13.5, weight: 500, color: cs.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 12, 6, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    key: const ValueKey('map-card-places'),
+                    onPressed: _openFull,
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44), shape: const StadiumBorder()),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(trKey('wp.ourPlaces'), maxLines: 1)),
+                  ),
+                ),
+                if (!sharing) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonal(
+                      key: const ValueKey('map-card-share'),
+                      onPressed: _enableSharing,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                        shape: const StadiumBorder(),
+                        backgroundColor: cs.surface,
+                      ),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(trKey('wp.shareMine'), maxLines: 1)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _preview(AppTheme t) {
+    if (_showPlaces) return _placesPreview(t);
     final me = _me?.latLng;
     final partner = _partner?.latLng;
     final sharing = LiveLocationService.instance.sharingEnabled.value;
@@ -565,6 +735,99 @@ class _LiveMapCardState extends State<LiveMapCard> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ── Полшара с местами ───────────────────────────────────────────────────────
+
+/// Шар из-под правого нижнего угла: тот же [GlobePainter], что на большой
+/// карте, середина — посередине мест; метки-плитки мельче, стопки по 36 точек.
+class _PlacesGlobe extends StatelessWidget {
+  const _PlacesGlobe({required this.size, required this.places, required this.land, required this.theme});
+
+  final Size size;
+  final List<Memory> places;
+  final List<LandRing> land;
+  final AppTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    var x = 0.0, y = 0.0, z = 0.0;
+    for (final m in places) {
+      final v = Vec3.fromLatLng(m.latitude!, m.longitude!);
+      x += v.x;
+      y += v.y;
+      z += v.z;
+    }
+    final n = math.sqrt(x * x + y * y + z * z);
+    final lat = n < 1e-9 ? 47.0 : math.asin(z / n) * 180 / math.pi;
+    final lon = n < 1e-9 ? 28.0 : math.atan2(y, x) * 180 / math.pi;
+    final radius = size.width * .42;
+    final center = Offset(size.width * .7, size.height * .97);
+    final scene = GlobeScene.globe(GlobeFrame(lat: lat, lon: lon, radius: radius, center: center, tilt: 0));
+    final clusters = clusterPlaces(places, meters: globeMetersPerPx(radius) * 36);
+    const tile = 32.0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: CustomPaint(
+            painter: GlobePainter(scene: scene, land: land, palette: MapTiles.paletteOf(theme), arc: const []),
+          ),
+        ),
+        for (final c in clusters)
+          if (scene.toScreen(c.center) case final at?)
+            Positioned(
+              left: at.dx - tile / 2,
+              top: at.dy - tile / 2,
+              child: _MiniPlace(cluster: c, size: tile),
+            ),
+      ],
+    );
+  }
+}
+
+class _MiniPlace extends StatelessWidget {
+  const _MiniPlace({required this.cluster, required this.size});
+
+  final PlaceCluster cluster;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(2.5),
+            decoration: BoxDecoration(color: cs.surface, borderRadius: BorderRadius.circular(11)),
+            child: PlaceThumb(memory: cluster.lead, size: size - 5, radius: 8.5),
+          ),
+          if (cluster.count > 1)
+            Positioned(
+              right: -9,
+              top: -9,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 20),
+                height: 20,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: cs.primary,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: cs.surface, width: 2),
+                ),
+                child: Text('${cluster.count}',
+                    style: AppFonts.onest(size: 11, weight: 700, color: cs.onPrimary, height: 1)),
+              ),
+            ),
+        ],
       ),
     );
   }

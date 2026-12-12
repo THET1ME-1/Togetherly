@@ -2326,7 +2326,6 @@ abstract class AppStrings {
 
   // ── Memory Lane screen ──
   String get refreshTooltip;
-  String get memoriesMapTooltip;
   String kpRating(String rating);
   String get editLocation;
   String get addLocation;

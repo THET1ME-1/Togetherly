@@ -90,7 +90,7 @@ import '../widgets/avatar_widget.dart';
 import '../widgets/common/m3_loading.dart';
 import 'home/home_bottom_nav.dart';
 import 'map_picker_screen.dart';
-import 'memories_map_screen.dart';
+import 'live_map_screen.dart';
 import 'memory_photo_form_screen.dart';
 import 'memory_music_form_screen.dart';
 import 'memory_location_form_screen.dart';
@@ -1414,20 +1414,28 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
               const SizedBox(height: 4),
               row(
                 icon: Icons.map_rounded,
-                title: LocaleService.current.memoriesMapTooltip,
+                title: trKey('wp.onMap'),
+                // Места воспоминаний живут на совместной карте (12.12.2026):
+                // отдельной карты воспоминаний больше нет. Отсюда секретные
+                // видны, если замок ленты открыт.
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => MemoriesMapScreen(
-                      memories: _memories
-                          .where((m) =>
-                              !m.sealedNow() &&
-                              !(m.isSecret && !_secretUnlocked))
-                          .toList(),
+                    builder: (mapContext) => LiveMapScreen(
+                      pairId: pair.pairId,
+                      partnerUid: pair.partnerUid,
+                      partnerName: pair.partnerDisplayName,
+                      partnerAvatarUrl: pair.partnerAvatarUrl,
+                      myAvatarUrl: _myAvatar,
                       theme: widget.theme,
-                      currentUserUid: _myUid,
+                      memories: _memories,
+                      secretUnlocked: _secretUnlocked,
+                      onOpenMemory: (m) {
+                        Navigator.of(mapContext).pop();
+                        _showMemoryDetail(m);
+                      },
                     ),
-                    settings: const RouteSettings(name: '/memories_map'),
+                    settings: const RouteSettings(name: '/live_map'),
                   ),
                 ),
               ),

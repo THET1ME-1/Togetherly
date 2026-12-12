@@ -1017,10 +1017,18 @@ class _HomeScreenState extends State<HomeScreen> {
           partnerAvatarUrl: _pairData.partnerAvatarUrl,
           myAvatarUrl: widget.userData.avatarUrl,
           theme: _t,
+          onOpenMemory: _openMemoryFromMap,
         ),
         settings: const RouteSettings(name: '/live_map'),
       ),
     );
+  }
+
+  /// «Открыть воспоминание» на совместной карте: карта закрывается, лента
+  /// открывается сразу на этом воспоминании.
+  void _openMemoryFromMap(Memory memory) {
+    Navigator.of(context).pop();
+    _openMemoryLane(initialMemoryId: memory.id);
   }
 
   void _onPairChanged() {
@@ -2605,6 +2613,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 partnerName: _pairData.partnerDisplayName,
                 partnerAvatarUrl: _pairData.partnerAvatarUrl,
                 theme: _t,
+                onOpenMemory: _openMemoryFromMap,
               ),
             ),
           );
