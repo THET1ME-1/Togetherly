@@ -3515,6 +3515,7 @@ class PbDataService {
     put('notifComments', 'notif_comments');
     // Утренний сундук: колонка перевёрнута, ноль — присылать (NotifPrefsSync).
     put('notifChestOff', 'notif_chest_off');
+    put('notifPlaceOff', 'notif_place_off');
     // Вечернее напоминание (TOG-113): метка сборки, пояс телефона, режимы
     // пунктов (`on`/`off`, пусто — не трогал, включено), время и когда выбрано.
     put('remindV', 'remind_v');

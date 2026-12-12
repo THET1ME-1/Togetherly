@@ -205,7 +205,7 @@ def _кнопки(lang, *items):
 # его аватар в рамке слева, как у сообщения в мессенджере. У уведомлений
 # самого приложения и служебных (Плюс, пароль) слева иконка приложения.
 ОТ_ПАРТНЁРА = ("miss", "mood", "chat", "memory", "date", "snowball", "gift", "comment", "draw", "reels",
-               "live_ask")
+               "live_ask", "place_arrive")
 
 
 def cover(kind, lang, ctx, look):
@@ -348,6 +348,19 @@ def _cover(kind, lang, ctx, look):
             "tone": "date",
             "art": {"symbol": "near_me"},
             "actions": _кнопки(lang, ("open", "a_show_place", "map")),
+            "link": ОТКРЫТЬ + "map",
+        }
+
+    # Партнёр пришёл в место из ваших воспоминаний (TOG-7): обложка — фото
+    # той записи (секретное, «18+» и капсула — без фото, как у воспоминаний).
+    if kind == "place_arrive":
+        return base | {
+            "kicker": f"{пуш('c_map', lang)} · {имя}",
+            "title": title or пуш("place_title", lang).replace("{name}", имя),
+            "body": body or пуш("place_body", lang),
+            "tone": "memory",
+            "art": _обложка_записи(ctx),
+            "actions": _кнопки(lang, ("open", "a_open", "map")),
             "link": ОТКРЫТЬ + "map",
         }
 

@@ -157,6 +157,18 @@ English»). Теперь приложение кладёт код языка в 
         "fr": "Ouvre l’app et renvoie-la", "es": "Abre la app y devuélvela", "it": "Apri l’app e rilanciala",
         "pt": "Abra o app e jogue de volta", "zh": "打开应用扔回去", "uk": "Відкрий і кинь у відповідь",
     },
+    # Совместная карта (TOG-7, 12.12.2026): партнёр пришёл в место из ваших
+    # воспоминаний. Текст пуша — название воспоминания и места; без них — это.
+    "place_title": {
+        "ru": "{name} в вашем месте", "en": "{name} is at your place", "de": "{name} ist an eurem Ort",
+        "fr": "{name} est à votre endroit", "es": "{name} está en vuestro lugar", "it": "{name} è nel vostro posto",
+        "pt": "{name} está no lugar de vocês", "zh": "{name} 在你们的地方", "uk": "{name} у вашому місці",
+    },
+    "place_body": {
+        "ru": "Место из ваших воспоминаний", "en": "A place from your memories", "de": "Ein Ort aus euren Erinnerungen",
+        "fr": "Un lieu de vos souvenirs", "es": "Un lugar de vuestros recuerdos", "it": "Un posto dei vostri ricordi",
+        "pt": "Um lugar das memórias de vocês", "zh": "你们回忆里的地方", "uk": "Місце з ваших спогадів",
+    },
     # Совместная карта (12.12.2026): партнёр просит показать, где ты.
     "live_ask_title": {
         "ru": "Просит показать, где ты", "en": "Asks where you are", "de": "Möchte sehen, wo du bist",

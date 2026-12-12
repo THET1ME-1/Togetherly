@@ -162,7 +162,7 @@ String _memoryScreen(Map<String, Object?> ctx, {bool reply = false}) {
 /// его аватар в рамке слева. Как `ОТ_ПАРТНЁРА` сервера.
 const Set<String> kCoverFromPartner = {
   'miss', 'mood', 'chat', 'memory', 'date', 'snowball', 'gift', 'comment', 'draw', 'reels',
-  'live_ask',
+  'live_ask', 'place_arrive',
 };
 
 /// Обложка вида [kind] на языке [lang] или null, если вид обложки не знает
@@ -315,6 +315,20 @@ Map<String, Object?>? _buildCover(
         'art': {'symbol': 'near_me'},
         'actions': _buttons(lang, [
           ['open', 'a_show_place', 'map'],
+        ]),
+        'link': '${kCoverOpen}map',
+      };
+    // Партнёр пришёл в место из ваших воспоминаний (TOG-7).
+    case 'place_arrive':
+      return {
+        ...base,
+        'kicker': '${_t('c_map', lang)} · $name',
+        'title': or(title, _t('place_title', lang).replaceAll('{name}', name)),
+        'body': or(body, _t('place_body', lang)),
+        'tone': 'memory',
+        'art': _memoryArt(ctx),
+        'actions': _buttons(lang, [
+          ['open', 'a_open', 'map'],
         ]),
         'link': '${kCoverOpen}map',
       };

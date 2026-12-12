@@ -293,6 +293,26 @@ class PbPushService {
       }
     }));
 
+    // 3г) Партнёр пришёл в место из наших воспоминаний (совместная карта,
+    //     TOG-7). Решает сервер; в приложении — своё уведомление на месте
+    //     шторки `place_arrive`. Выключатель перевёрнут: `notif_place_off`.
+    _subs.add(await CentrifugoService.instance
+        .subscribeDelta('pair:$groupId', 'place_arrivals', (e) {
+      try {
+        if (e.action != 'create') return;
+        final r = e.record;
+        if (r == null || r.data['from_uid'] != partnerUid) return;
+        if (PocketBaseService().currentUser?.data['notif_place_off'] == true) return;
+        final title = trKey('wp.arrived').replaceAll('{name}', partner);
+        final text = '${r.data['text'] ?? ''}'.trim();
+        final body = text.isEmpty ? trKey('wp.arrivedBody') : text;
+        _notify(('place${r.id}').hashCode, title, body,
+            thread: 'place_arrive', cover: {'from_name': partner, 'title': title, 'body': body});
+      } catch (err) {
+        debugPrint('PbPush place_arrive callback error: $err');
+      }
+    }));
+
     // 4) Новое воспоминание (memories партнёра)
     _subs.add(await CentrifugoService.instance
         .subscribeDelta('pair:$groupId', 'memories', (e) {

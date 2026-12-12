@@ -238,6 +238,9 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   /// Утренний пуш «Сундук снова полный» (`pocketbase/chest_morning_push.py`).
   bool _notifChest = true;
+
+  /// «Партнёр в вашем месте» (совместная карта, TOG-7).
+  bool _notifPlace = true;
   // Постоянный счётчик «дней вместе» в шторке. Состояние хранит сам сервис
   // (DaysTogetherNotificationService), здесь — только зеркало для тумблера.
   bool _notifDaysTogether = false;
@@ -335,6 +338,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       _notifDraw = prefs.getBool(_kNotifDraw) ?? true;
       _notifComments = prefs.getBool(_kNotifComments) ?? true;
       _notifChest = prefs.getBool(kNotifChestPref) ?? true;
+      _notifPlace = prefs.getBool(kNotifPlacePref) ?? true;
       _notifDaysTogether = daysTogether;
       _lockScreenMood = prefs.getBool(_kLockScreenMood) ?? false;
       _sideActionIsArrow = prefs.getBool(UiPrefs.kHomeSideActionArrow) ?? true;
@@ -383,6 +387,9 @@ class _ProfileScreenState extends State<ProfileScreen>
         break;
       case kNotifChestPref:
         PbDataService().updateUserProfile(uid, chestPushBody(value));
+        break;
+      case kNotifPlacePref:
+        PbDataService().updateUserProfile(uid, placePushBody(value));
         break;
     }
   }
@@ -4255,6 +4262,23 @@ class _ProfileScreenState extends State<ProfileScreen>
                   onTap: () {
                     setModal(() => _notifChest = !_notifChest);
                     _saveNotifPref(kNotifChestPref, _notifChest);
+                  },
+                ),
+                SettingsRow(
+                  key: const ValueKey('notif-place'),
+                  icon: Icons.location_on_rounded,
+                  title: trKey('wp.notifPlace'),
+                  subtitle: trKey('wp.notifPlaceSub'),
+                  trailing: Switch(
+                    value: _notifPlace,
+                    onChanged: (v) {
+                      setModal(() => _notifPlace = v);
+                      _saveNotifPref(kNotifPlacePref, v);
+                    },
+                  ),
+                  onTap: () {
+                    setModal(() => _notifPlace = !_notifPlace);
+                    _saveNotifPref(kNotifPlacePref, _notifPlace);
                   },
                 ),
                 // Постоянный счётчик «дней вместе» — локальное уведомление,

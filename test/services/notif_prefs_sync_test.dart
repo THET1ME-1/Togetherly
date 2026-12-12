@@ -51,6 +51,14 @@ void main() {
       expect(chestPushBody(null), {'notifChestOff': false});
     });
 
+    // «Партнёр в вашем месте» (TOG-7): колонка тоже перевёрнута.
+    test('место: не трогал — пуш нужен, выключил — молчит, поле в белом списке', () {
+      expect(placePushBody(null), {'notifPlaceOff': false});
+      expect(placePushBody(false), {'notifPlaceOff': true});
+      final pb = File('lib/services/pb_data_service.dart').readAsStringSync();
+      expect(pb.contains("put('notifPlaceOff', 'notif_place_off')"), isTrue);
+    });
+
     test('выключил — сервер молчит', () {
       expect(chestPushBody(false), {'notifChestOff': true});
       expect(chestPushBody(true), {'notifChestOff': false});

@@ -572,6 +572,74 @@
    }
   },
   {
+   "kind": "place_arrive",
+   "lang": "ru",
+   "ctx": {
+    "from_name": "Алина",
+    "title": "Алина в вашем месте",
+    "body": "«Первое свидание» · Кофейня на Пушкина",
+    "photo": "pb://media/r9/p.webp",
+    "group_id": "g1",
+    "from_uid": "u1"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "place_arrive",
+    "failed": "Не отправилось, открой приложение",
+    "group": "g1",
+    "kicker": "Совместная карта · Алина",
+    "title": "Алина в вашем месте",
+    "body": "«Первое свидание» · Кофейня на Пушкина",
+    "tone": "memory",
+    "art": {
+     "url": "https://togetherly.day/api/files/media/r9/p.webp?thumb=400x400",
+     "auth": true
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Открыть",
+      "link": "loveapp://open/map"
+     }
+    ],
+    "link": "loveapp://open/map",
+    "person": {
+     "uid": "u1",
+     "name": "Алина",
+     "avatar": "",
+     "frame": "",
+     "frame_hole": 31
+    }
+   }
+  },
+  {
+   "kind": "place_arrive",
+   "lang": "de",
+   "ctx": {
+    "from_name": "Alina"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "place_arrive",
+    "failed": "Nicht gesendet, öffne die App",
+    "kicker": "Gemeinsame Karte · Alina",
+    "title": "Alina ist an eurem Ort",
+    "body": "Ein Ort aus euren Erinnerungen",
+    "tone": "memory",
+    "art": {
+     "app": true
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Öffnen",
+      "link": "loveapp://open/map"
+     }
+    ],
+    "link": "loveapp://open/map"
+   }
+  },
+  {
    "kind": "gift",
    "lang": "pt",
    "ctx": {

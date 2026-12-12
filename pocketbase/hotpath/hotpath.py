@@ -61,6 +61,7 @@ from fastapi import FastAPI, Request
 from starlette.requests import ClientDisconnect
 import movies
 import date_rules
+import place_arrivals
 import push_cover
 import restore_keys
 from push_texts import пуш
@@ -1291,6 +1292,126 @@ async def _wake_channel(channel: str, author_uid: str, catch_up: bool = False) -
     await _wake_targets(targets, "widgets", wake_again)
 
 
+# ── «Пришла в наше место» (TOG-7, 12.12.2026) ───────────────────────────────
+#
+# Точка партнёра пишется раз в 2 минуты, пока включён показ места. Каждая
+# проверяется по местам воспоминаний пары (`place_arrivals.py`): пришла в
+# место — второму пуш с фото той записи. Состояние «где сейчас и о чём уже
+# говорили» — `place_presence` (Postgres), места пары — кэш на 10 минут,
+# сбрасывается, когда воспоминания меняются.
+
+_МЕСТА_ЖИВУТ_С = 600
+_места_кэш: dict[str, tuple[float, list]] = {}
+
+
+def _json_поле(значение) -> dict:
+    if isinstance(значение, dict):
+        return значение
+    try:
+        out = json.loads(значение or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
+async def _места_пары(group_id: str) -> list:
+    сейчас = time.time()
+    hit = _места_кэш.get(group_id)
+    if hit and hit[0] > сейчас:
+        return hit[1]
+    rows = await pg.fetch(
+        "SELECT id, data, created_at FROM memories WHERE group_id = $1 "
+        "AND NOT coalesce(deleted, false) AND data ? 'latitude'", group_id)
+    места = place_arrivals.места_из_воспоминаний(
+        [(r["id"], _json_поле(r["data"]), r["created_at"]) for r in rows], int(сейчас * 1000))
+    if len(_места_кэш) > 5000:
+        _места_кэш.clear()
+    _места_кэш[group_id] = (сейчас + _МЕСТА_ЖИВУТ_С, места)
+    return места
+
+
+def _место_выключено(uid: str) -> bool:
+    """`users.notif_place_off` — выключатель в приложении. Колонка
+    перевёрнута (ноль — присылать), а пока её нет — присылаем."""
+    try:
+        row = lite.execute("SELECT notif_place_off FROM users WHERE id = ?", (uid,)).fetchone()
+    except Exception:
+        return False
+    return bool(row and row[0])
+
+
+async def _место_пары(rec: dict) -> None:
+    """Новая точка человека: не пришёл ли он в место из воспоминаний пары."""
+    uid = rec.get("user_uid") or ""
+    канал = rec.get("channel") or ""
+    второй = _второй_из_канала(канал, uid)
+    if not второй:
+        return
+    точка = _json_поле(rec.get("data"))
+    сейчас = time.time()
+    общие = (await _группы_человека(uid, сейчас)) & (await _группы_человека(второй, сейчас))
+    if not общие:
+        return
+    group_id = sorted(общие)[0]
+    места = await _места_пары(group_id)
+    if not места:
+        return
+    row = await pg.fetchrow("SELECT state FROM place_presence WHERE uid = $1", uid)
+    было = _json_поле(row["state"]) if row else {}
+    теперь = int(сейчас * 1000)
+    стало, место = place_arrivals.решить(было, точка, места, теперь)
+    if стало != было:
+        await pg.execute(
+            "INSERT INTO place_presence (uid, group_id, state, updated) VALUES ($1, $2, $3::jsonb, now()) "
+            "ON CONFLICT (uid) DO UPDATE SET group_id = $2, state = $3::jsonb, updated = now()",
+            uid, group_id, json.dumps(стало))
+    if место is None:
+        return
+    # Вы оба на месте — говорить не о чем.
+    у_второго = await pg.fetchrow(
+        "SELECT data FROM live_location WHERE channel = $1 AND user_uid = $2", канал, второй)
+    if у_второго and place_arrivals.вместе(точка, _json_поле(у_второго["data"]), теперь):
+        return
+    if await asyncio.to_thread(_место_выключено, второй):
+        return
+
+    запись = await pg.fetchrow("SELECT * FROM memories WHERE id = $1", место["id"])
+    память = _record_json("memories", запись) if запись else {}
+    автор = await asyncio.to_thread(_автор_для_обложки, uid)
+    имя = (автор.get("from_name") or "").strip()
+    название = место["title"]
+    где = место["place"]
+    текст = (f"«{название}» · {где}" if название and где else (где or название))
+    заголовок = lambda язык: пуш("place_title", язык).replace("{name}", имя or пуш("partner", язык))
+
+    # Второму в приложении — сразу, каналом пары: своё уведомление.
+    if CENT_KEY:
+        try:
+            await cent_client.post(
+                "/publish",
+                json={"channel": "pair:" + group_id,
+                      "data": {"event": "create", "collection": "place_arrivals",
+                               "record": {"id": _new_id(), "group_id": group_id, "from_uid": uid,
+                                          "memory_id": место["id"], "text": текст}}},
+                headers={"X-API-Key": CENT_KEY},
+            )
+        except httpx.HTTPError:
+            pass
+    await _notify_group(
+        group_id, uid, заголовок, lambda язык: текст or пуш("place_body", язык), "place_arrive",
+        only_uid=второй,
+        cover=lambda язык: {**(push_cover.memory_ctx(память, имя) if память else {}),
+                            "title": заголовок(язык), "body": текст})
+
+
+async def _место_пары_тихо(rec: dict) -> None:
+    """Сбой проверки места не должен ронять запись точки и пробуждение."""
+    try:
+        await _место_пары(rec)
+    except Exception as e:
+        log.warning("place arrival %s: %s", rec.get("user_uid"), e)
+
+
 # Вид уведомления → колонка выключателя в users. Пустое поле означает
 # «включено»: у старых аккаунтов этих колонок нет вовсе, и молчать им нельзя.
 ВЫКЛЮЧАТЕЛИ = {
@@ -1738,6 +1859,7 @@ async def _after_create(col: str, rec: dict) -> None:
                     or attachments_cover_photo(rec.get("attachments")) or "",
                     "peaks": (rec.get("voice_peaks") or "") if rec.get("voice_url") else ""})
     elif kind == "memory":
+        _места_кэш.pop(rec.get("group_id") or "", None)
         if not rec.get("deleted"):
             _count(rec.get("group_id") or "", +1, field="memories_count")
             имя = rec.get("author_name") or ""
@@ -1751,6 +1873,7 @@ async def _after_create(col: str, rec: dict) -> None:
         await _wake_group(rec.get("group_id") or "", rec.get("user_uid") or "")
     elif kind == "location":
         await _wake_channel(rec.get("channel") or "", rec.get("user_uid") or "")
+        await _место_пары_тихо(rec)
     elif kind == "date":
         await _дата_добавлена(rec)
     elif kind == "mood":
@@ -1795,7 +1918,12 @@ async def _after_update(col: str, rec: dict) -> None:
     # из пары, частоту держит `_wake_targets`.
     if kind == "location":
         await _wake_channel(rec.get("channel") or "", rec.get("user_uid") or "")
+        await _место_пары_тихо(rec)
         return
+
+    # Воспоминание поправили (могли поставить место) — места пары заново.
+    if kind == "memory":
+        _места_кэш.pop(rec.get("group_id") or "", None)
 
     # Дату поправили (день, повтор, напоминания) — будильники ставятся заново.
     if kind == "date":
@@ -1837,6 +1965,7 @@ def _after_delete(col: str, rec: dict) -> None:
         _count(rec.get("group_id") or "", -1)
     elif kind == "memory":
         _count(rec.get("group_id") or "", -1, field="memories_count")
+        _места_кэш.pop(rec.get("group_id") or "", None)
     elif kind == "date":
         asyncio.get_running_loop().create_task(_даты_снять(rec.get("id") or ""))
 

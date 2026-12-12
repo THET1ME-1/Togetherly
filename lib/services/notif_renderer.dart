@@ -37,8 +37,8 @@ class NotifRenderer {
     'plusgift', 'plus', 'pair_reset', 'pair_reset_own', 'security', 'date_remind', 'evening', 'chest',
     // Зов в совместную ленту и значок в подарок.
     'reels', 'badge',
-    // Просьба показать место на совместной карте.
-    'live_ask',
+    // Совместная карта: просьба показать место и «партнёр в вашем месте».
+    'live_ask', 'place_arrive',
     // Свои уведомления по расписанию.
     'capsule', 'celebration', 'mascot_miss', 'invite', 'days',
   ];

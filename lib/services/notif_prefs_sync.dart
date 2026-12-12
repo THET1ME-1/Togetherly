@@ -31,6 +31,7 @@ class NotifPrefsSync {
       await PbDataService().updateUserProfile(uid, {
         ...notifPrefsBody(stored),
         ...chestPushBody(prefs.getBool(kNotifChestPref)),
+        ...placePushBody(prefs.getBool(kNotifPlacePref)),
         // Вечернее напоминание: только метка сборки и пояс. Выбор человека
         // уходит после его действия, иначе этот телефон затирал бы выбор,
         // сделанный на другом (см. [reconcileEveningReminder]).
@@ -204,6 +205,13 @@ const String kNotifChestPref = 'notif_chest';
 
 Map<String, dynamic> chestPushBody(bool? stored) =>
     {'notifChestOff': !(stored ?? true)};
+
+/// Пуш «Партнёр в вашем месте» (TOG-7, совместная карта; hotpath
+/// `_место_пары`). Колонка тоже перевёрнута — `notif_place_off`.
+const String kNotifPlacePref = 'notif_place';
+
+Map<String, dynamic> placePushBody(bool? stored) =>
+    {'notifPlaceOff': !(stored ?? true)};
 
 /// Вечернее напоминание (TOG-113, `pocketbase/evening_reminder_push.py`):
 /// отметить настроение и выполнить задание дня, если за день не сделано.
