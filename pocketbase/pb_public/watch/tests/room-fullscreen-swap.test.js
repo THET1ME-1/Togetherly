@@ -13,12 +13,13 @@ const { chromium } = require('/home/alelx/.hermes/hermes-agent/node_modules/play
 
 // BASE=http://127.0.0.1:8000/watch/room/ — прогон по локальным файлам до выкладки.
 const base = process.env.BASE || 'https://togetherly.day/watch/room/';
-const ROOM = 'fscin1test';
-
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
 
 (async () => {
+  // Свежая комната: постоянный код сервер не знает, и тест упирался в дверь
+  // «такой комнаты нет» (12.12.2026).
+  const ROOM = (await (await fetch('https://togetherly.day/api/watch/new', { method: 'POST' })).json()).room;
   const browser = await chromium.launch();
   let ok = true;
   const check = (name, cond, extra = '') => {

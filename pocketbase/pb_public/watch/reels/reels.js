@@ -427,10 +427,19 @@
     const saved = localStorage.getItem(VOLUME_KEY);
     if (saved !== null && Number(saved) >= 0 && Number(saved) <= 100) volLevel = Number(saved);
   } catch (_) { /* хранилище закрыто — живём на 100 */ }
-  function videoGain() { return (volLevel / 100) * (volLevel / 100); }
+  /** Уровень с ползунка — только когда ползунок можно достать. Иначе 100%:
+   *  убавленное в комнате не должно тихо глушить ленту, где вернуть громкость
+   *  нечем (колонка звонка скрыта, пока приложение не ответило). */
+  function videoGain() {
+    if (!el || !el.voice || el.voice.hidden) return 1;
+    return (volLevel / 100) * (volLevel / 100);
+  }
   /** Текущий ролик принимает громкость: на iPhone встроенным плеерам её
    *  задаёт только система, у TikTok и Дзена команды нет. */
   const volumeWorks = () => !IOS && !!(cards.cur && cards.cur.api && cards.cur.api.volume);
+  /** Показать кнопку и строки по текущему ролику и звонку; ставит wireVolume,
+   *  зовёт wake() при смене ролика. */
+  let volRefresh = () => {};
 
   function wireVolume() {
     const btn = $('.rl-vol', el.voice);
@@ -445,9 +454,19 @@
     paint(voiceIn);
 
     const close = () => { mix.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+    // Кнопка видна, когда есть что крутить: ролик принимает громкость или идёт
+    // разговор у сборки, которая знает про громкость голоса (`voiceVolume`).
+    let voiceReady = false;
+    volRefresh = () => {
+      const video = volumeWorks();
+      $('.rl-mix__video', mix).hidden = !video;
+      $('.rl-mix__voice', mix).hidden = !voiceReady;
+      btn.hidden = !video && !voiceReady;
+      if (btn.hidden) close();
+    };
     btn.addEventListener('click', () => {
       if (!mix.hidden) { close(); return; }
-      $('.rl-mix__video', mix).hidden = !volumeWorks();
+      volRefresh();
       mix.hidden = false;
       btn.setAttribute('aria-expanded', 'true');
     });
@@ -470,15 +489,16 @@
       P.voice.say('volume', { value: Number(voiceIn.value) / 100 });
     });
 
-    // Кнопка — только в разговоре и только у сборки, которая знает про
-    // громкость голоса (`voiceVolume` в состоянии): у старых она двигала бы
-    // пустоту.
+    // Строка голоса — только в разговоре и только у сборки, которая знает про
+    // громкость голоса: у старых она двигала бы пустоту.
     P.voice.onState((data) => {
       const s = data || {};
-      const ready = s.state === 'live' && typeof s.voiceVolume === 'number';
-      btn.hidden = !ready;
-      if (!ready) { close(); return; }
-      if (document.activeElement !== voiceIn) {
+      voiceReady = s.state === 'live' && typeof s.voiceVolume === 'number';
+      volRefresh();
+      // Колонка только что показалась — ролик, игравший на 100%, встаёт на
+      // выбранный уровень.
+      if (!S.wantMuted && volumeWorks()) { try { cards.cur.api.volume(videoGain()); } catch (_) {} }
+      if (voiceReady && document.activeElement !== voiceIn) {
         voiceIn.value = String(Math.round(s.voiceVolume * 100));
         paint(voiceIn);
       }
@@ -1225,6 +1245,8 @@
       card.api.play();
     } catch (_) {}
     checkSound(card);
+    // У нового ролика своя площадка: строка «Видео» есть не у всех.
+    volRefresh();
   }
 
   // Уход ролика начинается со скорости пальца и мягко тормозит; возврат на

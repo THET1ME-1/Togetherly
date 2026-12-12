@@ -90,6 +90,7 @@ const shown = (page, sel) => page.evaluate((s) => {
   await ctx.route('https://vk.com/video_ext.php*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: VK_STUB }));
   await ctx.addInitScript(({ token, feed }) => {
     window.__togetherlyAuth = { token, name: 'Аня' };
+    try { localStorage.setItem('watch-volume', '20'); } catch (_) {}
     window.__calls = [];
     window.__echo = [];
     addEventListener('message', (e) => { if (e.data && e.data.echo) window.__echo.push(e.data.echo); });
@@ -106,10 +107,22 @@ const shown = (page, sel) => page.evaluate((s) => {
   await page.waitForTimeout(9000);
 
   check('ролик VK играет', await page.evaluate(() => !!document.querySelector('.rl-card.is-cur iframe')));
-  await page.evaluate(() => window.watchVoiceState({ state: 'off', micOn: true, speakerOn: true, voiceVolume: 1 }));
-  check('без разговора кнопки громкости нет', !(await shown(page, '.rl-vol')));
+  // В комнате убавили видео до 20%. Пока приложение не ответило, колонки
+  // звонка нет, а с ней и ползунка: лента не должна тихо играть на 4%.
+  const before = (await page.evaluate(() => window.__echo)).filter((m) => m.method === 'set_volume');
+  check('без ползунка уровень из комнаты не применяется', before.every((m) => m.volume === 1), JSON.stringify(before));
+
+  await page.evaluate(() => window.watchVoiceState({ state: 'off', micOn: true, speakerOn: true }));
+  check('без разговора кнопка есть: ролик принимает громкость', await shown(page, '.rl-vol'));
+  const applied = (await page.evaluate(() => window.__echo)).filter((m) => m.method === 'set_volume').pop();
+  check('колонка появилась — ролик встал на свой уровень', applied && Math.abs(applied.volume - 0.04) < 0.001, JSON.stringify(applied));
+  await page.click('.rl-vol');
+  check('без разговора строки голоса нет', await shown(page, '.rl-mix__video input') && !(await shown(page, '.rl-mix__voice input')));
+  await page.click('.rl-vol');
   await page.evaluate(() => window.watchVoiceState({ state: 'live', micOn: true, speakerOn: true }));
-  check('старая сборка в разговоре: кнопки нет', !(await shown(page, '.rl-vol')));
+  await page.click('.rl-vol');
+  check('старая сборка в разговоре: строки голоса нет', !(await shown(page, '.rl-mix__voice input')));
+  await page.click('.rl-vol');
 
   await page.evaluate(() => window.watchVoiceState({ state: 'live', micOn: true, speakerOn: true, voiceVolume: 1 }));
   check('новая сборка в разговоре: кнопка есть', await shown(page, '.rl-vol'));
@@ -146,7 +159,8 @@ const shown = (page, sel) => page.evaluate((s) => {
   check('касание мимо закрывает панель', !(await shown(page, '.rl-mix')));
 
   await page.evaluate(() => window.watchVoiceState({ state: 'off', micOn: true, speakerOn: true, voiceVolume: 0.6 }));
-  check('разговор кончился — кнопка ушла', !(await shown(page, '.rl-vol')));
+  await page.click('.rl-vol');
+  check('разговор кончился — строка голоса ушла', !(await shown(page, '.rl-mix__voice input')));
 
   await browser.close();
   srv.close();

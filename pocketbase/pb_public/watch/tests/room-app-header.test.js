@@ -53,12 +53,14 @@ function serve() {
   let bad = 0;
   for (const w of [320, 360, 393, 412]) {
     for (const calling of [false, true]) {
-      for (const theme of ['light', 'dark']) {
+      // Новогодний вид прячет кнопку темы (ny.css), обычный — показывает:
+      // проверяем оба, иначе после 15 января шапка могла бы не влезть.
+      for (const [theme, ny] of [['light', '1'], ['dark', '1'], ['light', '0'], ['dark', '0']]) {
         const ctx = await b.newContext({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2 });
         // Наружу не ходим: шапке сокет не нужен, а чужие скрипты тянут время.
         await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => (base.includes('127.0.0.1') ? r.abort() : r.continue()));
         const p = await ctx.newPage();
-        await p.goto(base + '/watch/room/#2x4vhuku');
+        await p.goto(base + '/watch/room/?ny=' + ny + '#2x4vhuku');
         await p.waitForTimeout(400);
         const r = await p.evaluate(({ theme, calling }) => {
           document.documentElement.dataset.theme = theme;
@@ -83,7 +85,12 @@ function serve() {
             return s.display !== 'none' && !e.hidden && e.getBoundingClientRect().width > 0;
           });
           const rects = kids.map((e) => e.getBoundingClientRect());
-          const small = kids.filter((e) => e.tagName === 'BUTTON' && e.getBoundingClientRect().height < 40).map((e) => e.id);
+          // Палец промахивается и по узкой кнопке, не только по низкой: с
+          // громкостью в шапке семь элементов, и ужать могло по ширине.
+          const small = kids.filter((e) => {
+            const b = e.getBoundingClientRect();
+            return e.tagName === 'BUTTON' && (b.height < 40 || b.width < 40);
+          }).map((e) => e.id);
           const code = document.querySelector('#code');
           return {
             left: Math.round(Math.min(...rects.map((x) => x.left))),
@@ -99,7 +106,7 @@ function serve() {
         if (r.small.length) problems.push(`кнопки ниже 40 точек: ${r.small.join(', ')}`);
         if (r.codeCut) problems.push('код комнаты обрезан');
         if (!r.fold) problems.push('нет кнопки «свернуть»');
-        const label = `${w} ${calling ? 'звонок' : 'без звонка'} ${theme}`;
+        const label = `${w} ${calling ? 'звонок' : 'без звонка'} ${theme}${ny === '1' ? ' ny' : ''}`;
         if (problems.length) {
           bad++;
           console.log(`✗ ${label}: ${problems.join('; ')}`);
@@ -108,7 +115,7 @@ function serve() {
         }
         if (shots && theme === 'light') {
           fs.mkdirSync(shots, { recursive: true });
-          await p.screenshot({ path: path.join(shots, `top-${w}-${calling ? 'call' : 'idle'}.png`), clip: { x: 0, y: 0, width: w, height: 80 } });
+          await p.screenshot({ path: path.join(shots, `top-${w}-${calling ? 'call' : 'idle'}-ny${ny}.png`), clip: { x: 0, y: 0, width: w, height: 80 } });
         }
         await ctx.close();
       }

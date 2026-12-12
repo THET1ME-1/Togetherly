@@ -380,6 +380,8 @@ body.reels.typing .rl-rail, body.reels.rl-kb .rl-rail { display: none; }
    остаются микрофон и отбой, иначе она упирается в столбик. */
 @media (max-height: 420px) and (max-width: 559px) {
   .rl-voice .rl-vwho, .rl-voice .rl-vtime { display: none !important; }
+  /* Громкость тоже: третья кнопка роняла капсулу на столбик реакций. */
+  .rl-voice .rl-vol, .rl-mix { display: none !important; }
 }
 /* Низкий и широкий: капсула разговора встаёт строкой, а не растёт вниз. */
 @media (max-height: 560px) and (min-width: 560px) {

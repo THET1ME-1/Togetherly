@@ -1088,12 +1088,16 @@
       const v = state.player && state.player.video;
       if (!v) return false;
       // На iPhone `volume` только для чтения: присвоение молча не держится.
-      const was = v.volume;
-      const probe = was === 1 ? 0.5 : 1;
-      v.volume = probe;
-      const works = v.volume === probe;
-      v.volume = was;
-      return works;
+      // Пробуем один раз на элемент: проверка зовётся на каждое состояние
+      // звонка, и пробная громкость могла проскочить в звук.
+      if (typeof v.volumeWorks !== 'boolean') {
+        const was = v.volume;
+        const probe = was === 1 ? 0.5 : 1;
+        v.volume = probe;
+        v.volumeWorks = v.volume === probe;
+        v.volume = was;
+      }
+      return v.volumeWorks;
     }
     if (IOS) return false;
     if (state.kind === 'youtube') return !!(state.player && state.player.setVolume);
