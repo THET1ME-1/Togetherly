@@ -1,0 +1,167 @@
+"""Вложения сообщений чата (скрепка, 12.12.2026).
+
+Колонка `chat_messages.attachments` (jsonb) хранит объект
+`{"items": [...], "auto": bool}`; `auto` — текст сообщения поставлен
+заглушкой «Фото» для старых сборок. Здесь — чистые функции без сети:
+проверка того, что прислал телефон, текст пуша без подписи, обложка пуша и
+файлы, которые надо убрать вместе с удалённым сообщением.
+
+Зеркало модели — lib/models/chat_attachment.dart.
+"""
+
+import json
+import re
+
+from push_texts import пуш
+
+ВИДЫ = {"photo", "video", "file", "audio", "song", "place", "live"}
+ПЛИТКИ = {"photo", "video"}
+ПЛИТОК_МАКС = 10
+ВСЕГО_МАКС = 20
+
+# Поля и их тип: s — строка, i — целое, f — дробное.
+ПОЛЯ = {
+    "kind": "s", "url": "s", "thumb": "s", "blur": "s", "w": "i", "h": "i",
+    "ms": "i", "size": "i", "name": "s", "mime": "s", "title": "s", "artist": "s",
+    "cover": "s", "link": "s", "preview": "s", "lat": "f", "lng": "f", "addr": "s",
+    "until": "i",
+}
+СТРОКА_МАКС = 2000
+РАЗМЫТОЕ_МАКС = 4096
+
+# Файлы пары — только из нашего хранилища: чужой адрес партнёр открыл бы
+# мимо проверки прав, а голая ссылка наружу сделала бы из чата способ
+# подсунуть что угодно. Песня и её обложка — внешние, это ссылки сервисов.
+_НАШ = re.compile(r"^pb://media/([a-z0-9]{15})/[A-Za-z0-9_.\-]{1,200}$")
+_ФАЙЛОВЫЕ = ("url", "thumb")
+
+
+def _вложение(сырое) -> dict | None:
+    if not isinstance(сырое, dict):
+        return None
+    вид = сырое.get("kind")
+    if вид not in ВИДЫ:
+        return None
+    out: dict = {}
+    for поле, тип in ПОЛЯ.items():
+        if поле not in сырое or сырое[поле] in (None, ""):
+            continue
+        v = сырое[поле]
+        if тип == "s":
+            if not isinstance(v, str):
+                return None
+            предел = РАЗМЫТОЕ_МАКС if поле == "blur" else СТРОКА_МАКС
+            if len(v) > предел:
+                return None
+        elif тип == "i":
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                return None
+            v = int(v)
+        else:
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                return None
+            v = float(v)
+        out[поле] = v
+    if вид not in ("song",):
+        for поле in _ФАЙЛОВЫЕ:
+            if поле in out and not _НАШ.match(out[поле]):
+                return None
+    return out
+
+
+def valid_attachments(сырое) -> dict | None:
+    """Что записать в колонку, или None — отказ (400).
+
+    Пусто — пустой список. Лишние ключи вложения отбрасываются, незнакомый
+    вид, больше 10 плиток или чужая ссылка на файл — отказ целиком.
+    """
+    if сырое is None or сырое == "":
+        return {"items": []}
+    if isinstance(сырое, str):
+        try:
+            сырое = json.loads(сырое)
+        except ValueError:
+            return None
+    if isinstance(сырое, list):
+        сырое = {"items": сырое}
+    if not isinstance(сырое, dict) or not isinstance(сырое.get("items", []), list):
+        return None
+    items = []
+    плиток = 0
+    for e in сырое.get("items", []):
+        a = _вложение(e)
+        if a is None:
+            return None
+        if a["kind"] in ПЛИТКИ:
+            плиток += 1
+        items.append(a)
+    if плиток > ПЛИТОК_МАКС or len(items) > ВСЕГО_МАКС:
+        return None
+    out: dict = {"items": items}
+    if сырое.get("auto") is True and items:
+        out["auto"] = True
+    return out
+
+
+def _список(вложения) -> list:
+    if isinstance(вложения, str):
+        try:
+            вложения = json.loads(вложения)
+        except ValueError:
+            return []
+    if isinstance(вложения, dict):
+        вложения = вложения.get("items")
+    return [a for a in (вложения or []) if isinstance(a, dict)]
+
+
+def attachments_push_text(вложения, язык: str = "") -> str:
+    """Текст пуша, когда подписи нет: «Фото», «Альбом · 3», «Файл: …»."""
+    items = _список(вложения)
+    if not items:
+        return ""
+    плитки = [a for a in items if a.get("kind") in ПЛИТКИ]
+    if len(плитки) > 1:
+        return пуш("att_album", язык, count=str(len(плитки)))
+    a = items[0]
+    вид = a.get("kind")
+    if вид == "photo":
+        return пуш("att_photo", язык)
+    if вид == "video":
+        return пуш("att_video", язык)
+    if вид == "file":
+        return пуш("att_file", язык, name=a.get("name") or "")
+    if вид == "audio":
+        return пуш("att_audio", язык, name=a.get("title") or a.get("name") or "")
+    if вид == "song":
+        title = a.get("title") or ""
+        if a.get("artist"):
+            title = f"{title} — {a['artist']}"
+        return пуш("att_song", язык, title=title)
+    if вид == "place":
+        if a.get("title"):
+            return пуш("att_place", язык, title=a["title"])
+        return пуш("att_place_bare", язык)
+    if вид == "live":
+        return пуш("att_live", язык)
+    return ""
+
+
+def attachments_cover_photo(вложения) -> str:
+    """Картинка для обложки пуша: миниатюра первой плитки."""
+    for a in _список(вложения):
+        if a.get("kind") in ПЛИТКИ:
+            return a.get("thumb") or (a.get("url") if a.get("kind") == "photo" else "") or ""
+    return ""
+
+
+def attachments_media_ids(вложения) -> list[str]:
+    """Номера записей `media`, которые уходят вместе с сообщением."""
+    out: list[str] = []
+    for a in _список(вложения):
+        if a.get("kind") == "song":
+            continue
+        for поле in _ФАЙЛОВЫЕ:
+            m = _НАШ.match(a.get(поле) or "")
+            if m and m.group(1) not in out:
+                out.append(m.group(1))
+    return out

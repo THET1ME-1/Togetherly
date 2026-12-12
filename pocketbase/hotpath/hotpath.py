@@ -63,6 +63,8 @@ import date_rules
 import push_cover
 import restore_keys
 from push_texts import пуш
+from chat_attachments import (attachments_cover_photo, attachments_media_ids,
+                              attachments_push_text, valid_attachments)
 from fastapi.responses import (ORJSONResponse, JSONResponse, Response,
                                FileResponse)
 from sqlite_read import FieldsCache, ReadyCache, build_get, build_list, meta_first, serialize
@@ -186,6 +188,9 @@ COLLECTIONS = {
             "call_ms": "num",
             # Закреплено (06.11.2026): когда, epoch-ms (0 — нет), и кем.
             "pinned_at": "num", "pinned_by": "text",
+            # Скрепка (12.12.2026): {"items": [...], "auto": bool},
+            # chat_attachments.py. NULL — сообщение без вложений.
+            "attachments": "json",
         },
         # Сообщение «к утру» (28.09.2026): пока deliver_at в будущем, его видит
         # только автор, партнёру оно не рассылается и пуш не уходит. Выпускает
@@ -1654,6 +1659,14 @@ def _miss_you_push_text(вайб_текст: str | None, язык: str = "") -> 
 
 def _chat_push_text(rec: dict, язык: str = "") -> str:
     text = (rec.get("text") or "").strip()
+    вложения = rec.get("attachments")
+    авто = isinstance(вложения, dict) and вложения.get("auto") is True
+    if вложения and (авто or not text):
+        # Заглушку «Фото» автор поставил на своём языке — получателю пишем на
+        # его. Подпись человека — как есть.
+        о_вложениях = attachments_push_text(вложения, язык)
+        if о_вложениях:
+            return о_вложениях
     if text:
         return text[:117] + "…" if len(text) > 120 else text
     if rec.get("note_url"):
@@ -1715,7 +1728,9 @@ async def _after_create(col: str, rec: dict) -> None:
                     "from_uid": rec.get("user_uid") or "", "ts": rec.get("ts") or 0,
                     # Кружок видеосообщения — его кадр картинкой в истории,
                     # голосовое — волной (`voice_peaks`, 40 цифр).
-                    "photo": rec.get("note_thumb") or "",
+                    # Альбом — миниатюра первого кадра.
+                    "photo": rec.get("note_thumb")
+                    or attachments_cover_photo(rec.get("attachments")) or "",
                     "peaks": (rec.get("voice_peaks") or "") if rec.get("voice_url") else ""})
     elif kind == "memory":
         if not rec.get("deleted"):
@@ -5300,6 +5315,13 @@ async def create_record(col: str, request: Request):
     except Exception:
         return _err(400, "Failed to create record.")
 
+    if col == "chat_messages" and "attachments" in body:
+        # Вложения скрепки: только наши файлы, не больше 10 плиток.
+        проверенные = valid_attachments(body["attachments"])
+        if проверенные is None:
+            return _err(400, "Failed to create record.")
+        body["attachments"] = проверенные if проверенные["items"] else None
+
     scope = meta.get("scope", "group")
     if scope in ("group", "own_or_shared"):
         groups = await _догнать_пары(uid, groups, body.get("group_id"))
@@ -5497,6 +5519,22 @@ async def update_record(col: str, rid: str, request: Request):
                 if f not in ЧАТ_ЧУЖОЕ_МОЖНО:
                     return _err(403, "only the author can edit this message")
 
+    # Вложения скрепки. Удалённое сообщение уносит свои файлы с сервера у
+    # обоих: удаления «только у себя» в чате пары нет.
+    файлы_на_удаление: list[str] = []
+    if col == "chat_messages":
+        if body.get("deleted") is True:
+            async with pg.acquire() as c:
+                прежние = await c.fetchval(
+                    "SELECT attachments FROM chat_messages WHERE id = $1", rid)
+            файлы_на_удаление = attachments_media_ids(прежние)
+            body["attachments"] = None
+        elif "attachments" in body:
+            проверенные = valid_attachments(body["attachments"])
+            if проверенные is None:
+                return _err(400, "Failed to update record.")
+            body["attachments"] = проверенные if проверенные["items"] else None
+
     # Страж желаний (перенос wishes_guard.pb.js): не-автор только ставит
     # отметку «сбылось», остальное в чужом желании правит автор.
     if meta["guard"] == "wishes":
@@ -5590,6 +5628,9 @@ async def update_record(col: str, rid: str, request: Request):
         # Чужое и несуществующее PB прячет одним 404.
         return _err(404, "The requested resource wasn't found.")
     rec = _record_json(col, row)
+    if файлы_на_удаление:
+        asyncio.get_running_loop().create_task(_убрать_файлы_чата(
+            файлы_на_удаление, request.headers.get("authorization", "")))
     if col == "groups" and "members" in body:
         # Состав пары сократили (человек вышел сам, когда серверный роут не
         # ответил) — зеркало и списки групп обязаны догнать сразу, иначе
@@ -5604,6 +5645,26 @@ async def update_record(col: str, rid: str, request: Request):
             asyncio.get_running_loop().create_task(_publish(col, "update", rec))
             asyncio.get_running_loop().create_task(_after_update(col, rec))
     return rec
+
+
+async def _убрать_файлы_чата(номера: list[str], токен: str) -> None:
+    """Удалить записи `media` вложений удалённого сообщения.
+
+    Идёт токеном самого человека: правило `media` пускает автора и пару,
+    чужое PocketBase не отдаст. Не вышло — файл останется сиротой, его
+    подберёт общая уборка сирот (`s3_drop_orphans.py`), сообщение уже удалено.
+    """
+    if not токен or pb_client is None:
+        return
+    for номер in номера:
+        try:
+            r = await pb_client.delete(
+                f"/api/collections/media/records/{номер}",
+                headers={"authorization": токен})
+            if r.status_code not in (204, 404):
+                log.warning("файл вложения %s не удалён: %s", номер, r.status_code)
+        except Exception as e:
+            log.warning("файл вложения %s не удалён: %s", номер, e)
 
 
 async def _наклейка_воспоминания(rid: str, тело: dict, uid: str, groups):

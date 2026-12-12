@@ -37,6 +37,51 @@ English»). Теперь приложение кладёт код языка в 
         "es": "Mensaje", "it": "Messaggio", "pt": "Mensagem", "zh": "消息",
         "uk": "Повідомлення",
     },
+    # Чат: вложения без подписи (скрепка, 12.12.2026). Те же слова, что
+    # заглушки в приложении (`ca.fb*`, lib/l10n/dict/chat_attach.dart).
+    "att_photo": {
+        "ru": "Фото", "en": "Photo", "de": "Foto", "fr": "Photo", "es": "Foto",
+        "it": "Foto", "pt": "Foto", "zh": "照片", "uk": "Фото",
+    },
+    "att_album": {
+        "ru": "Альбом · {count}", "en": "Album · {count}", "de": "Album · {count}",
+        "fr": "Album · {count}", "es": "Álbum · {count}", "it": "Album · {count}",
+        "pt": "Álbum · {count}", "zh": "相册 · {count}", "uk": "Альбом · {count}",
+    },
+    "att_video": {
+        "ru": "Видео", "en": "Video", "de": "Video", "fr": "Vidéo", "es": "Vídeo",
+        "it": "Video", "pt": "Vídeo", "zh": "视频", "uk": "Відео",
+    },
+    "att_file": {
+        "ru": "Файл: {name}", "en": "File: {name}", "de": "Datei: {name}",
+        "fr": "Fichier : {name}", "es": "Archivo: {name}", "it": "File: {name}",
+        "pt": "Arquivo: {name}", "zh": "文件：{name}", "uk": "Файл: {name}",
+    },
+    "att_audio": {
+        "ru": "Аудио: {name}", "en": "Audio: {name}", "de": "Audio: {name}",
+        "fr": "Audio : {name}", "es": "Audio: {name}", "it": "Audio: {name}",
+        "pt": "Áudio: {name}", "zh": "音频：{name}", "uk": "Аудіо: {name}",
+    },
+    "att_song": {
+        "ru": "Песня: {title}", "en": "Song: {title}", "de": "Song: {title}",
+        "fr": "Chanson : {title}", "es": "Canción: {title}", "it": "Canzone: {title}",
+        "pt": "Música: {title}", "zh": "歌曲：{title}", "uk": "Пісня: {title}",
+    },
+    "att_place": {
+        "ru": "Место: {title}", "en": "Place: {title}", "de": "Ort: {title}",
+        "fr": "Lieu : {title}", "es": "Lugar: {title}", "it": "Luogo: {title}",
+        "pt": "Local: {title}", "zh": "位置：{title}", "uk": "Місце: {title}",
+    },
+    "att_place_bare": {
+        "ru": "Место", "en": "Place", "de": "Ort", "fr": "Lieu", "es": "Lugar",
+        "it": "Luogo", "pt": "Local", "zh": "位置", "uk": "Місце",
+    },
+    "att_live": {
+        "ru": "Делюсь, где я", "en": "Sharing where I am", "de": "Teile, wo ich bin",
+        "fr": "Je partage où je suis", "es": "Comparto dónde estoy",
+        "it": "Condivido dove sono", "pt": "Compartilhando onde estou",
+        "zh": "正在共享我的位置", "uk": "Ділюся, де я",
+    },
     # Новое воспоминание: заголовок — имя автора.
     "memory_added": {
         "ru": "Добавил воспоминание", "en": "Added a memory",
