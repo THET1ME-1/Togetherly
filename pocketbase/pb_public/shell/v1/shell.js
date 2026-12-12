@@ -320,6 +320,18 @@
   /* ── шапка ── */
   /* Нижний лист навигации для телефона. Четыре сайта плюс язык в одну строку
      на 393 точках не встают, а прокрутка вбок прячет их насовсем. */
+  /* Лист «Выберите партнёра» по просьбе страницы: ёлка на сайте игр
+     спрашивает, с кем человек вешает игрушку. Пар меньше двух — false. */
+  TG.pickPair = function () {
+    return TG.me().then(function (d) {
+      var pairs = (d && d.pairs) || [];
+      if (pairs.length < 2) return false;
+      var cur = pairOf(pairs, d.pair && d.pair.id);
+      openPairs(pairs, cur && cur.id);
+      return true;
+    });
+  };
+
   function openNav() {
     closeMenu();
     var wrap = el('div', 'tg-menu-wrap tg-nav-wrap');
