@@ -73,6 +73,15 @@ class LiveMapScreen extends StatefulWidget {
   /// «Открыть воспоминание» в карточке места; null — кнопки нет.
   final ValueChanged<Memory>? onOpenMemory;
 
+  /// Подмена точки партнёра в тестах (вместо канала пары).
+  @visibleForTesting
+  static Stream<LivePoint?> Function(String pairId, String partnerUid)? debugPartner;
+
+  /// Без подложки карты: снимкам в тестах (её отрисовщик живёт в фоновом
+  /// изоляте, и снятие экрана роняет тест его отменой).
+  @visibleForTesting
+  static bool debugNoTiles = false;
+
   const LiveMapScreen({
     super.key,
     required this.pairId,
@@ -165,10 +174,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// без точки партнёра (раньше ждали её на весь экран).
   bool get _hasAnything => _me != null || _partner != null || _places.isNotEmpty;
 
+  /// Есть ли партнёр вообще: без пары (`solo`) строки о нём и «Попросить» нет.
+  bool get _hasPartner => widget.partnerUid.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
-    _partnerSub = LiveLocationService.instance.watchPartner(widget.pairId, widget.partnerUid).listen(_onPartner);
+    final watch = LiveMapScreen.debugPartner ?? LiveLocationService.instance.watchPartner;
+    _partnerSub = watch(widget.pairId, widget.partnerUid).listen(_onPartner);
+    LiveLocationService.instance.sharingEnabled.addListener(_onSharingChanged);
     _startMyStream();
     _loadShapes();
     LandShapes.coarse().then((v) => mounted ? setState(() => _land110 = v) : null);
@@ -218,6 +232,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     setState(() {
       _places = places;
       _globeClusters = null;
+      _mapClusterCache = null;
       _summary = summarizePlaces(places, countryOf: (lat, lng) => c?.countryOf(lat, lng));
       _strip = _stripOf(places);
       final sel = _selected;
@@ -245,6 +260,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   void dispose() {
     _partnerSub?.cancel();
     _memSub?.cancel();
+    LiveLocationService.instance.sharingEnabled.removeListener(_onSharingChanged);
     _meFeed?.dispose();
     _decideTimer?.cancel();
     _toastTimer?.cancel();
@@ -302,8 +318,34 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   void _onPartner(LivePoint? p) {
     if (!mounted) return;
-    setState(() => _partner = p);
-    _decide();
+    setState(() {
+      _partner = p;
+      // Партнёр точно не делится — ждать нечего: решаем сразу, а не через
+      // четыре секунды скачком с карты на шар.
+      if (p == null) _waited = true;
+    });
+    _decide(force: p == null);
+  }
+
+  void _onSharingChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool _enabling = false;
+
+  /// «Поделиться» своим местом — тот же путь, что у карточки главной:
+  /// разрешение спрашивает служба показа.
+  Future<void> _enableSharing() async {
+    HapticFeedback.lightImpact();
+    setState(() => _enabling = true);
+    final ok = await LiveLocationService.instance.setSharingEnabled(
+      true,
+      pairId: widget.pairId,
+      partnerUid: widget.partnerUid,
+    );
+    if (!mounted) return;
+    setState(() => _enabling = false);
+    if (!ok) _showToast(LocaleService.current.liveMapPermissionDenied);
   }
 
   /// Четыре секунды ожидания второй точки прошли.
@@ -637,7 +679,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
             onPositionChanged: _onMapMoved,
           ),
           children: [
-            ThemedMapLayer(theme: widget.theme),
+            if (!LiveMapScreen.debugNoTiles) ThemedMapLayer(theme: widget.theme),
             if (_inMap && _places.isNotEmpty)
               MarkerLayer(
                 markers: [
@@ -685,10 +727,17 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// Меньше этого между центрами меток — одна стопка.
   static const double _clusterPx = 52;
 
-  /// Стопки меток на карте под текущий зум.
+  ({double zoom, List<PlaceCluster> clusters})? _mapClusterCache;
+
+  /// Стопки меток на карте под текущий зум: собираются раз на шаг зума
+  /// ([_markerZoom] меняется на четверть), а не на каждой перестройке.
   List<PlaceCluster> _mapClusters() {
+    final cached = _mapClusterCache;
+    if (cached != null && cached.zoom == _markerZoom) return cached.clusters;
     final lat = _me?.latitude ?? (_strip.isEmpty ? 45.0 : _strip.first.center.latitude);
-    return clusterPlaces(_places, meters: mapMetersPerPx(_markerZoom, lat) * _clusterPx);
+    final clusters = clusterPlaces(_places, meters: mapMetersPerPx(_markerZoom, lat) * _clusterPx);
+    _mapClusterCache = (zoom: _markerZoom, clusters: clusters);
+    return clusters;
   }
 
   /// Стопки меток на шаре: пересобираются, когда радиус сдвинулся на 15%, а
@@ -847,8 +896,11 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     );
   }
 
+  /// Верх по макету «Б»: «назад» и плашка «Совместная карта · 12 мест».
+  /// Шар и карта переключаются боковой кнопкой, щипком и двойным касанием.
   Widget _topControls(ColorScheme cs) {
     final s = LocaleService.current;
+    final places = _summary.places;
     return Positioned(
       top: MediaQuery.of(context).padding.top + 12,
       left: 16,
@@ -861,29 +913,48 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
             onTap: () => Navigator.pop(context),
             cs: cs,
           ),
-          const Spacer(),
-          // На узком экране с крупным шрифтом переключатель ужимается, а не
-          // вылезает за край.
-          if (_hasAnything)
-            Flexible(
-              flex: 6,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: AnimatedBuilder(
-                  animation: _mode,
-                  builder: (context, _) => _ModeSwitch(
-                    cs: cs,
-                    globe: _mode.value < .5,
-                    globeLabel: s.liveMapGlobe,
-                    mapLabel: s.liveMapMapMode,
-                    onGlobe: _goGlobe,
-                    onMap: _goMap,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              key: const ValueKey('live-title'),
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              decoration: BoxDecoration(color: cs.surface, borderRadius: BorderRadius.circular(24)),
+              child: Row(
+                children: [
+                  Icon(Icons.public_rounded, color: cs.primary, size: 22),
+                  const SizedBox(width: 10),
+                  // Название и «12 мест» целиком: на узком экране ужимаются
+                  // вместе, одним масштабом, а не обрываются многоточием.
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            s.liveMapTitle,
+                            maxLines: 1,
+                            style: AppFonts.unbounded(size: 15, weight: 700, color: cs.onSurface),
+                          ),
+                          if (places > 0) ...[
+                            const SizedBox(width: 10),
+                            Text(
+                              wpCount('places', places),
+                              maxLines: 1,
+                              style: AppFonts.onest(size: 13, weight: 600, color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
-          const Spacer(),
-          const SizedBox(width: 48),
+          ),
         ],
       ),
     );
@@ -912,6 +983,18 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                 : Column(
                     key: const ValueKey('map'),
                     children: [
+                      // Назад на шар — макет, артборд City.
+                      if (_hasAnything)
+                        _RoundButton(
+                          key: const ValueKey('live-to-globe'),
+                          icon: Icons.public_rounded,
+                          tooltip: s.liveMapGlobe,
+                          onTap: _goGlobe,
+                          cs: cs,
+                          squircle: true,
+                          accent: true,
+                        ),
+                      if (_hasAnything) const SizedBox(height: 8),
                       if (_paired)
                         _RoundButton(
                           icon: Icons.group_rounded,
@@ -980,9 +1063,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _peopleBlock(cs),
+                    ..._peopleRows(cs),
                     if (_strip.isNotEmpty) ...[
-                      const SizedBox(height: 18),
+                      if (_peopleRows(cs).isNotEmpty) const SizedBox(height: 18),
                       _placesBlock(cs),
                     ],
                   ],
@@ -992,9 +1075,48 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     );
   }
 
-  /// Мы сейчас: ждём первые секунды, потом — партнёр на карте или строка
-  /// «не делится местом».
-  Widget _peopleBlock(ColorScheme cs) {
+  /// Мы сейчас: строка партнёра (если пара есть) и, пока я не делюсь,
+  /// «Ты не делишься местом · Поделиться». Пусто — блока нет.
+  List<Widget> _peopleRows(ColorScheme cs) {
+    final sharing = LiveLocationService.instance.sharingEnabled.value;
+    return [
+      if (_hasPartner) _partnerBlock(cs),
+      if (_hasPartner && !sharing) const SizedBox(height: 10),
+      if (!sharing && _hasPartner) _shareMineRow(cs),
+    ];
+  }
+
+  /// Я не делюсь местом: партнёр меня не видит — включить можно прямо здесь.
+  Widget _shareMineRow(ColorScheme cs) {
+    return _ActionRow(
+      key: const ValueKey('live-share-mine'),
+      color: cs.surfaceContainerHigh,
+      lead: Icon(Icons.location_off_rounded, color: cs.onSurfaceVariant, size: 22),
+      text: Text(
+        trKey('wp.youNotSharing').replaceAll('{name}', widget.partnerName),
+        style: AppFonts.onest(size: 14, weight: 500, color: cs.onSurfaceVariant, height: 1.25),
+      ),
+      action:
+          // Светлая: главная кнопка панели — «Попросить» строкой выше.
+          FilledButton.tonal(
+            key: const ValueKey('live-share'),
+            onPressed: _enabling ? null : _enableSharing,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: const StadiumBorder(),
+              backgroundColor: cs.surface,
+              foregroundColor: cs.primary,
+              textStyle: AppFonts.onest(size: 14, weight: 600),
+            ),
+            child: Text(trKey('wp.share')),
+          ),
+    );
+  }
+
+  /// Партнёр: ждём первые секунды, потом — он на карте или строка «не
+  /// делится местом».
+  Widget _partnerBlock(ColorScheme cs) {
     final s = LocaleService.current;
     final me = _me, partner = _partner;
     final fill = widget.theme.fillColor;
@@ -1106,55 +1228,44 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// Партнёр не делится местом: строка с его лицом и «Попросить» — не
   /// заглушка на весь экран.
   Widget _notSharingRow(ColorScheme cs) {
-    final me = _me;
-    return Container(
+    // «Ты на карте» — только когда партнёр правда видит меня (показ включён),
+    // а не когда своя точка есть лишь на этом экране.
+    final sharing = LiveLocationService.instance.sharingEnabled.value;
+    return _ActionRow(
       key: const ValueKey('live-not-sharing'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-      decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(22)),
-      child: Row(
+      color: cs.surfaceContainerHigh,
+      lead: AvatarFace(
+        shape: _partnerShape,
+        size: 40,
+        avatarUrl: widget.partnerAvatarUrl,
+        name: widget.partnerName,
+        fill: cs.secondaryContainer,
+        onFill: cs.onSecondaryContainer,
+      ),
+      text: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AvatarFace(
-            shape: _partnerShape,
-            size: 40,
-            avatarUrl: widget.partnerAvatarUrl,
-            name: widget.partnerName,
-            fill: cs.secondaryContainer,
-            onFill: cs.onSecondaryContainer,
+          Text(
+            trKey('wp.notSharing').replaceAll('{name}', widget.partnerName),
+            style: AppFonts.onest(size: 15, weight: 600, color: cs.onSurface, height: 1.25),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  trKey('wp.notSharing').replaceAll('{name}', widget.partnerName),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.onest(size: 15, weight: 600, color: cs.onSurface, height: 1.25),
-                ),
-                if (me != null)
-                  Text(
-                    trKey('wp.youSharing'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppFonts.onest(size: 13, weight: 500, color: cs.onSurfaceVariant),
-                  ),
-              ],
+          if (sharing)
+            Text(
+              trKey('wp.youSharing'),
+              style: AppFonts.onest(size: 13, weight: 500, color: cs.onSurfaceVariant),
             ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            key: const ValueKey('live-ask'),
-            onPressed: _asking || _asked ? null : _ask,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              shape: const StadiumBorder(),
-              textStyle: AppFonts.onest(size: 14, weight: 600),
-            ),
-            child: _asked ? const Icon(Icons.check_rounded, size: 20) : Text(trKey('wp.ask')),
-          ),
         ],
+      ),
+      action: FilledButton(
+        key: const ValueKey('live-ask'),
+        onPressed: _asking || _asked ? null : _ask,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: const StadiumBorder(),
+          textStyle: AppFonts.onest(size: 14, weight: 600),
+        ),
+        child: _asked ? const Icon(Icons.check_rounded, size: 20) : Text(trKey('wp.ask')),
       ),
     );
   }
@@ -1189,26 +1300,38 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Flexible(
-              child: Text(trKey('wp.ourPlaces'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.unbounded(size: 17, weight: 700, color: cs.onSurface)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(counts,
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.onest(size: 13.5, weight: 500, color: cs.onSurfaceVariant)),
-            ),
-          ],
-        ),
+        // Узко (крупный шрифт, маленький экран) — итог строкой ниже, а не
+        // многоточием рядом.
+        LayoutBuilder(builder: (context, box) {
+          final title = Text(trKey('wp.ourPlaces'),
+              style: AppFonts.unbounded(size: 17, weight: 700, color: cs.onSurface));
+          final sub = Text(counts, style: AppFonts.onest(size: 13.5, weight: 500, color: cs.onSurfaceVariant));
+          if (box.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 300) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, const SizedBox(height: 2), sub],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              // Заголовок своей ширины, итогу — всё остальное: при равных
+              // весах заголовок недобирал свою половину, и итог не доходил до
+              // края на 32 точки (замер 12.12.2026).
+              title,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(counts,
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
+                    style: AppFonts.onest(size: 13.5, weight: 500, color: cs.onSurfaceVariant)),
+              ),
+            ],
+          );
+        }),
         const SizedBox(height: 10),
         SizedBox(
           // Плитка 116 и две строки подписи — по шрифту телефона.
@@ -1277,14 +1400,56 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   }
 }
 
-/// Круглая кнопка поверх карты: инверсная поверхность, как у остальной
-/// «хромы» экрана, без теней.
+/// Строка панели: значок или лицо, текст и кнопка справа. Когда на строку
+/// приходится меньше 300 точек на единицу шрифта (узкий экран, крупный
+/// шрифт), кнопка уходит под текст вправо — текст не режется многоточием.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({super.key, required this.color, required this.lead, required this.text, required this.action});
+
+  final Color color;
+  final Widget lead;
+  final Widget text;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22)),
+      child: LayoutBuilder(builder: (context, box) {
+        final narrow = box.maxWidth / scale < 300;
+        final head = Row(
+          children: [
+            lead,
+            const SizedBox(width: 12),
+            Expanded(child: text),
+            if (!narrow) ...[const SizedBox(width: 8), action],
+          ],
+        );
+        if (!narrow) return head;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            head,
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerRight, child: action),
+          ],
+        );
+      }),
+    );
+  }
+}
+
+/// Кнопка поверх карты по макету «Б»: светлая поверхность темы, без теней.
+/// [accent] — значок цветом темы (возврат на шар).
 class _RoundButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final ColorScheme cs;
   final bool squircle;
+  final bool accent;
 
   const _RoundButton({
     super.key,
@@ -1293,6 +1458,7 @@ class _RoundButton extends StatelessWidget {
     required this.onTap,
     required this.cs,
     this.squircle = false,
+    this.accent = false,
   });
 
   @override
@@ -1301,7 +1467,7 @@ class _RoundButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: cs.inverseSurface,
+        color: cs.surface,
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
@@ -1309,65 +1475,9 @@ class _RoundButton extends StatelessWidget {
           child: SizedBox(
             width: squircle ? 52 : 48,
             height: squircle ? 52 : 48,
-            child: Icon(icon, color: cs.onInverseSurface, size: 24),
+            child: Icon(icon, color: accent ? cs.primary : cs.onSurface, size: 24),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Переключатель «Глобус · Карта».
-class _ModeSwitch extends StatelessWidget {
-  final ColorScheme cs;
-  final bool globe;
-  final String globeLabel, mapLabel;
-  final VoidCallback onGlobe, onMap;
-
-  const _ModeSwitch({
-    required this.cs,
-    required this.globe,
-    required this.globeLabel,
-    required this.mapLabel,
-    required this.onGlobe,
-    required this.onMap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final on = cs.inversePrimary;
-    final onText = ThemeData.estimateBrightnessForColor(on) == Brightness.dark ? Colors.white : const Color(0xFF1B1516);
-    Widget part(String label, bool selected, VoidCallback tap) => Semantics(
-          button: true,
-          selected: selected,
-          child: GestureDetector(
-            onTap: selected ? null : tap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? on : Colors.transparent,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                label,
-                style: AppFonts.onest(size: 14, weight: 600, color: selected ? onText : cs.onInverseSurface),
-              ),
-            ),
-          ),
-        );
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: cs.inverseSurface, borderRadius: BorderRadius.circular(24)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          part(globeLabel, globe, onGlobe),
-          const SizedBox(width: 2),
-          part(mapLabel, !globe, onMap),
-        ],
       ),
     );
   }

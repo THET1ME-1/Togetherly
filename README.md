@@ -39,7 +39,7 @@
 - 💌 **Time capsule** — seal a letter or a photo; it opens on the day you choose
 - 🔒 **Secret memories** — hide the special ones behind a PIN
 - 🏆 **Couple achievements** — milestones (100 days together, first photo, …) with confetti
-- 🗺️ **Live map "Where we are"** — see each other's location in real time
+- 🗺️ **Shared map** — see each other's location in real time and every place from your memories on one globe
 - 🧩 **Home-screen widgets** (Android & iOS) — shared photo, days together, streak, mood
 - 😊 **Moods** — track your mood and see your partner's history
 - ⏱️ **Days together, streaks**, anniversary & birthday reminders
@@ -91,7 +91,7 @@ must stay open under the same license. The app is free to use; source © THET1ME
 - 💌 **Капсула времени** — запечатайте письмо или фото; откроется в выбранный вами день
 - 🔒 **Секретные воспоминания** — спрячьте особенное под PIN
 - 🏆 **Достижения пары** — вехи (100 дней вместе, первое фото…) с праздничным салютом
-- 🗺️ **Живая карта «Где мы»** — видите геопозицию друг друга в реальном времени
+- 🗺️ **Совместная карта** — видите геопозицию друг друга в реальном времени и все места из воспоминаний на одном глобусе
 - 🧩 **Виджеты на экране** (Android и iOS) — общее фото, дни вместе, серия, настроение
 - 😊 **Настроения** — отмечайте своё и смотрите историю партнёра
 - ⏱️ **Дни вместе, серии**, напоминания о годовщине и дне рождения

@@ -256,8 +256,6 @@ class _PlaceCardState extends State<PlaceCard> {
     final c = widget.cluster;
     final mem = c.memories[_page.clamp(0, c.count - 1)];
     final me = widget.me;
-    final place = mem.locationName?.trim() ?? '';
-    final title = (mem.title?.trim().isNotEmpty ?? false) ? mem.title!.trim() : (place.isNotEmpty ? place : mem.typeLabel);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -270,7 +268,11 @@ class _PlaceCardState extends State<PlaceCard> {
             itemCount: c.count,
             onPageChanged: (i) => setState(() => _page = i),
             itemBuilder: (_, i) {
+              // Подписи — у каждой страницы свои: соседняя при листании не
+              // должна быть пустой.
               final m = c.memories[i];
+              final place = m.locationName?.trim() ?? '';
+              final title = (m.title?.trim().isNotEmpty ?? false) ? m.title!.trim() : (place.isNotEmpty ? place : m.typeLabel);
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -280,7 +282,7 @@ class _PlaceCardState extends State<PlaceCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(i == _page ? title : '',
+                        Text(title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: AppFonts.unbounded(size: 17, weight: 700, color: cs.onSurface, height: 1.2)),
@@ -330,7 +332,12 @@ class _PlaceCardState extends State<PlaceCard> {
                 child: FilledButton(
                   key: const ValueKey('place-card-open'),
                   onPressed: () => widget.onOpen!(mem),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: const StadiumBorder(),
+                    textStyle: AppFonts.onest(size: 15, weight: 600),
+                  ),
                   child: FittedBox(fit: BoxFit.scaleDown, child: Text(trKey('wp.openMemory'), maxLines: 1)),
                 ),
               ),
@@ -340,7 +347,15 @@ class _PlaceCardState extends State<PlaceCard> {
               child: FilledButton.tonal(
                 key: const ValueKey('place-card-route'),
                 onPressed: () => widget.onRoute(mem),
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
+                // Вторая — светлая, как «Маршрут» в макете.
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: const StadiumBorder(),
+                  backgroundColor: cs.surfaceContainerHigh,
+                  foregroundColor: cs.onSurface,
+                  textStyle: AppFonts.onest(size: 15, weight: 600),
+                ),
                 child: FittedBox(fit: BoxFit.scaleDown, child: Text(LocaleService.current.liveMapRoute, maxLines: 1)),
               ),
             ),

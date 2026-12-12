@@ -383,8 +383,8 @@ class _LiveMapCardState extends State<LiveMapCard> {
     );
   }
 
-  /// Полшара с местами из-под низа, крупно число мест, «Наши места» и, пока
-  /// я не делюсь, «Поделиться своим» — кнопки поровну на всю ширину.
+  /// Полшара с местами из-под низа, крупно число мест, «Наши места» и
+  /// «Поделиться своим» или «Выключить» — кнопки поровну на всю ширину.
   Widget _placesPreview(AppTheme t) {
     final cs = ProfileTheme.themeFor(t).colorScheme;
     final sharing = LiveLocationService.instance.sharingEnabled.value;
@@ -451,21 +451,25 @@ class _LiveMapCardState extends State<LiveMapCard> {
                     child: FittedBox(fit: BoxFit.scaleDown, child: Text(trKey('wp.ourPlaces'), maxLines: 1)),
                   ),
                 ),
-                if (!sharing) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.tonal(
-                      key: const ValueKey('map-card-share'),
-                      onPressed: _enableSharing,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(44),
-                        shape: const StadiumBorder(),
-                        backgroundColor: cs.surface,
-                      ),
-                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(trKey('wp.shareMine'), maxLines: 1)),
+                const SizedBox(width: 8),
+                // Не делюсь — «Поделиться своим»; делюсь — «Выключить», как
+                // у карты в обычном виде.
+                Expanded(
+                  child: FilledButton.tonal(
+                    key: ValueKey(sharing ? 'map-card-stop' : 'map-card-share'),
+                    onPressed: sharing ? _disableSharing : _enableSharing,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      shape: const StadiumBorder(),
+                      backgroundColor: cs.surface,
+                      foregroundColor: cs.onSurface,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(sharing ? LocaleService.current.liveMapStopCta : trKey('wp.shareMine'), maxLines: 1),
                     ),
                   ),
-                ],
+                ),
               ],
             ),
           ),
@@ -762,10 +766,15 @@ class _PlacesGlobe extends StatelessWidget {
       z += v.z;
     }
     final n = math.sqrt(x * x + y * y + z * z);
-    final lat = n < 1e-9 ? 47.0 : math.asin(z / n) * 180 / math.pi;
+    final placesLat = n < 1e-9 ? 47.0 : math.asin(z / n) * 180 / math.pi;
     final lon = n < 1e-9 ? 28.0 : math.atan2(y, x) * 180 / math.pi;
     final radius = size.width * .42;
-    final center = Offset(size.width * .7, size.height * .97);
+    final center = Offset(size.width * .66, size.height * .97);
+    // Шар выглядывает из-под низа, а места — на видимой половине: середина
+    // вида уходит южнее мест ровно настолько, чтобы они встали на середину
+    // высоты карточки.
+    final lift = math.asin(((center.dy - size.height * .5) / radius).clamp(0.0, .9)) * 180 / math.pi;
+    final lat = (placesLat - lift).clamp(-80.0, 80.0);
     final scene = GlobeScene.globe(GlobeFrame(lat: lat, lon: lon, radius: radius, center: center, tilt: 0));
     final clusters = clusterPlaces(places, meters: globeMetersPerPx(radius) * 36);
     const tile = 32.0;

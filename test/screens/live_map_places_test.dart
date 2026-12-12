@@ -14,6 +14,13 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     LocaleService.instance.setLanguage(AppLanguage.ru);
+    // Партнёр есть, но место не показывает.
+    LiveMapScreen.debugPartner = (_, _) => Stream.value(null);
+    LiveMapScreen.debugNoTiles = true;
+  });
+  tearDown(() {
+    LiveMapScreen.debugPartner = null;
+    LiveMapScreen.debugNoTiles = false;
   });
 
   Memory m(String id, double lat, double lng, {String? place, DateTime? at, String? title}) => Memory(
@@ -37,7 +44,8 @@ void main() {
     m('luxor', 25.69, 32.64, place: 'Луксор'),
   ];
 
-  Future<void> pump(WidgetTester t, {double width = 390, double scale = 1, ValueChanged<Memory>? onOpen}) async {
+  Future<void> pump(WidgetTester t,
+      {double width = 390, double scale = 1, ValueChanged<Memory>? onOpen, String partnerUid = 'p1'}) async {
     t.view.physicalSize = Size(width * 3, 844 * 3);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
@@ -46,7 +54,7 @@ void main() {
         data: MediaQueryData(size: Size(width, 844), textScaler: TextScaler.linear(scale)),
         child: LiveMapScreen(
           pairId: 'g',
-          partnerUid: '',
+          partnerUid: partnerUid,
           partnerName: 'Аня',
           partnerAvatarUrl: '',
           myAvatarUrl: '',
@@ -67,13 +75,24 @@ void main() {
     await t.pump(const Duration(seconds: 20));
   }
 
-  testWidgets('без партнёра: «не делится местом», «Попросить», 12 мест и 4 страны', (t) async {
+  testWidgets('партнёр не делится: «не делится местом», «Попросить», 12 мест и 4 страны', (t) async {
     await pump(t);
     expect(find.text('Аня пока не делится местом'), findsOneWidget);
     expect(find.byKey(const ValueKey('live-ask')), findsOneWidget);
+    // Я тоже не делюсь — строка с «Поделиться», «Ты на карте» нет.
+    expect(find.byKey(const ValueKey('live-share-mine')), findsOneWidget);
+    expect(find.text('Ты на карте · сейчас'), findsNothing);
+    // Верх по макету: «Совместная карта · 12 мест».
+    expect(find.descendant(of: find.byKey(const ValueKey('live-title')), matching: find.text('Совместная карта')),
+        findsOneWidget);
     expect(find.text('Наши места'), findsOneWidget);
-    expect(find.textContaining('12 мест'), findsOneWidget);
-    expect(find.textContaining('4 страны'), findsOneWidget);
+    // «12 мест» — в плашке сверху и в итоге панели «12 мест · 4 страны».
+    expect(find.textContaining('12 мест'), findsNWidgets(2));
+    expect(find.text('12 мест · 4 страны'), findsOneWidget);
+    // Итог прижат к правому краю панели, как в макете: по линии строки
+    // партнёра над ним.
+    final rowRight = t.getRect(find.byKey(const ValueKey('live-not-sharing'))).right;
+    expect(t.getRect(find.text('12 мест · 4 страны')).right, closeTo(rowRight, 1));
     expect(t.takeException(), isNull);
     await finish(t);
   });
@@ -102,6 +121,16 @@ void main() {
     await t.tap(find.byKey(const ValueKey('place-card-close')));
     await t.pump(const Duration(seconds: 1));
     expect(find.text('Наши места'), findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('без пары (solo): только места, ни строки партнёра, ни «Попросить»', (t) async {
+    await pump(t, partnerUid: '');
+    expect(find.textContaining('не делится'), findsNothing);
+    expect(find.byKey(const ValueKey('live-ask')), findsNothing);
+    expect(find.byKey(const ValueKey('live-share-mine')), findsNothing);
+    expect(find.text('Наши места'), findsOneWidget);
+    expect(t.takeException(), isNull);
     await finish(t);
   });
 

@@ -54,15 +54,15 @@ def main():
     st, r = api("/api/group/live-ask", {}, tok["a"])
     check("без пары — 400", st == 400, f"{st} {r}")
 
-    st, r = api("/api/group/live-ask", {"groupId": pair}, tok["a"])
-    if st == 429:
-        print("  (просили меньше 30 минут назад — первая просьба не проверена)")
-    else:
-        check("просьба уходит", st == 200 and r.get("ok") and r.get("id"), f"{st} {r}")
-    st, r = api("/api/group/live-ask", {"groupId": pair}, tok["a"])
-    check("вторая за 30 минут — 429", st == 429, f"{st} {r}")
-    st, r = api("/api/group/live-ask", {"groupId": pair}, tok["b"])
-    check("и от второго в паре — 429", st == 429, f"{st} {r}")
+    # Предел — на каждого: встречная просьба второго проходит.
+    for who in ("a", "b"):
+        st, r = api("/api/group/live-ask", {"groupId": pair}, tok[who])
+        if st == 429:
+            print(f"  ({who} просил меньше 30 минут назад — первая просьба не проверена)")
+        else:
+            check(f"просьба {who} уходит", st == 200 and r.get("ok") and r.get("id"), f"{st} {r}")
+        st, r = api("/api/group/live-ask", {"groupId": pair}, tok[who])
+        check(f"вторая от {who} за 30 минут — 429", st == 429, f"{st} {r}")
 
     print("ИТОГ:", "все проверки прошли" if ok else "есть провалы")
     sys.exit(0 if ok else 1)

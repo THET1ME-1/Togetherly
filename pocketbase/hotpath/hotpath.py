@@ -2892,14 +2892,15 @@ async def snowball(request: Request):
 #
 # Партнёр не делится местом — второй просит его показать, где он. Просьба
 # уходит событием в канал пары (в приложении — плашка) и пушем тому, кого нет
-# в сети. Не чаще раза в 30 минут на пару: просьба — не будильник.
+# в сети. Не чаще раза в 30 минут от каждого: просьба — не будильник.
 
 ПРОСЬБА_МЕСТА_НЕ_ЧАЩЕ_МИН = 30
 
 
 @app.post("/api/group/live-ask")
 async def live_ask(request: Request):
-    """Просьба показать место `{groupId}`. 429 — уже просили за 30 минут."""
+    """Просьба показать место `{groupId}`. 429 — этот человек уже просил за
+    30 минут."""
     try:
         auth = await _auth(request)
     except Exception:
@@ -2919,9 +2920,11 @@ async def live_ask(request: Request):
     if group_id not in groups:
         return ORJSONResponse({"ok": False, "error": "not a member"}, status_code=403)
 
+    # Счёт по тому, кто просит: после просьбы А встречная от Б проходит.
     недавно = await pg.fetchval(
-        "SELECT 1 FROM live_asks WHERE group_id = $1 AND created > now() - make_interval(mins => $2)",
-        group_id, ПРОСЬБА_МЕСТА_НЕ_ЧАЩЕ_МИН)
+        "SELECT 1 FROM live_asks WHERE group_id = $1 AND from_uid = $2 "
+        "AND created > now() - make_interval(mins => $3)",
+        group_id, uid, ПРОСЬБА_МЕСТА_НЕ_ЧАЩЕ_МИН)
     if недавно:
         return ORJSONResponse({"ok": False, "error": "too soon"}, status_code=429)
 
