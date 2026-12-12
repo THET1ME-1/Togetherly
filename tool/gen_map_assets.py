@@ -126,6 +126,39 @@ def write_land(name, url, tol):
     print(f'{name}: {len(rings)} колец, {sum(map(len, rings))} точек, {len(buf) // 1024} КБ')
 
 
+COUNTRIES_URL = ('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/'
+                 'master/geojson/ne_110m_admin_0_countries.geojson')
+
+
+def write_countries(name='countries_110m.bin'):
+    """Границы стран Natural Earth 110m (общественное достояние) — счёт «N
+    стран» у мест воспоминаний, на телефоне, без отправки точек наружу.
+
+        uint32 countryCount
+        повторить countryCount раз:
+            3 байта ADM0_A3 (ASCII)
+            float32 × 4 — рамка: запад, юг, восток, север
+            uint32 ringCount, кольца как у суши
+    """
+    geo = fetch(COUNTRIES_URL)
+    buf = bytearray(struct.pack('<I', len(geo['features'])))
+    for f in geo['features']:
+        code = f['properties']['ADM0_A3'][:3].ljust(3).encode('ascii')
+        g = f['geometry']
+        polys = g['coordinates'] if g['type'] == 'MultiPolygon' else [g['coordinates']]
+        rings = [r for poly in polys for r in poly]
+        xs = [p[0] for r in rings for p in r]
+        ys = [p[1] for r in rings for p in r]
+        buf += code + struct.pack('<ffff', min(xs), min(ys), max(xs), max(ys))
+        buf += struct.pack('<I', len(rings))
+        for r in rings:
+            buf += struct.pack('<I', len(r))
+            for lon, lat in r:
+                buf += struct.pack('<ff', lon, lat)
+    (OUT / name).write_bytes(bytes(buf))
+    print(f'{name}: {len(geo["features"])} стран, {len(buf) // 1024} КБ')
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     style = base_style()
@@ -133,6 +166,7 @@ def main():
     print(f'base_style.json: {len(style["layers"])} слоёв')
     for name, (url, tol) in LAND.items():
         write_land(name, url, tol)
+    write_countries()
 
 
 if __name__ == '__main__':
