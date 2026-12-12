@@ -62,13 +62,6 @@ void main() {
       expect(chatFileKindOf('IMG_1.HEIC', 'image/heic'), ChatAttachKind.file);
     });
 
-    test('больше предела — отсеивается, пустые тоже', () {
-      final r = dropTooBig([(path: '/a', name: 'a.pdf', size: 10), (path: '/b', name: 'b.zip', size: 300), (path: '/c', name: 'c', size: 0)],
-          maxBytes: 200);
-      expect(r.kept.map((f) => f.name), ['a.pdf']);
-      expect(r.tooBig, 1);
-    });
-
     test('аудио — с названием и исполнителем из файла, без них — имя файла', () {
       final a = pendingFromFile((path: '/a.mp3', name: 'a.mp3', size: 5), ms: 125000, title: 'Звёзды', artist: 'Группа');
       expect((a.kind, a.ms, a.att?.title, a.att?.artist), (ChatAttachKind.audio, 125000, 'Звёзды', 'Группа'));

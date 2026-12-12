@@ -82,6 +82,7 @@ import '../services/chat/chat_file_service.dart';
 import '../services/sound_clip_service.dart';
 import '../widgets/chat/attach/audio_bubble.dart';
 import '../widgets/chat/attach/file_bubble.dart';
+import '../widgets/chat/attach/file_sheet.dart';
 import '../widgets/chat/attach/mini_player_bar.dart';
 import '../widgets/chat/composer/chat_composer_bar.dart';
 import '../dict_strings.dart' show trKey;
@@ -1845,30 +1846,36 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) _jumpToBottom();
   }
 
-  /// «Файл»: любой файл системным окном, до 10 за раз, каждый отдельным
-  /// сообщением. Текст из поля ввода становится подписью последнего.
+  /// «Файл»: лист с выбором до 10 файлов, каждый уходит отдельным
+  /// сообщением, подпись из листа — у последнего.
   Future<void> _attachFile() async {
-    final picked = await safePick(
-      () => FilePicker.platform.pickFiles(allowMultiple: true, withData: false),
-    );
-    final files = [
-      for (final f in picked?.files ?? const <PlatformFile>[])
-        if (f.path != null) (path: f.path!, name: f.name, size: f.size),
-    ].take(10).toList();
-    if (files.isEmpty || !mounted) return;
     final limits = await ChatLimits.instance.get();
-    final r = dropTooBig(files, maxBytes: limits.fileBytes);
-    if (r.tooBig > 0) {
-      ChatHaptics.error();
-      _toast(trKey('ca.fileTooBig').replaceAll('{mb}', '${limits.fileMb}'));
-    }
-    if (r.kept.isEmpty || !mounted) return;
-    final caption = _controller.text.trim();
-    if (caption.isNotEmpty) clearSentText(_controller, caption, () => mounted);
+    if (!mounted) return;
+    // Лист «Файл»: оригиналы фото без сжатия или любые файлы системным окном.
+    final res = await showFileSheet(
+      context,
+      fileMb: limits.fileMb,
+      scheme: ProfileTheme.themeFor(_t).colorScheme,
+      pickFiles: () async {
+        final picked = await safePick(() => FilePicker.platform.pickFiles(allowMultiple: true, withData: false));
+        return [
+          for (final f in picked?.files ?? const <PlatformFile>[])
+            if (f.path != null) (path: f.path!, name: f.name, size: f.size),
+        ];
+      },
+      pickPhotos: () async {
+        final picked = await safePick(() => ImagePicker().pickMultiImage(requestFullMetadata: false));
+        return [
+          for (final x in picked ?? const <XFile>[]) (path: x.path, name: x.name, size: await x.length()),
+        ];
+      },
+    );
+    if (res == null || res.files.isEmpty || !mounted) return;
+    final files = res.files;
+    final caption = res.caption;
     final reply = _replyingTo;
     setState(() => _replyingTo = null);
-    ChatHaptics.send();
-    for (final (i, f) in r.kept.indexed) {
+    for (final (i, f) in files.indexed) {
       var pending = pendingFromFile(f);
       if (pending.kind == ChatAttachKind.audio) {
         // Название и длительность из самого файла: в ленте песня, а не
@@ -1878,7 +1885,7 @@ class _ChatScreenState extends State<ChatScreen> {
           pending = pendingFromFile(f, ms: p.duration.inMilliseconds, title: p.title, artist: p.artist);
         } catch (_) {}
       }
-      final last = i == r.kept.length - 1;
+      final last = i == files.length - 1;
       final id = await _chat.sendAttachments(
         groupId: _groupId,
         senderName: widget.myDisplayName,

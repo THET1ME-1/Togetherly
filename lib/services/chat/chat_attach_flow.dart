@@ -57,12 +57,6 @@ ChatAttachKind chatFileKindOf(String name, String? mime) {
   return m.startsWith('audio/') || _audioExt.contains(ext) ? ChatAttachKind.audio : ChatAttachKind.file;
 }
 
-/// Отсеять файлы больше предела (`app_config.chat_media.file_mb`) и пустые.
-({List<PickedFile> kept, int tooBig}) dropTooBig(List<PickedFile> files, {required int maxBytes}) {
-  final kept = [for (final f in files) if (f.size > 0 && f.size <= maxBytes) f];
-  return (kept: kept, tooBig: files.where((f) => f.size > maxBytes).length);
-}
-
 PendingAttachment pendingFromFile(PickedFile f, {String mime = '', int ms = 0, String title = '', String artist = ''}) {
   final kind = chatFileKindOf(f.name, mime);
   return PendingAttachment(
