@@ -69,6 +69,10 @@ class AvatarWidgetCard extends StatelessWidget {
                   child: Opacity(opacity: mine == null ? 0.85 : 1, child: AvatarCouple(me: me, partner: partner)),
                 ),
               ),
+              if (mine == null && svc.partner != null) ...[
+                const SizedBox(height: 8),
+                Text(trKey('ava.partnerMade'), style: AppFonts.onest(size: 12, weight: 600, color: cs.primary)),
+              ],
               if (mine != null && svc.partner == null) ...[
                 const SizedBox(height: 8),
                 Text(trKey('ava.partnerDefault'), style: AppFonts.onest(size: 11, color: cs.onSurfaceVariant)),

@@ -9,6 +9,7 @@ const Map<String, String> avatarZh = {
   'ava.reset': '恢复插画',
   'ava.resetAsk': '小组件将重新显示原来的插画。头像会保留，可以随时恢复。',
   'ava.partnerDefault': '另一半还没有自己的头像，小组件上显示默认形象。',
+  'ava.partnerMade': '另一半已经打造了自己的头像，打造你的，小组件上就会是你们两个。',
   'ava.tabHair': '发型',
   'ava.tabFace': '脸',
   'ava.tabClothes': '衣服',
