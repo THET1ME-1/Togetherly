@@ -151,7 +151,9 @@ def main():
         fh = lambda w: (lambda u: json.loads(u.get("owned_features") or "[]") if isinstance(u.get("owned_features"), str) else (u.get("owned_features") or []))(me(w))
         check("эмоция с парой — обоим", st == 200 and "emo:wish" in fh(her) and "emo:wish" in fh(him), f"{st} {r}")
         st, r = api("/api/giant/emotion", {"secret": secret, "grant_id": "t-emo-" + rnd(), "uid": other["uid"], "key": "cute", "group": pair}, base=LOCAL)
-        check("чужой паре эмоция не выдаётся — 403", st == 403 and "emo:cute" not in fh(her), f"{st} {r}")
+        check("не из этой пары — только ему, паре ничего", st == 200 and "emo:cute" in fh(other) and "emo:cute" not in fh(her), f"{st} {r}")
+        st, r = api("/api/giant/emotion", {"secret": secret, "grant_id": "t-emo-" + rnd(), "uid": her["uid"], "key": "flake", "group": "nopenopenope123"}, base=LOCAL)
+        check("пары уже нет — эмоция всё равно выбравшему", st == 200 and "emo:flake" in fh(her) and "emo:flake" not in fh(him), f"{st} {r}")
 
         log("=== 7. живость пар перед розыгрышем ===")
         st, r = api("/api/giant/alive", {"secret": secret, "groups": [pair, "nopenopenope123"]}, base=LOCAL)

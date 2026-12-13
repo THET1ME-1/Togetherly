@@ -140,13 +140,16 @@ routerAdd("POST", "/api/giant/emotion", (e) => {
   const uid = String(body.uid || "");
   // Письмо победителю обещает «обе будут у вас обоих»: с парой эмоция
   // уходит всем её участникам. Без пары (старый вызов) — одному выбравшему.
+  // Пара распалась или человек из неё вышел — эмоция всё равно его, одному:
+  // иначе выдача повторялась бы до конца января и не прошла ни разу.
   let ids = [uid];
   if (body.group) {
-    let g;
-    try { g = $app.findRecordById("groups", String(body.group)); } catch (_) { return e.json(404, { ok: false, error: "no_group" }); }
-    const members = (safe(g.getString("members"), []) || []).filter((x) => typeof x === "string");
-    if (members.indexOf(uid) === -1) return e.json(403, { ok: false, error: "not_member" });
-    ids = members;
+    let members = [];
+    try {
+      const g = $app.findRecordById("groups", String(body.group));
+      members = (safe(g.getString("members"), []) || []).filter((x) => typeof x === "string");
+    } catch (_) { members = []; }
+    if (members.indexOf(uid) !== -1) ids = members;
   }
   const mark = "giant:" + gid;
   let already = 0;

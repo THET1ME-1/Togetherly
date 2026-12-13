@@ -13,16 +13,21 @@ import '../common/ambient_image.dart';
 /// игр: семь плиток, каждый в паре берёт одну, две разные; выбор партнёра
 /// виден и закрыт. Картинки — из пака каталога `giant`, все семь, не только
 /// выигранные.
-Future<void> showGiantEmotionsSheet(BuildContext context, {required GiantTreeMe me, required String pairId}) => showAppSheet<void>(
-  context,
-  builder: (_) => GiantEmotionsSheet(me: me, pairId: pairId),
-);
+Future<void> showGiantEmotionsSheet(BuildContext context, {required GiantTreeMe me, required String pairId, VoidCallback? onPicked}) =>
+    showAppSheet<void>(
+      context,
+      builder: (_) => GiantEmotionsSheet(me: me, pairId: pairId, onPicked: onPicked),
+    );
 
 class GiantEmotionsSheet extends StatefulWidget {
-  const GiantEmotionsSheet({super.key, required this.me, required this.pairId, this.service, this.art});
+  const GiantEmotionsSheet({super.key, required this.me, required this.pairId, this.service, this.art, this.onPicked});
 
   final GiantTreeMe me;
   final String pairId;
+
+  /// Эмоция выбрана: главная перечитывает профиль, чтобы она появилась в
+  /// выборе настроения без перезапуска.
+  final VoidCallback? onPicked;
 
   /// Подмена в тестах.
   final GiantTreeService? service;
@@ -57,6 +62,7 @@ class _GiantEmotionsSheetState extends State<GiantEmotionsSheet> {
         _me = r.me!;
         _busy = false;
       });
+      widget.onPicked?.call();
       return;
     }
     // Партнёр успел раньше или выбор уже есть — показываем, как оно на сервере.

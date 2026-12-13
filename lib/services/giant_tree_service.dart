@@ -100,13 +100,48 @@ class GiantTreeService {
   Future<void> markEmotionsShown(String uid, DateTime at) async =>
       (await SharedPreferences.getInstance()).setInt('giant_emo_shown_$uid', at.millisecondsSinceEpoch);
 
-  /// Что показать сейчас: спрашивает сервис только в окне после розыгрыша.
+  /// Розыгрыш прошёл? Статичный снимок ёлки (его отдаёт Caddy, Python этого не
+  /// видит) — сервис игр спрашиваем только после него.
+  Future<bool> drawDone() async {
+    try {
+      final c = client ?? http.Client();
+      final r = await c.get(Uri.parse('$_base/tree/data/state.json')).timeout(_timeout);
+      if (r.statusCode != 200) return false;
+      final j = jsonDecode(r.body);
+      return j is Map && j['state'] == 'done';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Не чаще, чем раз в столько, спрашиваем сервис, пока ответ не окончательный.
+  static const Duration recheckEvery = Duration(hours: 6);
+
+  /// Что показать сейчас.
+  ///
+  /// Сервис игр — один процесс на Python рядом с комнатами, а приложение у
+  /// десятков тысяч человек и проверяет при каждом возврате. Поэтому: до
+  /// розыгрыша — только статичный снимок; после — сервис раз в [recheckEvery]
+  /// на пару, а окончательный ответ («не победитель» или «всё показано и
+  /// выбрано») запоминается насовсем и больше никуда не ходит.
   Future<({GiantPrompt prompt, GiantTreeMe? me})> check(String pairId, DateTime now) async {
-    if (!giantChecksActive(now) || pairId.isEmpty) return (prompt: GiantPrompt.none, me: null);
+    const none = (prompt: GiantPrompt.none, me: null);
+    if (!giantChecksActive(now) || pairId.isEmpty) return none;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('giant_final_$pairId') ?? false) return none;
+    final last = prefs.getInt('giant_checked_$pairId');
+    if (last != null && now.difference(DateTime.fromMillisecondsSinceEpoch(last)) < recheckEvery) return none;
+    if (!await drawDone()) return none;
     final me = await fetch(pairId);
-    if (me == null || me.uid.isEmpty) return (prompt: GiantPrompt.none, me: null);
-    final prompt = giantPromptFor(me,
-        letterSeen: await letterSeen(me.uid), now: now, emotionsShownAt: await emotionsShownAt(me.uid));
+    if (me == null || me.uid.isEmpty) return none;
+    final seen = await letterSeen(me.uid);
+    if (giantAnswerFinal(me, letterSeen: seen, now: now)) {
+      await prefs.setBool('giant_final_$pairId', true);
+    }
+    final prompt = giantPromptFor(me, letterSeen: seen, now: now, emotionsShownAt: await emotionsShownAt(me.uid));
+    // Пауза — только когда показывать нечего: конверт, отложенный из-за окна
+    // поверх главной, должен выйти на следующем же возврате.
+    if (prompt == GiantPrompt.none) await prefs.setInt('giant_checked_$pairId', now.millisecondsSinceEpoch);
     return (prompt: prompt, me: me);
   }
 }

@@ -736,6 +736,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final pairId = _pairData.pairId;
       final r = await GiantTreeService.instance.check(pairId, DateTime.now());
       final me = r.me;
+      // Профиль перечитывается только при запуске, а эмоцию (свою или
+      // выбранную партнёром) сервер выдаёт позже — подтягиваем, когда видим
+      // выбранную, которой ещё нет в покупках.
+      if (me != null && giantPicksMissing(me, widget.userData.ownedFeatures)) {
+        unawaited(widget.userData.syncFromServer());
+      }
       if (me == null || r.prompt == GiantPrompt.none || !mounted) return;
       bool onHome() => mounted && _pairData.isPaired && _selectedNavIndex == 0 && (ModalRoute.of(context)?.isCurrent ?? true);
       await HintQueue.instance.whenIdle();
@@ -749,7 +755,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (!pick || !mounted) return;
       await GiantTreeService.instance.markEmotionsShown(me.uid, DateTime.now());
       if (!mounted) return;
-      await showGiantEmotionsSheet(context, me: me, pairId: pairId);
+      await showGiantEmotionsSheet(
+        context,
+        me: me,
+        pairId: pairId,
+        // Сервис игр выдаёт эмоцию сразу после выбора — через пару секунд
+        // перечитываем профиль, и она появляется в выборе настроения.
+        onPicked: () => Future<void>.delayed(const Duration(seconds: 3), () => widget.userData.syncFromServer()),
+      );
     } finally {
       _giantBusy = false;
     }

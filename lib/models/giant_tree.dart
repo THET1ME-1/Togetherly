@@ -126,6 +126,18 @@ GiantPrompt giantPromptFor(GiantTreeMe me, {required bool letterSeen, required D
   return GiantPrompt.emotions;
 }
 
+/// Ответ окончательный — больше спрашивать незачем: не победитель, или письмо
+/// показано и выбор закончен у обоих (выбрали оба или неделя вышла). Пока
+/// партнёр не выбрал, спрашиваем дальше: его эмоция тоже приходит нам, и
+/// профиль надо перечитать. Зовётся только по ответу после розыгрыша.
+bool giantAnswerFinal(GiantTreeMe me, {required bool letterSeen, required DateTime now}) =>
+    !me.won || (letterSeen && (me.picks.length >= 2 || now.millisecondsSinceEpoch >= me.pickUntilMs));
+
+/// Выбранные в паре эмоции, которых ещё нет в покупках: значит, профиль
+/// надо перечитать (выдача уже прошла или пройдёт через минуты).
+bool giantPicksMissing(GiantTreeMe me, Set<String> owned) =>
+    me.picks.values.any((k) => !owned.contains(giantEmotionFeature(k)));
+
 /// Спрашивать ли сервис игр: только между розыгрышем и февралём.
 bool giantChecksActive(DateTime now) => !now.isBefore(kGiantDrawAt) && now.isBefore(kGiantChecksUntil);
 

@@ -1,8 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:love_app/models/giant_tree.dart';
 import 'package:love_app/models/mood_entry.dart';
 import 'package:love_app/models/mood_pack.dart';
+import 'package:love_app/services/giant_tree_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 MoodPack _pack(String id, List<String> moods) => MoodPack(
       id: id,
@@ -96,6 +102,65 @@ void main() {
       expect(giantChecksActive(kGiantDrawAt.subtract(const Duration(minutes: 1))), isFalse);
       expect(giantChecksActive(kGiantDrawAt), isTrue);
       expect(giantChecksActive(DateTime.utc(2027, 2, 1)), isFalse);
+    });
+
+    test('окончательный ответ: не победитель или всё показано и выбрано', () {
+      expect(giantAnswerFinal(_me(place: 40), letterSeen: false, now: now), isTrue);
+      expect(giantAnswerFinal(_me(), letterSeen: false, now: now), isTrue);
+      expect(giantAnswerFinal(_me(place: 3), letterSeen: false, now: now), isFalse, reason: 'письмо ещё не видел');
+      expect(giantAnswerFinal(_me(place: 3), letterSeen: true, now: now), isFalse, reason: 'эмоция не выбрана');
+      expect(giantAnswerFinal(_me(place: 3, picks: {'me': 'wish'}), letterSeen: true, now: now), isFalse, reason: 'партнёр ещё выберет');
+      expect(giantAnswerFinal(_me(place: 3, picks: {'me': 'wish', 'her': 'grr'}), letterSeen: true, now: now), isTrue);
+      expect(giantAnswerFinal(_me(place: 3, untilDays: 0), letterSeen: true, now: now), isTrue, reason: 'неделя вышла');
+    });
+
+    test('выбранная эмоция, которой нет в покупках, — перечитать профиль', () {
+      final me = _me(place: 3, picks: {'me': 'wish', 'her': 'grr'});
+      expect(giantPicksMissing(me, {'emo:wish'}), isTrue);
+      expect(giantPicksMissing(me, {'emo:wish', 'emo:grr'}), isFalse);
+    });
+  });
+
+  group('проверка сервиса игр', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+    tearDown(() => GiantTreeService.instance.client = null);
+
+    final after = kGiantDrawAt.add(const Duration(hours: 2));
+
+    test('до розыгрыша по снимку — сервис не спрашиваем', () async {
+      final asked = <String>[];
+      GiantTreeService.instance.client = MockClient((r) async {
+        asked.add(r.url.path);
+        return http.Response(jsonEncode({'state': 'closed'}), 200);
+      });
+      final r = await GiantTreeService.instance.check('p1', after);
+      expect(r.prompt, GiantPrompt.none);
+      expect(asked, ['/tree/data/state.json']);
+    });
+
+    test('не победитель — запоминается, дальше никуда не ходим', () async {
+      final asked = <String>[];
+      GiantTreeService.instance.client = MockClient((r) async {
+        asked.add(r.url.path);
+        if (r.url.path.endsWith('state.json')) return http.Response(jsonEncode({'state': 'done'}), 200);
+        return http.Response(jsonEncode({'signed_in': true, 'uid': 'me', 'paired': true, 'state': 'done'}), 200);
+      });
+      expect((await GiantTreeService.instance.check('p1', after)).prompt, GiantPrompt.none);
+      asked.clear();
+      expect((await GiantTreeService.instance.check('p1', after.add(const Duration(days: 1)))).prompt, GiantPrompt.none);
+      expect(asked, isEmpty);
+    });
+
+    test('победитель получает конверт, повтор не ждёт паузы', () async {
+      GiantTreeService.instance.client = MockClient((r) async {
+        if (r.url.path.endsWith('state.json')) return http.Response(jsonEncode({'state': 'done'}), 200);
+        return http.Response(
+            jsonEncode({'signed_in': true, 'uid': 'me', 'place': 7, 'tier': 'month', 'picks': {}, 'pick_until': after.add(const Duration(days: 6)).millisecondsSinceEpoch}),
+            200);
+      });
+      expect((await GiantTreeService.instance.check('p1', after)).prompt, GiantPrompt.letter);
+      // конверт отложили (поверх главной было окно) — на следующем возврате снова
+      expect((await GiantTreeService.instance.check('p1', after.add(const Duration(minutes: 5)))).prompt, GiantPrompt.letter);
     });
   });
 
