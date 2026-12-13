@@ -2,8 +2,10 @@ import SwiftUI
 import WidgetKit
 import UIKit
 
-// MARK: - Дней вместе (дизайн 1:1 с Android days_counter_widget.xml)
-// Данные: home_widget_service.dart syncDaysCounter / syncTimerAndDays.
+// MARK: - Дни вместе (с 13.12.2026 — две комнатки, как «Чем заняты»)
+// Данные: home_widget_service.dart syncDaysCounter / syncTimerAndDays,
+// аватары — AvatarService (`days_<группа>_ava_me` уже отражён, `_ava_partner`).
+// Раскладка 1:1 с Android `DaysRoomsPainter.kt` и `lib/models/days_rooms.dart`.
 
 /// Подпись для виджета, поставленного до обновления: готовой строки
 /// (`days_<группа>_caption`) у него ещё нет. Прежние слова, но без «0 лет
@@ -14,8 +16,83 @@ private func legacyYearsText(_ totalDays: Int) -> String {
     return WidgetText.fmt("years_already", "{n} {w} уже ❤️", ["n": years, "w": yearsWord(years)])
 }
 
+/// Запас холста причёсок с каждой стороны, доля стороны (512 из 3072).
+private let daysHairPad: CGFloat = 512.0 / 3072.0
+
+/// Стена комнатки: горошек и мягкий пол, как у «Чем заняты».
+private struct DaysRoomWall: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    let wall: UInt32
+    let u: CGFloat
+
+    var body: some View {
+        // Без полного цвета стена и пол — лёгкое стекло, как у «Чем заняты».
+        let wallColor = mode == .fullColor ? Color(hex: wall) : Color.white.opacity(0.08)
+        let floorColor = mode == .fullColor ? Color(hex: doingFloor(wall)) : Color.white.opacity(0.16)
+        ZStack {
+            wallColor
+            Canvas { context, size in
+                let step = 6.2 * u
+                var y = 2 * u + step / 2
+                while y < size.height {
+                    var x = 1.4 * u + step / 2
+                    while x < size.width {
+                        context.fill(Path(ellipseIn: CGRect(x: x - 0.85 * u, y: y - 0.85 * u, width: 1.7 * u, height: 1.7 * u)), with: .color(floorColor))
+                        x += step
+                    }
+                    y += step
+                }
+                let floor = CGRect(x: -0.14 * size.width, y: size.height - 11.5 * u, width: size.width * 1.28, height: 22 * u)
+                context.fill(Path(ellipseIn: floor), with: .color(floorColor))
+            }
+        }
+    }
+}
+
+/// Одна комнатка: стена и то, что в ней стоит, — аватар на полу или фото.
+private struct DaysRoom: View {
+    let wall: UInt32
+    let mine: Bool
+    let art: UIImage?
+    let photo: UIImage?
+    let paper: Color
+    let u: CGFloat
+    let side: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            let pad = side * daysHairPad
+            ZStack(alignment: mine ? .bottomLeading : .bottomTrailing) {
+                DaysRoomWall(wall: wall, u: u)
+                if let art = art {
+                    // Холст аватара стоит на полу, лицом к стыку; запас под причёску вокруг.
+                    Image(uiImage: art)
+                        .resizable()
+                        .tgFullColorImage()
+                        .frame(width: side + 2 * pad, height: side + 2 * pad)
+                        .offset(x: mine ? 1 * u - pad : pad - 1 * u, y: pad)
+                } else if let photo = photo {
+                    let d = min(28 * u, max(12 * u, geo.size.height - 22 * u))
+                    Image(uiImage: photo)
+                        .resizable()
+                        .tgFullColorImage()
+                        .scaledToFill()
+                        .frame(width: d, height: d)
+                        .clipShape(Circle())
+                        .padding(0.9 * u)
+                        .background(Circle().fill(paper))
+                        .overlay(Circle().stroke(doingPen.opacity(0.12), lineWidth: 0.35 * u))
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .offset(y: 1.5 * u)
+                }
+            }
+        }
+        .clipShape(DoingInnerCorners(radius: 2.6 * u, mine: mine))
+    }
+}
+
 struct DaysCounterWidgetView: View {
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var mode
 
     /// Момент записи ленты. Число считается на него, а не на время отрисовки:
     /// запись на полночь система может нарисовать заранее.
@@ -23,109 +100,113 @@ struct DaysCounterWidgetView: View {
 
     var body: some View {
         let s = Store()
+        let theme = WidgetTheme()
         let g = s.latestGroup("days_counter_latest_group")
         // Дни считаем сами от метки начала, как «Вместе» и экран блокировки.
-        // Готовое число пишет только живое приложение, и ночью 18.09.2026 виджет
-        // стоял на вчерашних 439 рядом с таймером, показывавшим 440. Метки нет
-        // (данные от сборки постарше) или это обратный отсчёт — берём число.
+        // Готовое число пишет только живое приложение. Метки нет (данные от
+        // сборки постарше) или это обратный отсчёт — берём число.
         let startMs = s.int("days_\(g)_start_ms")
         let count = startMs > 0
             ? daysSince(startMs: startMs, now: now)
             : s.int("days_\(g)_count")
-        let date = s.string("days_\(g)_start_date")
+        let since = s.stringOrNil("days_\(g)_since") ?? s.string("days_\(g)_start_date")
+        // Подпись лет собирает приложение (`days_<группа>_caption`): у
+        // расширения нет ни языков, ни календарных границ лет.
+        let caption = s.stringOrNil("days_\(g)_caption") ?? legacyYearsText(count)
+        let paper = theme.isDark ? doingPaperDark : doingPaper
+
+        // Цвет комнаток — тот же, что в «Чем заняты», без него — роли темы.
+        let myWall = doingHex(s.string("doing_\(g)_my_wall")) ?? doingHex(s.string("wtheme_primaryContainer")) ?? 0xE9DDFF
+        let partnerWall = doingHex(s.string("doing_\(g)_partner_wall")) ?? doingHex(s.string("wtheme_tertiaryContainer")) ?? 0xFFD9E2
+
+        let usePhotos = s.bool01("days_\(g)_use_photos")
+        let myPhoto = usePhotos ? s.uiImage("days_\(g)_my_avatar_path", maxSide: WidgetImage.avatar) : nil
+        let partnerPhoto = usePhotos ? s.uiImage("days_\(g)_partner_avatar_path", maxSide: WidgetImage.avatar) : nil
+        let withPhotos = myPhoto != nil && partnerPhoto != nil
+        let meArt = withPhotos ? nil : s.uiImage("days_\(g)_ava_me", maxSide: 640)
+        let partnerArt = withPhotos ? nil : s.uiImage("days_\(g)_ava_partner", maxSide: 640)
+
+        // Аватаров ещё нет (приложение не открывали после обновления) —
+        // прежний рисунок пары по полу, я слева.
         let myGender = s.string("days_\(g)_my_gender", "male")
         let partnerGender = s.string("days_\(g)_partner_gender", "female")
-        let usePhotos = s.bool01("days_\(g)_use_photos")
-        // Ключи = те, что пишет Flutter (home_widget_service.dart:817
-        // days_${g}_my_avatar_path через appGroupReadablePath). Были
-        // несуществующие ios_days_* → аватары на iOS не показывались.
-        let myAvatar = s.uiImage("days_\(g)_my_avatar_path", maxSide: WidgetImage.avatar)
-        let partnerAvatar = s.uiImage("days_\(g)_partner_avatar_path", maxSide: WidgetImage.avatar)
-        let showAvatars = usePhotos && myAvatar != nil && partnerAvatar != nil
-
+        let fallback = !withPhotos && (meArt == nil || partnerArt == nil)
         let coupleName: String = {
             if myGender == "female" && partnerGender == "female" { return "widget_couple_ff" }
             if myGender == "male" && partnerGender == "male" { return "widget_couple_mm" }
             return "widget_couple_mf"
         }()
-        // Аватары пары (13.12.2026): собрал свой — приложение кладёт в App
-        // Group готовую картинку двоих (я слева, партнёр справа). Нет файла —
-        // прежний рисунок по полу.
-        let avatarArt = s.uiImage("days_\(g)_couple_path", maxSide: 1024)
-        let flip = avatarArt == nil && myGender == "female" && partnerGender == "male"
-        let brown = Color(hex: 0x5D4037)
-        // Крупнее на большом (квадрат 4×4); маленький — как было.
-        let k: CGFloat = family == .systemLarge ? 1.9 : 1.0
+        let flip = myGender == "female" && partnerGender == "male"
 
-        ZStack {
-            // Низ: рисунок пары ИЛИ две аватарки
-            VStack {
-                Spacer(minLength: 0)
-                if showAvatars {
-                    HStack(spacing: -10 * k) {
-                        avatarCircle(myAvatar!, size: 56 * k)
-                        avatarCircle(partnerAvatar!, size: 56 * k)
+        GeometryReader { geo in
+            // Единица — сотая доля ширины, как на Android и в приложении.
+            let u = geo.size.width / 100
+            let side = min(43 * u, 0.81 * geo.size.height)
+            ZStack {
+                HStack(spacing: 1.1 * u) {
+                    DaysRoom(wall: myWall, mine: true, art: fallback ? nil : meArt, photo: withPhotos ? myPhoto : nil, paper: paper, u: u, side: side)
+                    DaysRoom(wall: partnerWall, mine: false, art: fallback ? nil : partnerArt, photo: withPhotos ? partnerPhoto : nil, paper: paper, u: u, side: side)
+                }
+                if fallback {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        Image(coupleName)
+                            .resizable()
+                            .tgFullColorImage()
+                            .scaledToFit()
+                            .frame(width: geo.size.width)
+                            .scaleEffect(x: flip ? -1 : 1, y: 1)
                     }
-                    .padding(.bottom, 14 * k)
-                } else if let art = avatarArt {
-                    Image(uiImage: art)
-                        .resizable()
-                        .tgFullColorImage()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                } else {
-                    Image(coupleName)
-                        .resizable()
-                        .tgFullColorImage()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .scaleEffect(x: flip ? -1 : 1, y: 1)
                 }
-            }
-
-            // Верх: подпись «сколько уже вместе». Строку собирает приложение
-            // (`days_<группа>_caption`) — у расширения нет ни локализации, ни
-            // календарных границ лет; пустая строка означает молчание.
-            let caption = s.stringOrNil("days_\(g)_caption") ?? legacyYearsText(count)
-            VStack {
-                if !caption.isEmpty {
-                    Text(caption)
-                        .font(.system(size: 12 * k, weight: .bold))
-                        .foregroundColor(brown)
-                        .padding(.top, 16 * k)
+                VStack(spacing: 0) {
+                    if !caption.isEmpty { daysChip(caption, paper: paper, u: u) }
+                    Spacer(minLength: 0)
+                    if !since.isEmpty { daysChip(since, paper: paper, u: u) }
                 }
-                Spacer(minLength: 0)
-            }
-
-            // Центр: число дней / «дней» / дата
-            VStack(spacing: 0) {
-                Text("\(count)")
-                    .font(.system(size: 36 * k, weight: .bold))
-                    .widgetAccentable()
-                    .foregroundColor(brown)
-                Text(daysWord(count))
-                    .font(.system(size: 14 * k, weight: .bold))
-                    .foregroundColor(brown)
-                    .padding(.top, -2)
-                if !date.isEmpty {
-                    Text(date)
-                        .font(.system(size: 10 * k, weight: .bold))
-                        .foregroundColor(brown)
-                        .padding(.top, 8 * k)
-                }
+                .padding(.vertical, 2.2 * u)
+                disc(count: count, paper: paper, u: u)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pinkBorderCard()
+        .tgContainerBackground(paper)
+        .widgetURL(URL(string: "loveapp://home"))
     }
 
-    private func avatarCircle(_ image: UIImage, size: CGFloat) -> some View {
-        Image(uiImage: image)
-            .resizable()
-            .tgFullColorImage()
-            .scaledToFill()
-            .frame(width: size, height: size)
-            .clipShape(Circle())
+    private func daysChip(_ text: String, paper: Color, u: CGFloat) -> some View {
+        DoingChip(paper: paper, u: u) {
+            Text(text)
+                .font(.system(size: 3.05 * u, weight: .bold))
+                .foregroundColor(doingPen)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.horizontal, 2.6 * u)
+        }
+        .frame(maxWidth: 60 * u)
+        .fixedSize()
+    }
+
+    /// Кружок на стыке: сердце, число и слово «дня».
+    private func disc(count: Int, paper: Color, u: CGFloat) -> some View {
+        let r = 9.5 * u
+        return ZStack {
+            Circle().fill(mode == .fullColor ? paper : Color.white.opacity(0.22))
+            Circle().stroke(doingPen.opacity(mode == .fullColor ? 0.12 : 0), lineWidth: 0.35 * u)
+            VStack(spacing: 0.2 * u) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 3 * u))
+                    .foregroundColor(doingHeart)
+                Text("\(count)")
+                    .font(.system(size: 5.8 * u, weight: .heavy, design: .rounded))
+                    .foregroundColor(doingPen)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .frame(maxWidth: 2 * r - 3.2 * u)
+                    .widgetAccentable()
+                Text(daysWord(count))
+                    .font(.system(size: 2.5 * u, weight: .bold))
+                    .foregroundColor(doingPen)
+            }
+        }
+        .frame(width: 2 * r, height: 2 * r)
     }
 }
 
@@ -136,7 +217,10 @@ struct DaysCounterWidget: Widget {
         }
         .configurationDisplayName("Дней вместе")
         .description("Сколько дней вы вместе.")
-        .supportedFamilies([.systemSmall, .systemLarge])
+        // Комнатки — широкий виджет, как «Чем заняты»; маленький и большой
+        // остались для тех, кто уже поставил их на стол.
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .contentMarginsDisabled()
     }
 }
 

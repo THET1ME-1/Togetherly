@@ -133,7 +133,7 @@ class _Room extends StatelessWidget {
     return ClipRRect(
       borderRadius: mine ? BorderRadius.horizontal(right: inner) : BorderRadius.horizontal(left: inner),
       child: CustomPaint(
-        painter: _RoomPainter(wall: look.wall, floor: roomFloor(look.wall), u: u),
+        painter: RoomWallPainter(wall: look.wall, floor: roomFloor(look.wall), u: u),
         child: LayoutBuilder(
           builder: (context, box) {
             final side = (box.maxHeight - 5.6 * u).clamp(10.0, 37.4 * u);
@@ -238,9 +238,10 @@ class _Avatar extends StatelessWidget {
   }
 }
 
-/// Стена в горошек и мягкий пол.
-class _RoomPainter extends CustomPainter {
-  const _RoomPainter({required this.wall, required this.floor, required this.u});
+/// Стена в горошек и мягкий пол. Общая с «Днями вместе» (`DaysRoomsView`):
+/// комнатка человека одинаковая в обоих виджетах.
+class RoomWallPainter extends CustomPainter {
+  const RoomWallPainter({required this.wall, required this.floor, required this.u});
 
   final Color wall;
   final Color floor;
@@ -264,5 +265,5 @@ class _RoomPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RoomPainter old) => old.wall != wall || old.floor != floor || old.u != u;
+  bool shouldRepaint(RoomWallPainter old) => old.wall != wall || old.floor != floor || old.u != u;
 }

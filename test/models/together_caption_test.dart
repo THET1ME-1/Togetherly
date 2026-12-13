@@ -30,22 +30,30 @@ void main() {
     final p = progress('2025-09-01', '2026-08-15');
     expect(p.yearsCompleted, 0);
     expect(p.monthsCompleted, 11);
-    expect(togetherAlreadyCaption(p, ru), '11 месяцев уже ❤️');
-    expect(togetherAlreadyCaption(p, en), '11 months already ❤️');
+    expect(togetherAlreadyCaption(p, ru), '11 месяцев вместе');
+    expect(togetherAlreadyCaption(p, en), '11 months together');
   });
 
   test('после годовщины считаем годами', () {
     final p = progress('2024-09-01', '2026-08-15');
     expect(p.yearsCompleted, 1);
-    expect(togetherAlreadyCaption(p, ru), '1 год уже ❤️');
+    expect(togetherAlreadyCaption(p, ru), '1 год вместе');
   });
 
   test('по-английски один год в единственном числе', () {
     // Снимок виджета для Google Play 13.11.2026 показал «1 years already».
     expect(togetherAlreadyCaption(progress('2025-08-04', '2026-11-13'), en),
-        '1 year already ❤️');
+        '1 year together');
     expect(togetherAlreadyCaption(progress('2024-08-04', '2026-11-13'), en),
-        '2 years already ❤️');
+        '2 years together');
+  });
+
+  // Владелец 13.12.2026: «2 года уже выглядит слишком ужасно». Подпись —
+  // «2 года вместе», без эмодзи: она стоит на бумажной плашке виджета.
+  test('годы — «вместе», без эмодзи', () {
+    final p = progress('2024-10-02', '2026-12-13');
+    expect(togetherAlreadyCaption(p, ru), '2 года вместе');
+    expect(togetherAlreadyCaption(p, ru), isNot(contains('❤')));
   });
 
   test('в первый месяц строки нет вовсе', () {
@@ -58,11 +66,11 @@ void main() {
 
   test('склонения русских месяцев', () {
     expect(togetherAlreadyCaption(progress('2026-07-10', '2026-08-15'), ru),
-        '1 месяц уже ❤️');
+        '1 месяц вместе');
     expect(togetherAlreadyCaption(progress('2026-05-10', '2026-08-15'), ru),
-        '3 месяца уже ❤️');
+        '3 месяца вместе');
     expect(togetherAlreadyCaption(progress('2025-10-10', '2026-08-15'), ru),
-        '10 месяцев уже ❤️');
+        '10 месяцев вместе');
   });
 
   test('дата в будущем не даёт отрицательных подписей', () {

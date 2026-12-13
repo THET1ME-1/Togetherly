@@ -264,11 +264,11 @@ class _ItStrings extends _EnStrings {
 
   @override
   String yearsAlready(int years) =>
-      years == 1 ? 'Già un anno ❤️' : 'Già $years anni ❤️';
+      years == 1 ? '1 anno insieme' : '$years anni insieme';
 
   @override
   String monthsAlready(int months) =>
-      months == 1 ? 'Già un mese ❤️' : 'Già $months mesi ❤️';
+      months == 1 ? '1 mese insieme' : '$months mesi insieme';
 
   @override
   String timerDaysCount(int days) => '$days ${_n(days, 'giorno', 'giorni')}';

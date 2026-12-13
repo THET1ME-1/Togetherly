@@ -30,7 +30,8 @@ class DoingService {
 
   static final DoingService instance = DoingService._();
 
-  static const _providers = ['DoingWidgetProvider'];
+  /// «Дни вместе» тоже: их комнатки красятся тем же цветом стены.
+  static const _providers = ['DoingWidgetProvider', 'DaysCounterWidgetProvider'];
 
   /// За запуск справочник занятий уезжает нативу один раз на язык.
   String? _catalogSentFor;

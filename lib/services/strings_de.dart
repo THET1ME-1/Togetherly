@@ -255,11 +255,11 @@ class _DeStrings extends _EnStrings {
 
   @override
   String yearsAlready(int years) =>
-      years == 1 ? 'Schon ein Jahr ❤️' : 'Schon $years Jahre ❤️';
+      years == 1 ? '1 Jahr zusammen' : '$years Jahre zusammen';
 
   @override
   String monthsAlready(int months) =>
-      months == 1 ? 'Schon ein Monat ❤️' : 'Schon $months Monate ❤️';
+      months == 1 ? '1 Monat zusammen' : '$months Monate zusammen';
 
   @override
   String timerDaysCount(int days) => days == 1 ? '1 Tag' : '$days Tage';

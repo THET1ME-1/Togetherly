@@ -12,6 +12,7 @@ import '../services/plus_service.dart';
 import '../theme/fonts.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/avatar/avatar_view.dart';
+import '../widgets/avatar/days_rooms_view.dart';
 import '../widgets/color_picker_sheet.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/coin_image.dart';
@@ -36,12 +37,18 @@ class AvatarEditorScreen extends StatefulWidget {
   /// Пара, в которой можно подарить поцелуй партнёру. Пусто — без пары.
   final String groupId;
 
+  /// Цвета комнаток для вида «На виджете» (как в «Чем заняты»). null — тема.
+  final Color? myWall;
+  final Color? partnerWall;
+
   const AvatarEditorScreen({
     super.key,
     required this.userData,
     required this.myGender,
     required this.partnerGender,
     required this.groupId,
+    this.myWall,
+    this.partnerWall,
   });
 
   @override
@@ -447,10 +454,21 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
                 child: _widgetView
+                    // как на столе: две комнатки, кружок с сердцем на стыке
                     ? Align(
                         key: const ValueKey('w'),
                         alignment: Alignment.bottomCenter,
-                        child: AvatarCouple(me: _look, partner: _partnerLook),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: DaysRoomsView(
+                            me: _look,
+                            partner: _partnerLook,
+                            myWall: widget.myWall ?? cs.primaryContainer,
+                            partnerWall: widget.partnerWall ?? cs.tertiaryContainer,
+                            days: '',
+                            unit: '',
+                          ),
+                        ),
                       )
                     // торс на нижнем крае, над макушкой — место для пучка и кока
                     : Align(

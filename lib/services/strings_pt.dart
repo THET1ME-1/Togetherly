@@ -260,11 +260,11 @@ class _PtStrings extends _EnStrings {
 
   @override
   String yearsAlready(int years) =>
-      years == 1 ? 'Já um ano ❤️' : 'Já $years anos ❤️';
+      years == 1 ? '1 ano juntos' : '$years anos juntos';
 
   @override
   String monthsAlready(int months) =>
-      months == 1 ? 'Já um mês ❤️' : 'Já $months meses ❤️';
+      months == 1 ? '1 mês juntos' : '$months meses juntos';
 
   @override
   String timerDaysCount(int days) => '$days ${_n(days, 'dia', 'dias')}';

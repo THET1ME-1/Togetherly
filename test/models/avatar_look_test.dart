@@ -113,40 +113,6 @@ void main() {
     });
   });
 
-  test('пара на виджете: я слева, партнёр справа, зеркально', () {
-    const s = Size(1024, 465);
-    final r = coupleRects(s);
-    expect(r.me.width, closeTo(r.partner.width, 0.01));
-    expect(r.me.left + r.partner.right, closeTo(s.width, 0.01));
-  });
-
-  // Владелец 13.12.2026: «почему оставил только голову — сделай отображение
-  // всего торса, что нарисован». Холст художницы кончается плечами, его низ
-  // обязан совпасть с низом картинки, а не уходить за край.
-  test('торс виден целиком: низ холста — низ картинки, макушка в кадре', () {
-    const s = Size(1024, 465);
-    final r = coupleRects(s);
-    expect(r.me.bottom, closeTo(s.height, 0.01));
-    expect(r.me.top, greaterThanOrEqualTo(0));
-    // затылок (кожа до x=611 из 768) не срезан левым краем
-    expect(r.me.left + r.me.width * (1 - 611 / 768), greaterThan(0));
-  });
-
-  // Владелец 13.12.2026: «почему ты причёски обрезал». Причёски шире холста
-  // (чёлка вперёд, хвост и пучок назад и вверх) — на картинке пары они
-  // обязаны помещаться целиком.
-  test('самые широкие причёски целиком в кадре пары', () {
-    const s = Size(1024, 465);
-    final r = coupleRects(s);
-    final b = kAvatarHairBounds;
-    // я отражён: затылок (правый край холста) — слева
-    expect(r.me.left + r.me.width * (1 - b.right), greaterThanOrEqualTo(0));
-    expect(r.partner.left + r.partner.width * b.right, lessThanOrEqualTo(s.width));
-    expect(r.me.top + r.me.height * b.top, greaterThanOrEqualTo(0));
-    // чёлка вперёд не доходит до середины, где число
-    expect(r.me.left + r.me.width * (1 - b.left), lessThan(s.width * 0.45));
-  });
-
   test('слои причёсок с запасом 1024, остальные 768', () {
     final wrong = <String>[];
     for (final f in Directory('assets/avatar').listSync().whereType<File>()) {
@@ -164,15 +130,5 @@ void main() {
       if (w != want) wrong.add('$name: $w');
     }
     expect(wrong, isEmpty);
-  });
-
-  test('лица не заходят на число и дату посередине виджета', () {
-    const s = Size(1024, 465);
-    final r = coupleRects(s);
-    // кончик носа — x=83 из 768 у неотражённого холста
-    final myNose = r.me.left + r.me.width * (1 - 83 / 768);
-    final partnerNose = r.partner.left + r.partner.width * 83 / 768;
-    expect(myNose, lessThan(s.width * 0.36));
-    expect(partnerNose, greaterThan(s.width * 0.64));
   });
 }

@@ -12,10 +12,10 @@ import WidgetKit
 // держится, пока человек его не сменит. Тап уводит в приложение по
 // `loveapp://doing`, где открывается выбор занятия.
 
-private let doingPaper = Color(hex: 0xFFFDFC)
-private let doingPaperDark = Color(hex: 0xFFF1F3)
-private let doingPen = Color(hex: 0x4B2A31)
-private let doingHeart = Color(hex: 0xE8556F)
+let doingPaper = Color(hex: 0xFFFDFC)
+let doingPaperDark = Color(hex: 0xFFF1F3)
+let doingPen = Color(hex: 0x4B2A31)
+let doingHeart = Color(hex: 0xE8556F)
 
 /// Одна половина: что показывать прямо сейчас.
 private struct DoingHalf {
@@ -28,7 +28,7 @@ private struct DoingHalf {
     let avatarColor: Color
 }
 
-private func doingHex(_ css: String) -> UInt32? {
+func doingHex(_ css: String) -> UInt32? {
     var text = css.trimmingCharacters(in: .whitespaces)
     if text.hasPrefix("#") { text.removeFirst() }
     guard text.count == 6 else { return nil }
@@ -38,7 +38,7 @@ private func doingHex(_ css: String) -> UInt32? {
 /// Цвет пола и горошка по цвету стены — то же правило, что `roomFloor` в
 /// `lib/models/doing.dart`: у белой стены чуть темнее, у светлой светлее, у
 /// тёмной светлее на малую долю.
-private func doingFloor(_ wall: UInt32) -> UInt32 {
+func doingFloor(_ wall: UInt32) -> UInt32 {
     func linear(_ channel: UInt32) -> Double {
         let v = Double(channel) / 255.0
         return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
@@ -89,7 +89,7 @@ private func loadDoingHalf(_ s: Store, group: String, side: String, themeRole: S
 }
 
 /// Скругление только внутренних углов половины: внешние режет сам виджет.
-private struct DoingInnerCorners: Shape {
+struct DoingInnerCorners: Shape {
     let radius: CGFloat
     let mine: Bool
 
@@ -105,7 +105,7 @@ private struct DoingInnerCorners: Shape {
 /// красит белым с сохранением альфы: сплошная плашка становилась белой, текст
 /// на ней тоже белым, и время с занятием пропадали (обращение 724, 07.12.2026).
 /// Там плашка — полупрозрачное стекло, текст поверх читается белым.
-private struct DoingChip<Content: View>: View {
+struct DoingChip<Content: View>: View {
     @Environment(\.widgetRenderingMode) private var mode
     let paper: Color
     let u: CGFloat

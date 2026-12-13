@@ -29,9 +29,11 @@ Map<String, dynamic> withAvatar(Map<dynamic, dynamic> data, AvatarLook? look) =>
       if (look != null) kAvatarDataKey: look.toJson(),
     };
 
-/// Ключ виджета: путь к картинке пары из аватаров. Пусто — прежний рисунок по
-/// полу (только пока приложение ни разу не собрало картинку).
-String avatarCoupleKey(String group) => 'days_${group}_couple_path';
+/// Ключи виджета «Дни вместе»: картинки двух аватаров для комнаток (свой уже
+/// отражён). Пусто — натив рисует прежний рисунок пары по полу, пока
+/// приложение ни разу их не собрало.
+String avatarMeKey(String group) => 'days_${group}_ava_me';
+String avatarPartnerKey(String group) => 'days_${group}_ava_partner';
 
 /// Аватары для виджета «Дни вместе»: свой образ (хранится на телефоне и в
 /// записи виджета пары), образ партнёра (приходит из его записи) и картинка
@@ -151,25 +153,31 @@ class AvatarService extends ChangeNotifier {
       final pg = hw.cachedPartnerGender;
       final partner = _partner ?? AvatarLook.defaultFor(pg.isNotEmpty ? pg : (hw.cachedMyGender == 'female' ? 'male' : 'female'));
       final sig = '$g|${mine.encode()}|${partner.encode()}';
-      final key = avatarCoupleKey(g);
-      final known = await HomeWidget.getWidgetData<String>(key) ?? '';
-      if (sig == _artSig && known.isNotEmpty && File(known).existsSync()) return;
-      final png = await AvatarArt.couplePng(mine, partner);
+      final meKey = avatarMeKey(g), partnerKey = avatarPartnerKey(g);
+      final known = [await HomeWidget.getWidgetData<String>(meKey) ?? '', await HomeWidget.getWidgetData<String>(partnerKey) ?? ''];
+      if (sig == _artSig && known.every((p) => p.isNotEmpty && File(p).existsSync())) return;
       final dir = Directory('${(await getApplicationSupportDirectory()).path}/avatar_widget')..createSync(recursive: true);
       // имя меняется с образом: расширение iPhone держит картинку по пути
-      final name = 'ava_couple_${g}_${sig.hashCode.toUnsigned(32).toRadixString(36)}.png';
+      final tag = sig.hashCode.toUnsigned(32).toRadixString(36);
       for (final f in dir.listSync()) {
-        if (f is File && f.path.contains('ava_couple_$g')) f.deleteSync();
+        if (f is File && f.path.contains('ava_${g}_')) f.deleteSync();
       }
-      final file = File('${dir.path}/$name')..writeAsBytesSync(png);
-      await hw.clearAppGroupMedia('ava_couple_$g');
-      final shared = await hw.appGroupReadablePath(file.path, name);
-      if (shared.isEmpty) return;
-      await HomeWidget.saveWidgetData<String>(key, shared);
+      await hw.clearAppGroupMedia('ava_${g}_');
+      // свой — отражён: в левой комнатке смотрит на стык
+      final paths = <String>[];
+      for (final (who, look, flip) in [('me', mine, true), ('partner', partner, false)]) {
+        final name = 'ava_${g}_${who}_$tag.png';
+        final file = File('${dir.path}/$name')..writeAsBytesSync(await AvatarArt.avatarPng(look, flip: flip));
+        final shared = await hw.appGroupReadablePath(file.path, name);
+        if (shared.isEmpty) return;
+        paths.add(shared);
+      }
+      await HomeWidget.saveWidgetData<String>(meKey, paths[0]);
+      await HomeWidget.saveWidgetData<String>(partnerKey, paths[1]);
       _artSig = sig;
       await _updateWidget();
     } catch (e) {
-      debugPrint('AvatarService: картинка пары не собралась — $e');
+      debugPrint('AvatarService: аватары для виджета не собрались — $e');
     }
   }
 

@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 
 import '../models/avatar_look.dart';
 
-/// Картинка пары для виджета «Дни вместе» из двух аватаров (PNG 1024×465,
-/// как прежние `widget_couple_*`). Слои и их порядок — [avatarLayers], то же,
-/// что рисует [AvatarView] на экране.
+/// Аватары для виджета «Дни вместе»: каждый своей картинкой, натив ставит их
+/// в комнатки. Слои и их порядок — [avatarLayers], то же, что рисует
+/// [AvatarView] на экране.
 class AvatarArt {
   AvatarArt._();
 
@@ -64,19 +64,19 @@ class AvatarArt {
     canvas.restore();
   }
 
-  /// PNG пары: я слева (отражён), партнёр справа.
-  static Future<Uint8List> couplePng(AvatarLook me, AvatarLook partner) async {
-    final size = kCoupleArtSize;
+  /// PNG одного аватара для виджета «Дни вместе»: холст художницы стороной
+  /// [side] и запас под причёску ([kAvatarHairPad]) с каждой стороны. Свой —
+  /// отражённым ([flip]), чтобы в левой комнатке смотреть на стык.
+  static Future<Uint8List> avatarPng(AvatarLook look, {required bool flip, double side = 480}) async {
+    final pad = side * kAvatarHairPad;
+    final full = (side + 2 * pad).roundToDouble();
     final rec = ui.PictureRecorder();
-    final canvas = ui.Canvas(rec, ui.Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.clipRect(ui.Rect.fromLTWH(0, 0, size.width, size.height));
-    final r = coupleRects(size);
+    final canvas = ui.Canvas(rec, ui.Rect.fromLTWH(0, 0, full, full));
     final cache = <String, Future<ui.Image>>{};
     try {
-      await paintLook(canvas, me, r.me, flip: true, cache: cache);
-      await paintLook(canvas, partner, r.partner, cache: cache);
+      await paintLook(canvas, look, ui.Rect.fromLTWH(pad, pad, side, side), flip: flip, cache: cache);
       final pic = rec.endRecording();
-      final img = await pic.toImage(size.width.round(), size.height.round());
+      final img = await pic.toImage(full.round(), full.round());
       pic.dispose();
       final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
       img.dispose();

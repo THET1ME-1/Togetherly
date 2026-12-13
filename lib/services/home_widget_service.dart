@@ -1617,6 +1617,8 @@ class HomeWidgetService {
             LocaleService.current,
           ),
         );
+        // Нижняя плашка комнаток: «С 2 октября 2024» на языке приложения.
+        await HomeWidget.saveWidgetData<String>('days_${g}_since', widgetSinceLong(start));
       }
       // Кешируем для syncTimerAndDays — тот не имеет доступа к данным профиля
       if (myGender.isNotEmpty) _cachedMyGender = myGender;

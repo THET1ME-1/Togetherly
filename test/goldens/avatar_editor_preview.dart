@@ -136,7 +136,15 @@ void main() {
         home: Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(16),
-            child: AvatarWidgetCard(userData: ud, myGender: 'female', partnerGender: 'male', groupId: 'g'),
+            child: AvatarWidgetCard(
+              userData: ud,
+              myGender: 'female',
+              partnerGender: 'male',
+              groupId: 'g',
+              themeWall: const Color(0xFFFEEAF1),
+              partnerWall: const Color(0xFFFFDDB4),
+              onWall: (_) async {},
+            ),
           ),
         ),
       ),

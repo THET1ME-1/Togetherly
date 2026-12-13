@@ -355,10 +355,10 @@ class _UkStrings extends _EnStrings {
   String failedAddWidget(String e) => 'Не вдалося додати віджет: $e';
   @override
   String yearsAlready(int years) =>
-      '$years ${_ukPlural(years, 'рік', 'роки', 'років')} уже ❤️';
+      '$years ${_ukPlural(years, 'рік', 'роки', 'років')} разом';
   @override
   String monthsAlready(int months) =>
-      '$months ${_ukPlural(months, 'місяць', 'місяці', 'місяців')} уже ❤️';
+      '$months ${_ukPlural(months, 'місяць', 'місяці', 'місяців')} разом';
   @override
   String widgetSlotTitle(int index) => 'Віджет ${index + 1}';
 

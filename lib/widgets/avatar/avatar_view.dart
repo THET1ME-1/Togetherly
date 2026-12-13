@@ -80,28 +80,3 @@ class AvatarView extends StatelessWidget {
   }
 }
 
-/// Двое, как на виджете «Дни вместе»: я слева отражён, партнёр справа.
-class AvatarCouple extends StatelessWidget {
-  final AvatarLook me;
-  final AvatarLook partner;
-  const AvatarCouple({super.key, required this.me, required this.partner});
-
-  @override
-  Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: kCoupleArtSize.width / kCoupleArtSize.height,
-      child: LayoutBuilder(builder: (context, c) {
-        final r = coupleRects(Size(c.maxWidth, c.maxHeight));
-        return ClipRect(
-          child: Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              Positioned.fromRect(rect: r.me, child: AvatarView(look: me, flip: true)),
-              Positioned.fromRect(rect: r.partner, child: AvatarView(look: partner)),
-            ],
-          ),
-        );
-      }),
-    );
-  }
-}

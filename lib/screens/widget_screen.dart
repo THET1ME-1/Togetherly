@@ -79,7 +79,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/canvas_meta.dart';
 import '../models/avatar_look.dart';
 import '../services/avatar_service.dart';
-import '../widgets/avatar/avatar_view.dart';
+import '../widgets/avatar/days_rooms_view.dart';
 import '../widgets/avatar/avatar_widget_card.dart';
 import '../models/mascot.dart';
 import '../models/mascot_anim.dart';
@@ -2326,6 +2326,14 @@ class _WidgetScreenState extends State<WidgetScreen>
               myGender: widget.userData.gender?.name ?? '',
               partnerGender: _ws.firstPartnerData?.gender ?? '',
               groupId: _pair.pairId,
+              myWall: _doingMine?.wall,
+              themeWall: _cs.primaryContainer,
+              partnerWall: _doingPartner?.wall ?? _cs.tertiaryContainer,
+              // цвет комнатки общий с «Чем заняты»: сохраняется тем же путём
+              onWall: (wall) async {
+                await DoingService.instance.saveRoomColor(_pair.pairId, wall);
+                await _loadDoing();
+              },
             ),
             const SizedBox(height: 12),
             _buildDaysPhotosCard(),
@@ -5072,124 +5080,40 @@ class _WidgetScreenState extends State<WidgetScreen>
     final showPhotos =
         _daysPhotosEnabled && myAvatar.isNotEmpty && partnerAvatar.isNotEmpty;
 
-    return Container(
-      width: double.infinity,
-      height: 200,
-      decoration: BoxDecoration(
-        color: _t.cardSurface,
-        border: Border.all(color: _t.primary.withOpacity(0.15), width: 3),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Stack(
-        children: [
-          if (showPhotos)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 14,
-              child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _daysPreviewAvatar(myAvatar),
-                    Transform.translate(
-                      offset: const Offset(-10, 0),
-                      child: _daysPreviewAvatar(partnerAvatar),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(21),
-                ),
-                // Аватары пары, как на столе: кто свой не собрал — образ по
-                // умолчанию по полу (прежний рисунок пары убран 13.12.2026).
-                child: ListenableBuilder(
-                  listenable: AvatarService.instance,
-                  builder: (context, _) {
-                    final svc = AvatarService.instance;
-                    svc.ensureLoaded();
-                    return AvatarCouple(
-                      me: svc.mine ?? AvatarLook.defaultFor(myGender == 'male' ? 'male' : 'female'),
-                      partner: svc.partner ??
-                          AvatarLook.defaultFor(partnerGender.isNotEmpty ? partnerGender : (myGender == 'female' ? 'male' : 'female')),
-                    );
-                  },
-                ),
-              ),
-            ),
-          Positioned(
-            top: 16,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Text(
-                yearsText,
-                style: AppFonts.onest(size: 12, weight: 700, color: _t.primary.withOpacity(0.7)),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '$totalDays',
-                  style: AppFonts.onest(size: 36, weight: 700, height: 1.0, color: _t.primary),
-                ),
-                Text(
-                  LocaleService.current.daysCounterLabel,
-                  style: AppFonts.onest(size: 14, weight: 700, color: _t.primary.withOpacity(0.8)),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  startLabel,
-                  style: AppFonts.onest(size: 10, weight: 700, color: _t.primary.withOpacity(0.5)),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    // Две комнатки, как на столе (13.12.2026): цвет стен — тот же, что в
+    // «Чем заняты», кто свой аватар не собрал — образ по умолчанию по полу.
+    return ListenableBuilder(
+      listenable: AvatarService.instance,
+      builder: (context, _) {
+        final svc = AvatarService.instance;
+        svc.ensureLoaded();
+        return DaysRoomsView(
+          me: svc.mine ?? AvatarLook.defaultFor(myGender == 'male' ? 'male' : 'female'),
+          partner: svc.partner ??
+              AvatarLook.defaultFor(partnerGender.isNotEmpty ? partnerGender : (myGender == 'female' ? 'male' : 'female')),
+          myWall: _doingMine?.wall ?? _cs.primaryContainer,
+          partnerWall: _doingPartner?.wall ?? _cs.tertiaryContainer,
+          days: '$totalDays',
+          unit: s.tgYearDaysUnit(totalDays),
+          caption: yearsText,
+          since: start == null ? startLabel : widgetSinceLong(start),
+          myPhoto: showPhotos ? _daysPreviewPhoto(myAvatar) : null,
+          partnerPhoto: showPhotos ? _daysPreviewPhoto(partnerAvatar) : null,
+        );
+      },
     );
   }
 
-  /// Кружок-аватарка для превью счётчика дней.
-  Widget _daysPreviewAvatar(String url) {
-    // Кайма — это отступ, а не `Border`. У круглого `Container` рамка рисуется
-    // ВНУТРЬ, а картинка внутри просилась во все 56 px: она не влезала в
-    // оставшиеся 52 и обрезалась по краям — на превью аватар выглядел
-    // подрезанным сбоку. Теперь картинка занимает ровно внутреннюю область.
-    return Container(
-      width: 56,
-      height: 56,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: _t.cardSurface,
-      ),
-      child: ClipOval(
-        child: ColoredBox(
-          color: _t.primary.withValues(alpha: 0.1),
-          child: StorageImage(
-            imageUrl: url,
-            width: 52,
-            height: 52,
-            fit: BoxFit.cover,
-            errorWidget: (_, __, ___) =>
-                Icon(Icons.person_rounded, color: _t.primary.withValues(alpha: 0.5)),
-          ),
+  /// Фото профиля для комнатки в режиме «Наши фото»: круг и бумажный ободок
+  /// рисует [DaysRoomsView], здесь только снимок.
+  Widget _daysPreviewPhoto(String url) => ColoredBox(
+        color: _t.primary.withValues(alpha: 0.1),
+        child: StorageImage(
+          imageUrl: url,
+          fit: BoxFit.cover,
+          errorWidget: (_, _, _) => Icon(Icons.person_rounded, color: _t.primary.withValues(alpha: 0.5)),
         ),
-      ),
-    );
-  }
+      );
 
   /// Карточка настройки «Наши фото на виджете Дни вместе» (за коины).
   Widget _buildDaysPhotosCard() {

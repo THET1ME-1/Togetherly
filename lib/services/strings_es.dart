@@ -256,11 +256,11 @@ class _EsStrings extends _EnStrings {
 
   @override
   String yearsAlready(int years) =>
-      years == 1 ? '¡Ya un año ❤️' : '¡Ya $years años ❤️';
+      years == 1 ? '1 año juntos' : '$years años juntos';
 
   @override
   String monthsAlready(int months) =>
-      months == 1 ? '¡Ya un mes ❤️' : '¡Ya $months meses ❤️';
+      months == 1 ? '1 mes juntos' : '$months meses juntos';
 
   @override
   String timerDaysCount(int days) => '$days ${_n(days, 'día', 'días')}';

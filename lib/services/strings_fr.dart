@@ -255,11 +255,11 @@ class _FrStrings extends _EnStrings {
 
   @override
   String yearsAlready(int years) =>
-      years <= 1 ? 'Déjà un an ❤️' : 'Déjà $years ans ❤️';
+      years <= 1 ? '1 an ensemble' : '$years ans ensemble';
 
   @override
   String monthsAlready(int months) =>
-      months <= 1 ? 'Déjà un mois ❤️' : 'Déjà $months mois ❤️';
+      months <= 1 ? '1 mois ensemble' : '$months mois ensemble';
 
   @override
   String timerDaysCount(int days) => '$days ${_n(days, 'jour', 'jours')}';

@@ -2920,20 +2920,20 @@ class _RuStrings extends DictStrings {
   String yearsAlready(int years) {
     String form;
     if (years % 10 == 1 && years % 100 != 11) {
-      form = '$years год уже ❤️';
+      form = '$years год вместе';
     } else if (years % 10 >= 2 &&
         years % 10 <= 4 &&
         (years % 100 < 10 || years % 100 >= 20)) {
-      form = '$years года уже ❤️';
+      form = '$years года вместе';
     } else {
-      form = '$years лет уже ❤️';
+      form = '$years лет вместе';
     }
     return form;
   }
 
   @override
   String monthsAlready(int months) =>
-      '$months ${_ruPlural(months, 'месяц', 'месяца', 'месяцев')} уже ❤️';
+      '$months ${_ruPlural(months, 'месяц', 'месяца', 'месяцев')} вместе';
 
   @override
   String widgetSlotTitle(int index) => 'Виджет ${index + 1}';
@@ -3820,10 +3820,10 @@ class _EnStrings extends DictStrings {
   String failedAddWidget(String e) => 'Failed to add widget: $e';
   @override
   String yearsAlready(int years) =>
-      '$years ${years == 1 ? 'year' : 'years'} already ❤️';
+      '$years ${years == 1 ? 'year' : 'years'} together';
   @override
   String monthsAlready(int months) =>
-      '$months ${months == 1 ? 'month' : 'months'} already ❤️';
+      '$months ${months == 1 ? 'month' : 'months'} together';
   @override
   String widgetSlotTitle(int index) => 'Widget ${index + 1}';
 

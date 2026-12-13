@@ -305,9 +305,9 @@ class _ZhStrings extends _EnStrings {
   @override
   String failedAddWidget(String e) => '小组件添加失败：$e';
   @override
-  String yearsAlready(int years) => '已经 $years 年了 ❤️';
+  String yearsAlready(int years) => '在一起 $years 年';
   @override
-  String monthsAlready(int months) => '已经 $months 个月了 ❤️';
+  String monthsAlready(int months) => '在一起 $months 个月';
   @override
   String widgetSlotTitle(int index) => '小组件 ${index + 1}';
 
