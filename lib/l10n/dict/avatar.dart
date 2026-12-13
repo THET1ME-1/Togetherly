@@ -19,6 +19,7 @@ const Map<String, Map<String, String>> avatarStrings = {
   'ava.whole': {'ru': 'Цельные', 'en': 'Whole styles', 'pt': 'Inteiros', 'it': 'Interi', 'es': 'Enteros', 'fr': 'Coiffures entières', 'de': 'Ganze Frisuren'},
   'ava.male': {'ru': 'Мужские', 'en': 'Men’s styles', 'pt': 'Masculinos', 'it': 'Maschili', 'es': 'Masculinos', 'fr': 'Pour homme', 'de': 'Für Männer'},
   'ava.m_w5b7': {'ru': 'Прядями', 'en': 'Strands', 'pt': 'Mechas', 'it': 'Ciocche', 'es': 'Mechones', 'fr': 'Mèches', 'de': 'Strähnen'},
+  'ava.m_f8b7': {'ru': 'Ёжик', 'en': 'Short spikes', 'pt': 'Curtinho', 'it': 'Corto a punte', 'es': 'Corto en punta', 'fr': 'Court en pointes', 'de': 'Kurz und stachelig'},
   'ava.m_f7b7': {'ru': 'Набок', 'en': 'Swept', 'pt': 'De lado', 'it': 'Di lato', 'es': 'De lado', 'fr': 'Sur le côté', 'de': 'Zur Seite'},
   'ava.m_w3b7': {'ru': 'Кок', 'en': 'Quiff', 'pt': 'Topete', 'it': 'Ciuffo', 'es': 'Tupé', 'fr': 'Banane', 'de': 'Tolle'},
   'ava.m_w4b7': {'ru': 'Кудри', 'en': 'Curly', 'pt': 'Cacheado', 'it': 'Ricci', 'es': 'Rizado', 'fr': 'Bouclé', 'de': 'Lockig'},

@@ -57,7 +57,8 @@ const List<String> kAvatarBacks = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'];
 /// Мужские (13.12.2026): её мужские чёлки Ч7, Ц1, Ц3, Ц4, Ц5 идут только
 /// со своим затылком З7 (b7) — с женскими не смешиваются, поэтому это готовые
 /// причёски, а не «чёлка × затылок». Все бесплатные.
-const List<String> kAvatarMaleHairs = ['w5b7', 'f7b7', 'w3b7', 'w4b7', 'w1b7'];
+/// `f8b7` «Ёжик» — короткая, нарисована по её линии (draw_crewcut.py, 13.12.2026).
+const List<String> kAvatarMaleHairs = ['w5b7', 'f8b7', 'f7b7', 'w3b7', 'w4b7', 'w1b7'];
 
 final Map<String, String> kAvatarHairs = {
   'lock_bob': 'lock_bob',

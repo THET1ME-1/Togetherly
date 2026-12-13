@@ -17,6 +17,7 @@ const Map<String, String> avatarUk = {
   'ava.whole': 'Цілісні',
   'ava.male': 'Чоловічі',
   'ava.m_w5b7': 'Пасмами',
+  'ava.m_f8b7': 'Їжачок',
   'ava.m_f7b7': 'Набік',
   'ava.m_w3b7': 'Кок',
   'ava.m_w4b7': 'Кучері',

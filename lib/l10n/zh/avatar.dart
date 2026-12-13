@@ -17,6 +17,7 @@ const Map<String, String> avatarZh = {
   'ava.whole': '整体发型',
   'ava.male': '男士发型',
   'ava.m_w5b7': '碎发',
+  'ava.m_f8b7': '短刺头',
   'ava.m_f7b7': '侧分',
   'ava.m_w3b7': '飞机头',
   'ava.m_w4b7': '卷发',
