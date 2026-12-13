@@ -130,29 +130,43 @@ routerAdd("POST", "/api/giant/grant", (e) => {
 routerAdd("POST", "/api/giant/emotion", (e) => {
   const safe = (s, fb) => { try { const v = JSON.parse(s || ""); return v && typeof v === "object" ? v : fb; } catch (_) { return fb; } };
   const secret = (() => { try { const b = $os.readFile("/opt/pocketbase/pb_data/.giant_secret"); return (typeof b === "string" ? b : String.fromCharCode.apply(null, b)).trim(); } catch (_) { return ""; } })();
-  const body = new DynamicModel({ secret: "", grant_id: "", uid: "", key: "" });
+  const body = new DynamicModel({ secret: "", grant_id: "", uid: "", key: "", group: "" });
   e.bindBody(body);
   if (e.request.header.get("X-Forwarded-For") || !secret || body.secret !== secret) return e.json(403, { ok: false, error: "forbidden" });
   // Семь эмоций «Одной ёлки» (мастерская, emotions_ny.js).
   const KEYS = { wish: 1, flake: 1, sparkler: 1, grr: 1, awk: 1, cute: 1, squirrel: 1 };
   const gid = String(body.grant_id || "");
   if (!KEYS[body.key] || !/^[A-Za-z0-9_.:-]{4,80}$/.test(gid)) return e.json(400, { ok: false, error: "bad_request" });
-  let already = false;
+  const uid = String(body.uid || "");
+  // Письмо победителю обещает «обе будут у вас обоих»: с парой эмоция
+  // уходит всем её участникам. Без пары (старый вызов) — одному выбравшему.
+  let ids = [uid];
+  if (body.group) {
+    let g;
+    try { g = $app.findRecordById("groups", String(body.group)); } catch (_) { return e.json(404, { ok: false, error: "no_group" }); }
+    const members = (safe(g.getString("members"), []) || []).filter((x) => typeof x === "string");
+    if (members.indexOf(uid) === -1) return e.json(403, { ok: false, error: "not_member" });
+    ids = members;
+  }
+  const mark = "giant:" + gid;
+  let already = 0;
   try {
     $app.runInTransaction((txApp) => {
-      const u = txApp.findRecordById("users", String(body.uid || ""));
-      const feats = safe(u.getString("owned_features"), []);
-      const mark = "giant:" + gid;
-      if (feats.indexOf(mark) !== -1) { already = true; return; }
-      feats.push(mark);
-      if (feats.indexOf("emo:" + body.key) === -1) feats.push("emo:" + body.key);
-      u.set("owned_features", JSON.stringify(feats));
-      txApp.save(u);
+      for (let i = 0; i < ids.length; i++) {
+        let u;
+        try { u = txApp.findRecordById("users", ids[i]); } catch (_) { if (ids[i] === uid) throw new Error("no_user"); continue; }
+        const feats = safe(u.getString("owned_features"), []);
+        if (feats.indexOf(mark) !== -1) { already++; continue; }
+        feats.push(mark);
+        if (feats.indexOf("emo:" + body.key) === -1) feats.push("emo:" + body.key);
+        u.set("owned_features", JSON.stringify(feats));
+        txApp.save(u);
+      }
     });
   } catch (err) {
     return e.json(404, { ok: false, error: "no_user" });
   }
-  return e.json(200, { ok: true, already });
+  return e.json(200, { ok: true, already: already === ids.length });
 });
 
 routerAdd("POST", "/api/giant/alive", (e) => {

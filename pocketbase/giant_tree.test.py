@@ -146,6 +146,12 @@ def main():
         check("эмоция легла во владение", st == 200 and "emo:squirrel" in feats, f"{st} {r} {feats}")
         st, r = api("/api/giant/emotion", {"secret": secret, "grant_id": "t-emo-" + rnd(), "uid": her["uid"], "key": "ahegao"}, base=LOCAL)
         check("чужой ключ эмоции — 400", st == 400, f"{st} {r}")
+        # письмо обещает «обе будут у вас обоих»
+        st, r = api("/api/giant/emotion", {"secret": secret, "grant_id": "t-emo-" + rnd(), "uid": him["uid"], "key": "wish", "group": pair}, base=LOCAL)
+        fh = lambda w: (lambda u: json.loads(u.get("owned_features") or "[]") if isinstance(u.get("owned_features"), str) else (u.get("owned_features") or []))(me(w))
+        check("эмоция с парой — обоим", st == 200 and "emo:wish" in fh(her) and "emo:wish" in fh(him), f"{st} {r}")
+        st, r = api("/api/giant/emotion", {"secret": secret, "grant_id": "t-emo-" + rnd(), "uid": other["uid"], "key": "cute", "group": pair}, base=LOCAL)
+        check("чужой паре эмоция не выдаётся — 403", st == 403 and "emo:cute" not in fh(her), f"{st} {r}")
 
         log("=== 7. живость пар перед розыгрышем ===")
         st, r = api("/api/giant/alive", {"secret": secret, "groups": [pair, "nopenopenope123"]}, base=LOCAL)
