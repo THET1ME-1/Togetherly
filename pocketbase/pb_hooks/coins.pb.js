@@ -101,23 +101,30 @@ routerAdd("POST", "/api/coins/purchase-feature", (e) => {
   const safeParse = (s, fb) => { try { return JSON.parse(s || JSON.stringify(fb)) || fb; } catch (_) { return fb; } };
   const body = (e.requestInfo().body || {});
   let featureId = String(body.featureId || "");
-  // Вещи аватара «Дней вместе» (13.12.2026). Цены — здесь, в приложении те же
-  // числа в `lib/models/avatar_look.dart` (kAvatarBackPrice, kAvatarTopPrice,
-  // kAvatarAccPrice): менять вместе. Свои у каждого, паре не раздаются.
-  const AVA = {
-    "ava:back_b1": 40, "ava:back_b3": 40, "ava:back_b5": 40,
-    "ava:top_stand": 30, "ava:top_cuff": 30, "ava:top_hoodvest": 30, "ava:top_three": 30,
-    "ava:top_elbow": 30, "ava:top_wide": 30, "ava:top_offsh": 30, "ava:top_hoodie": 30,
-    "ava:acc_glasses": 20, "ava:acc_hoop": 20, "ava:acc_studs": 20, "ava:acc_tongue": 20,
+  // Вещи аватара «Дней вместе»: цена — из записи каталога вида `ava_item`,
+  // id которой — ключ владения без `ava:` (`ava:top_hoodie` → `ava_top_hoodie`;
+  // приложение — lib/models/avatar_catalog.dart, заливка —
+  // pocketbase/upload_ava_items.py). Цена одна, в записи: новая платная вещь
+  // продаётся сразу, без правки хука и без сборки (13.12.2026). Свои у
+  // каждого, паре не раздаются. Подарок (поцелуй) и вещи Плюса за монеты не
+  // продаются.
+  const avaPrice = (key) => {
+    if (key.indexOf("ava:") !== 0) return 0;
+    let item = null;
+    try { item = $app.findRecordById("catalog_items", "ava_" + key.slice(4)); } catch (_) { item = null; }
+    if (!item || item.getString("kind") !== "ava_item" || !item.getBool("enabled")) return 0;
+    const data = safeParse(item.getString("data"), {});
+    if (data.gift || data.plus) return 0;
+    return item.getInt("price") || 0;
   };
   const AVA_KISS = 30;
   // Одна платная вещь аватара в подарок: `ava_first:<ключ>` отдаёт вещь даром
   // один раз за аккаунт, отметка — `ava_first` в owned_features.
   const firstFree = featureId.indexOf("ava_first:") === 0;
   if (firstFree) featureId = featureId.slice("ava_first:".length);
-  const PRICES = Object.assign({ "days_widget_photos": 20 }, AVA);
-  let price = PRICES[featureId] || 0;
-  if (firstFree && !AVA[featureId]) return e.json(400, { ok: false, error: "not for sale" });
+  const PRICES = { "days_widget_photos": 20 };
+  let price = PRICES[featureId] || avaPrice(featureId);
+  if (firstFree && !avaPrice(featureId)) return e.json(400, { ok: false, error: "not for sale" });
 
   // Поцелуй на щеке — только подарок: `ava_kiss@<группа>` покупает его
   // второму в паре. Ключ `ava:acc_kiss` ложится в owned_features партнёра.

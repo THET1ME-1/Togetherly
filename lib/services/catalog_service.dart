@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/avatar_catalog.dart';
 import '../models/avatar_frame.dart';
 import '../models/gift.dart';
 import '../models/gift_art.dart';
@@ -540,6 +541,7 @@ class CatalogService extends ChangeNotifier {
     final wear = <TuWear>[];
     final toys = <XtToy>[];
     final ranks = <int, RankArt>{};
+    final avatarItems = <AvatarCatalogItem>[];
 
     for (final raw in rows) {
       if (raw is! Map) continue;
@@ -561,6 +563,12 @@ class CatalogService extends ChangeNotifier {
       if (row['kind'] == 'toy') {
         final t = XtToy.fromCatalog(row);
         if (t != null) toys.add(t);
+        continue;
+      }
+      // Вещи аватара виджета «Дни вместе» (lib/models/avatar_catalog.dart).
+      if (row['kind'] == 'ava_item') {
+        final a = AvatarCatalogItem.fromCatalog(row);
+        if (a != null) avatarItems.add(a);
         continue;
       }
 
@@ -673,6 +681,7 @@ class CatalogService extends ChangeNotifier {
     _wear = List.unmodifiable(wear);
     toys.sort((a, b) => a.sort.compareTo(b.sort));
     _toys = List.unmodifiable(toys);
+    AvatarCatalog.instance.setRemote(avatarItems);
     _ranks = Map.unmodifiable(ranks);
     splashes.sort((a, b) => a.sort.compareTo(b.sort));
     _splashes = List.unmodifiable(splashes);

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/avatar_catalog.dart';
 import 'package:love_app/models/avatar_look.dart';
 
 void main() {
@@ -23,16 +24,27 @@ void main() {
       expect(b.pos['glasses']!.f, isTrue);
     });
 
-    test('мусор и незнакомые вещи не ломают чтение', () {
+    test('мусор не ломает чтение', () {
       final b = AvatarLook.fromJson({
-        'v': 1, 'skin': 99, 'hair': 'f9b9', 'top': 'кимоно', 'eye': 'n77',
+        'v': 1, 'skin': 99, 'hair': 'Кудри!', 'top': 'кимоно', 'eye': 'n 77',
         'acc': ['glasses', 'шляпа', 3], 'hc': 'зелёный',
       });
       expect(b.skin, inInclusiveRange(0, kAvatarSkins.length - 1));
-      expect(kAvatarHairs.containsKey(b.hair), isTrue);
+      expect(b.hair, AvatarLook.defaultFor('female').hair);
       expect(b.top, isNull);
       expect(b.eyeShape, isNull);
       expect(b.acc, ['glasses']);
+    });
+
+    test('вещь из каталога, которого ещё нет, не теряется при сохранении', () {
+      // Каталог грузится после чтения образа: прежнее «незнакомое — заменить»
+      // стирало бы новую причёску при первом же сохранении.
+      final b = AvatarLook.fromJson({'v': 1, 'hair': 'f9b7', 'top': 'kimono', 'acc': ['wings'], 'eye': 'n12'});
+      expect(b.hair, 'f9b7');
+      expect(b.top, 'kimono');
+      expect(b.acc, ['wings']);
+      expect(b.eyeShape, 'n12');
+      expect(AvatarLook.fromJson(b.toJson()), b);
     });
 
     test('пустое — не аватар', () {
@@ -44,6 +56,31 @@ void main() {
 
   group('слои', () {
     List<String> assets(AvatarLook l) => avatarLayers(l).map((e) => e.asset).toList();
+
+    tearDown(() => AvatarCatalog.instance.setRemote(const []));
+
+    test('незнакомая вещь рисуется заменой, а не дырой', () {
+      final l = AvatarLook.defaultFor('female').copyWith(hair: 'f9b9', top: 'kimono', acc: const ['wings']);
+      final a = assets(l);
+      expect(a, contains('hair_${AvatarLook.defaultFor('female').hair}_fill'));
+      expect(a.where((x) => x.startsWith('top_')), isEmpty);
+      expect(a.where((x) => x.contains('wings')), isEmpty);
+    });
+
+    test('вещь из каталога рисуется своими слоями по адресам записи', () {
+      AvatarCatalog.instance.setRemote([
+        const AvatarCatalogItem(slot: 'male', key: 'f9b7', layers: {'fill': 'https://x/fill.webp', 'shade': 'https://x/shade.webp', 'shine': 'https://x/shine.webp', 'lines': 'https://x/lines.webp'}),
+        const AvatarCatalogItem(slot: 'acc', key: 'bow', layers: {'img': 'https://x/bow.webp'}, origin: Offset(0.6, 0.3), overHair: true),
+      ]);
+      final layers = avatarLayers(AvatarLook.defaultFor('male').copyWith(hair: 'f9b7', acc: const ['bow']));
+      final fill = layers.firstWhere((l) => l.asset == 'hair_f9b7_fill');
+      expect(fill.url, 'https://x/fill.webp');
+      expect(fill.padded, isTrue);
+      final bow = layers.last;
+      expect(bow.url, 'https://x/bow.webp');
+      expect(bow.acc, 'bow');
+      expect(avatarAccOrigin('bow'), const Offset(0.6, 0.3));
+    });
 
     test('кожа снизу, очки сверху, серьги под волосами', () {
       final l = AvatarLook.defaultFor('female').copyWith(acc: const ['glasses', 'hoop', 'kiss']);

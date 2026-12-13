@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 
 import '../models/avatar_look.dart';
+import 'offline/media_view_cache.dart';
 
 /// Аватары для виджета «Дни вместе»: каждый своей картинкой, натив ставит их
 /// в комнатки. Слои и их порядок — [avatarLayers], то же, что рисует
@@ -14,17 +15,27 @@ class AvatarArt {
 
   // Картинки слоёв декодируются на одну сборку и сразу отпускаются: картинка
   // пары собирается редко, а держать в памяти по 2 МБ на слой незачем.
-  static Future<ui.Image> _load(String path, Map<String, Future<ui.Image>> cache) => cache.putIfAbsent(path, () async {
-        final data = await rootBundle.load(path);
-        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-        return (await codec.getNextFrame()).image;
+  // Слой вещи из каталога — из постоянного кэша картинок (там же, где его
+  // держит экран); не скачался — null, слой пропускается.
+  static Future<ui.Image?> _load(AvatarLayer l, Map<String, Future<ui.Image?>> cache) =>
+      cache.putIfAbsent(l.url ?? l.path, () async {
+        try {
+          final url = l.url;
+          final bytes = url == null
+              ? (await rootBundle.load(l.path)).buffer.asUint8List()
+              : await (await OfflineImageCacheManager.instance.getSingleFile(url)).readAsBytes();
+          final codec = await ui.instantiateImageCodec(bytes);
+          return (await codec.getNextFrame()).image;
+        } catch (_) {
+          return null;
+        }
       });
 
   /// Рисует аватар в квадрат [dst] холста.
   static Future<void> paintLook(ui.Canvas canvas, AvatarLook look, ui.Rect dst,
-      {bool flip = false, required Map<String, Future<ui.Image>> cache}) async {
+      {bool flip = false, required Map<String, Future<ui.Image?>> cache}) async {
     final layers = avatarLayers(look);
-    final images = await Future.wait(layers.map((l) => _load(l.path, cache)));
+    final images = await Future.wait(layers.map((l) => _load(l, cache)));
     canvas.save();
     canvas.translate(dst.left, dst.top);
     if (flip) {
@@ -34,6 +45,7 @@ class AvatarArt {
     final w = dst.width;
     for (var i = 0; i < layers.length; i++) {
       final l = layers[i], img = images[i];
+      if (img == null) continue;
       final paint = ui.Paint()..filterQuality = ui.FilterQuality.high;
       if (l.tint != null) {
         paint.colorFilter = ui.ColorFilter.mode(l.tint!.withValues(alpha: l.opacity), ui.BlendMode.srcIn);
@@ -46,7 +58,7 @@ class AvatarArt {
         // то же преобразование, что у [AvatarView]: сдвиг, поворот и размер
         // вокруг середины рисунка украшения
         final p = look.posOf(acc);
-        final o = kAvatarAccOrigin[acc] ?? const ui.Offset(0.5, 0.5);
+        final o = avatarAccOrigin(acc);
         canvas.translate(p.x * w + o.dx * w, p.y * w + o.dy * w);
         canvas.rotate(p.r * math.pi / 180);
         canvas.scale(p.f ? -p.s : p.s, p.s);
@@ -72,7 +84,7 @@ class AvatarArt {
     final full = (side + 2 * pad).roundToDouble();
     final rec = ui.PictureRecorder();
     final canvas = ui.Canvas(rec, ui.Rect.fromLTWH(0, 0, full, full));
-    final cache = <String, Future<ui.Image>>{};
+    final cache = <String, Future<ui.Image?>>{};
     try {
       await paintLook(canvas, look, ui.Rect.fromLTWH(pad, pad, side, side), flip: flip, cache: cache);
       final pic = rec.endRecording();
@@ -83,7 +95,7 @@ class AvatarArt {
       return bytes!.buffer.asUint8List();
     } finally {
       for (final f in cache.values) {
-        (await f).dispose();
+        (await f)?.dispose();
       }
     }
   }

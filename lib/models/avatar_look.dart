@@ -17,6 +17,10 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import 'avatar_catalog.dart';
+
+export 'avatar_catalog.dart';
+
 // ── Наборы ──────────────────────────────────────────────────────────────────
 
 /// Тона кожи художницы.
@@ -125,9 +129,10 @@ class AvatarItem {
   AvatarItem.clothColor(Color c) : this._('clothColor', '', c);
 
   /// Ключ владения в `owned_features` (сервер, `/api/coins/purchase-feature`).
-  /// Платная причёска — это её затылок, поэтому ключ у неё по затылку.
+  /// Причёска «чёлка × затылок» платится затылком — ключ по затылку; цельная и
+  /// мужская — своим ключом (`ava:hair_<ключ>`, каталог).
   String get featureKey => switch (type) {
-        'hair' => 'ava:back_${_backOf(id)}',
+        'hair' => AvatarCatalog.instance.hairItem(id)?.featureKey ?? 'ava:back_${AvatarCatalog.instance.backOf(id) ?? ''}',
         'top' => 'ava:top_$id',
         'acc' => 'ava:acc_$id',
         _ => 'ava:$type',
@@ -141,24 +146,28 @@ class AvatarItem {
   int get hashCode => Object.hash(type, id, color);
 }
 
-String _backOf(String hair) =>
-    hair.length == 4 && hair.startsWith('f') && !kAvatarMaleHairs.contains(hair) ? hair.substring(2) : '';
-
 bool _inFree(List<Color> list, int free, Color c) =>
     list.take(free).any((x) => x.toARGB32() == c.toARGB32());
 
+/// Цена вещи из каталога: подарок, Плюс, монеты или бесплатно.
+AvatarPrice _priceOf(AvatarCatalogItem? i) {
+  if (i == null) return const AvatarPrice.free();
+  if (i.gift) return const AvatarPrice.gift();
+  if (i.plus) return const AvatarPrice.plus();
+  return i.price > 0 ? AvatarPrice.coins(i.price) : const AvatarPrice.free();
+}
+
+/// Цены — из каталога (вшитые вещи с прежними ценами, записи сервера поверх).
 AvatarPrice avatarItemPrice(AvatarItem it) {
+  final cat = AvatarCatalog.instance;
   switch (it.type) {
     case 'hair':
-      final p = kAvatarBackPrice[_backOf(it.id)];
-      return p == null ? const AvatarPrice.free() : AvatarPrice.coins(p);
+      final back = cat.backOf(it.id);
+      return _priceOf(cat.hairItem(it.id) ?? (back == null ? null : cat.find('back', back)));
     case 'top':
-      final p = kAvatarTopPrice[it.id];
-      return p == null ? const AvatarPrice.free() : AvatarPrice.coins(p);
+      return _priceOf(cat.find('top', it.id));
     case 'acc':
-      if (it.id == 'kiss') return const AvatarPrice.gift();
-      final p = kAvatarAccPrice[it.id];
-      return p == null ? const AvatarPrice.free() : AvatarPrice.coins(p);
+      return _priceOf(cat.find('acc', it.id));
     case 'hairColor':
       return _inFree(kAvatarHairColors, kAvatarHairFree, it.color!) ? const AvatarPrice.free() : const AvatarPrice.plus();
     case 'eyeColor':
@@ -308,19 +317,22 @@ class AvatarLook {
 
   String encode() => jsonEncode(toJson());
 
-  /// Чтение с проверкой каждой вещи: незнакомое (вещь из будущей сборки,
-  /// испорченная запись) заменяется тем, что есть, — аватар всегда рисуется.
+  /// Чтение: испорченное заменяется, а ключ вещи, которую эта сборка или
+  /// ещё не загруженный каталог не знает, хранится как есть — иначе новая
+  /// вещь из каталога стёрлась бы при первом же сохранении. Заменой такой
+  /// вещи занимается [avatarLayers] при рисовании.
   factory AvatarLook.fromJson(Map j) {
     final d = AvatarLook.defaultFor('female');
     int skin = j['skin'] is int ? j['skin'] as int : d.skin;
     if (skin < 0 || skin >= kAvatarSkins.length) skin = d.skin;
-    final hair = kAvatarHairs.containsKey(j['hair']) ? j['hair'] as String : d.hair;
-    final eye = kAvatarEyeShapes.contains(j['eye']) ? j['eye'] as String? : null;
-    final brow = j['brow'] == '' ? null : (kAvatarBrows.contains(j['brow']) ? j['brow'] as String? : d.brow);
-    final top = kAvatarTops.contains(j['top']) ? j['top'] as String : null;
+    bool ok(dynamic v) => v is String && _itemKey.hasMatch(v);
+    final hair = ok(j['hair']) ? j['hair'] as String : d.hair;
+    final eye = ok(j['eye']) && j['eye'] != 'old' ? j['eye'] as String : null;
+    final brow = j['brow'] == '' ? null : (ok(j['brow']) ? j['brow'] as String : d.brow);
+    final top = ok(j['top']) ? j['top'] as String : null;
     final acc = <String>[
       for (final a in (j['acc'] is List ? j['acc'] as List : const []))
-        if (a is String && kAvatarAccs.contains(a)) a,
+        if (ok(a)) a as String,
     ];
     final posRaw = j['pos'] is Map ? j['pos'] as Map : const {};
     return AvatarLook(
@@ -355,6 +367,9 @@ class AvatarLook {
   int get hashCode => encode().hashCode;
 }
 
+/// Ключ вещи: так пишет и каталог (`AvatarCatalogItem.fromCatalog`).
+final RegExp _itemKey = RegExp(r'^[a-z0-9_]{1,24}$');
+
 String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 Color? _color(dynamic v) {
   if (v is! String || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v)) return null;
@@ -363,15 +378,19 @@ Color? _color(dynamic v) {
 
 // ── Слои ────────────────────────────────────────────────────────────────────
 
-/// Один слой: картинка из `assets/avatar/<asset>.webp`. С [tint] — маска,
-/// закрашенная цветом (белая с прозрачностью), без — готовая картинка.
+/// Один слой: картинка из `assets/avatar/<asset>.webp` или, если вещь из
+/// каталога, по адресу [url]. С [tint] — маска, закрашенная цветом (белая с
+/// прозрачностью), без — готовая картинка.
 @immutable
 class AvatarLayer {
   final String asset;
   final Color? tint;
   final double opacity;
   final String? acc;
-  const AvatarLayer(this.asset, {this.tint, this.opacity = 1, this.acc});
+
+  /// Адрес файла записи каталога; null — вшитая картинка [path].
+  final String? url;
+  const AvatarLayer(this.asset, {this.tint, this.opacity = 1, this.acc, this.url});
   String get path => 'assets/avatar/$asset.webp';
 
   /// Слой нарисован на холсте с запасом [kAvatarHairPad] со всех сторон:
@@ -419,55 +438,78 @@ int nearestOldEye(Color c) {
 }
 
 /// Порядок слоёв как в макете: кожа → одежда → глаза → румянец и рот → брови →
-/// украшения под волосами → волосы (заливка, тень, блик, линии) → очки.
+/// украшения под волосами → волосы (заливка, тень, блик, линии) → украшения
+/// поверх волос (очки).
+///
+/// Вещи и их слои — из каталога ([AvatarCatalog]): у вещи из записи слой
+/// несёт адрес файла, у вшитой — путь в сборке. Вещь, которой нет ни там, ни
+/// там (каталог ещё не загрузился, запись убрали), заменяется: причёска —
+/// причёской по умолчанию, остальное просто не рисуется.
 List<AvatarLayer> avatarLayers(AvatarLook l) {
+  final cat = AvatarCatalog.instance;
   final out = <AvatarLayer>[AvatarLayer('skin_${l.skin}')];
-  final top = l.top;
-  if (top != null) {
-    final c = l.clothColor;
-    if (kAvatarFullTops.contains(top)) {
+  final topItem = l.top == null ? null : cat.find('top', l.top!);
+  if (topItem != null) {
+    final top = topItem.key, c = l.clothColor;
+    AvatarLayer part(String name, {Color? tint}) => AvatarLayer('top_${top}_$name', tint: tint, url: topItem.layers[name]);
+    // Шесть слоёв (рубашка, толстовка) или три: у записи — по её слоям.
+    final full = topItem.layers.isEmpty ? kAvatarFullTops.contains(top) : topItem.layers.containsKey('deep');
+    if (full) {
       out
-        ..add(AvatarLayer('top_${top}_fill', tint: c))
-        ..add(AvatarLayer('top_${top}_shade', tint: avatarMix(c, 0.82)))
-        ..add(AvatarLayer('top_${top}_deep', tint: avatarMix(c, 0.62)))
-        ..add(AvatarLayer('top_${top}_light', tint: avatarMix(c, 1.15, 18)))
-        ..add(AvatarLayer('top_${top}_buttons'))
-        ..add(AvatarLayer('top_${top}_lines'));
+        ..add(part('fill', tint: c))
+        ..add(part('shade', tint: avatarMix(c, 0.82)))
+        ..add(part('deep', tint: avatarMix(c, 0.62)))
+        ..add(part('light', tint: avatarMix(c, 1.15, 18)))
+        ..add(part('buttons'))
+        ..add(part('lines'));
     } else {
       out
-        ..add(AvatarLayer('top_${top}_fill', tint: c))
-        ..add(AvatarLayer('top_${top}_shade', tint: avatarMix(c, 0.84)))
-        ..add(AvatarLayer('top_${top}_lines'));
+        ..add(part('fill', tint: c))
+        ..add(part('shade', tint: avatarMix(c, 0.84)))
+        ..add(part('lines'));
     }
   }
-  final shape = l.eyeShape;
-  if (shape == null) {
+  final eyeItem = l.eyeShape == null ? null : cat.find('eye', l.eyeShape!);
+  final shape = eyeItem?.key;
+  if (eyeItem == null) {
     out.add(AvatarLayer('eye_${nearestOldEye(l.eyeColor)}'));
   } else {
+    AvatarLayer part(String name, {Color? tint}) => AvatarLayer('eye_${shape}_$name', tint: tint, url: eyeItem.layers[name]);
     out
-      ..add(AvatarLayer('eye_${shape}_bag', tint: avatarBagColor(kAvatarSkins[l.skin])))
-      ..add(AvatarLayer('eye_${shape}_white'))
-      ..add(AvatarLayer('eye_${shape}_front', tint: l.eyeColor))
-      ..add(AvatarLayer('eye_${shape}_iris', tint: kAvatarPupil))
-      ..add(AvatarLayer('eye_${shape}_lines'));
+      ..add(part('bag', tint: avatarBagColor(kAvatarSkins[l.skin])))
+      ..add(part('white'))
+      ..add(part('front', tint: l.eyeColor))
+      ..add(part('iris', tint: kAvatarPupil))
+      ..add(part('lines'));
   }
   out.add(const AvatarLayer('blush'));
   if (l.mouth) out.add(const AvatarLayer('mouth'));
-  if (shape != null && l.brow != null) {
-    out.add(AvatarLayer('brow_${l.brow}_$shape', tint: avatarMix(l.hairColor, 0.8)));
+  final browItem = l.brow == null ? null : cat.find('brow', l.brow!);
+  if (shape != null && browItem != null) {
+    // У брови слой на каждую форму глаз — ключом формы.
+    out.add(AvatarLayer('brow_${browItem.key}_$shape', tint: avatarMix(l.hairColor, 0.8), url: browItem.layers[shape]));
   }
-  for (final a in const ['kiss', 'tongue', 'studs', 'hoop', 'cross']) {
-    if (l.acc.contains(a)) out.add(AvatarLayer('acc_$a', acc: a));
+  final accs = [for (final a in l.acc) ?cat.find('acc', a)]..sort((a, b) => a.z.compareTo(b.z));
+  AvatarLayer accLayer(AvatarCatalogItem a) => AvatarLayer('acc_${a.key}', acc: a.key, url: a.layers['img']);
+  for (final a in accs) {
+    if (!a.overHair) out.add(accLayer(a));
   }
-  final h = l.hair, c = l.hairColor;
+  final h = cat.knowsHair(l.hair) ? l.hair : AvatarLook.defaultFor('female').hair, c = l.hairColor;
+  AvatarLayer hair(String name, {Color? tint, double opacity = 1}) =>
+      AvatarLayer('hair_${h}_$name', tint: tint, opacity: opacity, url: cat.hairLayerUrl(h, name));
   out
-    ..add(AvatarLayer('hair_${h}_fill', tint: c))
-    ..add(AvatarLayer('hair_${h}_shade', tint: avatarMix(c, 0.86)))
-    ..add(AvatarLayer('hair_${h}_shine', tint: avatarMix(c, 1.3, 30), opacity: 0.6))
-    ..add(AvatarLayer('hair_${h}_lines'));
-  if (l.acc.contains('glasses')) out.add(const AvatarLayer('acc_glasses', acc: 'glasses'));
+    ..add(hair('fill', tint: c))
+    ..add(hair('shade', tint: avatarMix(c, 0.86)))
+    ..add(hair('shine', tint: avatarMix(c, 1.3, 30), opacity: 0.6))
+    ..add(hair('lines'));
+  for (final a in accs) {
+    if (a.overHair) out.add(accLayer(a));
+  }
   return out;
 }
+
+/// Точка, вокруг которой украшение крутится и растёт (доли холста).
+Offset avatarAccOrigin(String key) => AvatarCatalog.instance.find('acc', key)?.origin ?? kAvatarAccOrigin[key] ?? const Offset(0.5, 0.5);
 
 /// Сколько причёски выходят за холст художницы, в долях его стороны
 /// (замер слоёв 13.12.2026, `mock_pad/`: чёлка Ч1 с пучком — вперёд на

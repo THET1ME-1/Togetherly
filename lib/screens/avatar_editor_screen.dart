@@ -8,6 +8,7 @@ import '../dict_strings.dart' show trKey;
 import '../models/avatar_look.dart';
 import '../models/user_data.dart';
 import '../services/avatar_service.dart';
+import '../services/locale_service.dart';
 import '../services/plus_service.dart';
 import '../theme/fonts.dart';
 import '../widgets/app_sheet.dart';
@@ -109,6 +110,8 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
     cache.maximumSizeBytes = math.max(cache.maximumSizeBytes, 260 << 20);
     _ud.addListener(_onData);
     PlusService.instance.addListener(_onData);
+    // Вещи приходят каталогом и после открытия редактора — разделы обновятся.
+    AvatarCatalog.instance.addListener(_onData);
   }
 
   void _onData() {
@@ -148,6 +151,7 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
   void dispose() {
     _ud.removeListener(_onData);
     PlusService.instance.removeListener(_onData);
+    AvatarCatalog.instance.removeListener(_onData);
     final cache = PaintingBinding.instance.imageCache;
     if (_prevCacheBytes != null) cache.maximumSizeBytes = _prevCacheBytes!;
     _tabs.dispose();
@@ -501,7 +505,7 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
   /// Середина украшения на картинке, доли стороны. «Я» отражён — по
   /// горизонтали зеркально.
   Offset _accCenter(String a) {
-    final o = kAvatarAccOrigin[a] ?? const Offset(0.5, 0.5);
+    final o = avatarAccOrigin(a);
     final p = _look.posOf(a);
     return Offset(1 - (o.dx + p.x), o.dy + p.y);
   }
@@ -664,29 +668,31 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
   List<Widget> _list(List<Widget> children) => children;
 
   List<Widget> _hairTab(ColorScheme cs) {
-    final male = kAvatarMaleHairs.contains(_look.hair);
-    final lego = !male && _look.hair.length == 4 && _look.hair.startsWith('f');
-    final front = lego ? _look.hair.substring(0, 2) : 'f5';
-    final back = lego ? _look.hair.substring(2) : 'b4';
+    final cat = AvatarCatalog.instance;
+    // Чёлка × затылок: текущие или по умолчанию.
+    final combo = RegExp(r'^(f\d+)(b\d+)$').firstMatch(_look.hair);
+    final lego = combo != null && cat.hairItem(_look.hair) == null;
+    final front = lego ? combo[1]! : 'f5';
+    final back = lego ? combo[2]! : 'b4';
     // Мужские чёлки идут только со своим затылком — готовые причёски. У парня
     // этот раздел первым.
     final maleSection = _section(cs, trKey('ava.male'), _tiles([
-      for (final m in kAvatarMaleHairs)
-        _tile(trKey('ava.m_$m'), _look.copyWith(hair: m), selected: _look.hair == m, item: AvatarItem.hair(m), zoom: _zoomHeadWide),
+      for (final m in cat.items('male'))
+        _tile(_nm(m), _look.copyWith(hair: m.key), selected: _look.hair == m.key, item: AvatarItem.hair(m.key), zoom: _zoomHeadWide),
     ]));
     return _list([
       if (widget.myGender == 'male') maleSection,
       _section(cs, trKey('ava.front'), _tiles([
-        for (final f in kAvatarFronts)
-          _tile(trKey('ava.$f'), _look.copyWith(hair: '$f$back'), selected: lego && f == front, item: AvatarItem.hair('$f$back'), zoom: _zoomHead, priceOverride: const AvatarPrice.free()),
+        for (final f in cat.items('front'))
+          _tile(_nm(f), _look.copyWith(hair: '${f.key}$back'), selected: lego && f.key == front, item: AvatarItem.hair('${f.key}$back'), zoom: _zoomHead, priceOverride: const AvatarPrice.free()),
       ])),
       _section(cs, trKey('ava.back'), _tiles([
-        for (final b in kAvatarBacks)
-          _tile(trKey('ava.$b'), _look.copyWith(hair: '$front$b'), selected: lego && b == back, item: AvatarItem.hair('$front$b'), zoom: _zoomHead),
+        for (final b in cat.items('back'))
+          _tile(_nm(b), _look.copyWith(hair: '$front${b.key}'), selected: lego && b.key == back, item: AvatarItem.hair('$front${b.key}'), zoom: _zoomHead),
       ])),
       _section(cs, trKey('ava.whole'), _tiles([
-        for (final w in const ['lock_bob', 'strand_wavy'])
-          _tile(trKey('ava.$w'), _look.copyWith(hair: w), selected: _look.hair == w, item: AvatarItem.hair(w), zoom: _zoomHead),
+        for (final w in cat.items('whole'))
+          _tile(_nm(w), _look.copyWith(hair: w.key), selected: _look.hair == w.key, item: AvatarItem.hair(w.key), zoom: _zoomHead),
       ])),
       if (widget.myGender != 'male') maleSection,
       _section(cs, trKey('ava.hairColor'), _swatches(kAvatarHairColors, _look.hairColor, (c) => _look.copyWith(hairColor: c),
@@ -698,17 +704,18 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
     return _list([
       _section(cs, trKey('ava.skin'), _swatches(kAvatarSkins, kAvatarSkins[_look.skin], (c) => _look.copyWith(skin: kAvatarSkins.indexOf(c)), custom: false)),
       _section(cs, trKey('ava.eyes'), _tiles([
-        for (final e in kAvatarEyeShapes)
-          _tile(trKey('ava.eye_${e ?? 'old'}'), e == null ? _look.copyWith(clearEyeShape: true) : _look.copyWith(eyeShape: e),
-              selected: _look.eyeShape == e, zoom: _zoomEye),
+        for (final e in AvatarCatalog.instance.items('eye'))
+          // «Прежние» (ключ old) — глаза картинкой на цвет, в образе это null
+          _tile(_nm(e), e.key == 'old' ? _look.copyWith(clearEyeShape: true) : _look.copyWith(eyeShape: e.key),
+              selected: (_look.eyeShape ?? 'old') == e.key, zoom: _zoomEye),
       ])),
       _section(cs, trKey('ava.eyeColor'), _swatches(kAvatarEyeColors, _look.eyeColor, (c) => _look.copyWith(eyeColor: c),
           plusFrom: kAvatarEyeFree, eye: true)),
       if (_look.eyeShape != null)
         _section(cs, trKey('ava.brows'), _tiles([
-          for (final b in kAvatarBrows)
-            _tile(trKey(b == null ? 'ava.noBrows' : 'ava.brow_$b'), b == null ? _look.copyWith(clearBrow: true) : _look.copyWith(brow: b),
-                selected: _look.brow == b, zoom: _zoomBrow),
+          for (final b in AvatarCatalog.instance.items('brow'))
+            _tile(_nm(b), _look.copyWith(brow: b.key), selected: _look.brow == b.key, zoom: _zoomBrow),
+          _tile(trKey('ava.noBrows'), _look.copyWith(clearBrow: true), selected: _look.brow == null, zoom: _zoomBrow),
         ])),
       _section(cs, trKey('ava.mouth'), _tiles([
         _tile(trKey('ava.smile'), _look.copyWith(mouth: true), selected: _look.mouth, zoom: _zoomMouth),
@@ -721,8 +728,8 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
     return _list([
       _section(cs, trKey('ava.tabClothes'), _tiles([
         _tile(trKey('ava.noTop'), _look.copyWith(clearTop: true), selected: _look.top == null, zoom: _zoomTop),
-        for (final t in kAvatarTops)
-          _tile(trKey('ava.top_$t'), _look.copyWith(top: t), selected: _look.top == t, item: AvatarItem.top(t), zoom: _zoomTop),
+        for (final t in AvatarCatalog.instance.items('top'))
+          _tile(_nm(t), _look.copyWith(top: t.key), selected: _look.top == t.key, item: AvatarItem.top(t.key), zoom: _zoomTop),
       ])),
       _section(cs, trKey('ava.clothColor'), _swatches(kAvatarClothColors, _look.clothColor, (c) => _look.copyWith(clothColor: c),
           plusFrom: kAvatarClothColors.length)),
@@ -735,16 +742,19 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
     final hasKiss = _ud.ownsFeature('ava:acc_kiss');
     return _list([
       _section(cs, trKey('ava.tabAcc'), _tiles([
-        for (final a in kAvatarAccs)
+        for (final item in AvatarCatalog.instance.items('acc'))
           _tile(
-            trKey('ava.acc_$a'),
+            _nm(item),
             // на кнопке — только это украшение, крупно там, где оно сидит
-            _look.copyWith(acc: [a], pos: {if (_look.pos[a] != null) a: _look.pos[a]!}),
-            selected: worn.contains(a),
-            item: AvatarItem.acc(a),
-            zoom: _Zoom(kAvatarAccOrigin[a]!, a == 'glasses' ? 2.4 : 2.6),
+            _look.copyWith(acc: [item.key], pos: {if (_look.pos[item.key] != null) item.key: _look.pos[item.key]!}),
+            selected: worn.contains(item.key),
+            item: AvatarItem.acc(item.key),
+            // поверх волос (очки) — чуть шире, видно лицо вокруг
+            zoom: _Zoom(avatarAccOrigin(item.key), item.overHair ? 2.4 : 2.6),
             onTap: () {
-              if (a == 'kiss' && !hasKiss && !worn.contains(a)) {
+              final a = item.key;
+              // Вещь-подарок (поцелуй) надевается, только если её подарили.
+              if (item.gift && !_ud.ownsFeature(item.featureKey) && !worn.contains(a)) {
                 _toast(trKey('ava.giftOnly'));
                 return;
               }
@@ -762,7 +772,7 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
       if (editing != null)
         _section(
           cs,
-          '${trKey('ava.position')} · ${trKey('ava.acc_$editing')}',
+          '${trKey('ava.position')} · ${_nmOf('acc', editing)}',
           _positionEditor(cs, editing),
         ),
       if (widget.groupId.isNotEmpty)
@@ -992,14 +1002,31 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
         _ => _zoomHead,
       };
 
-  String _itemName(AvatarItem it) => switch (it.type) {
-        'hair' => kAvatarMaleHairs.contains(it.id)
-            ? trKey('ava.m_${it.id}')
-            : trKey('ava.${it.id.length == 4 ? it.id.substring(2) : it.id}'),
-        'top' => trKey('ava.top_${it.id}'),
-        'acc' => trKey('ava.acc_${it.id}'),
-        _ => trKey('ava.ownColor'),
-      };
+  String _itemName(AvatarItem it) {
+    final cat = AvatarCatalog.instance;
+    return switch (it.type) {
+      // за причёску «чёлка × затылок» платят затылком — его и называем
+      'hair' => cat.hairItem(it.id) != null ? _nm(cat.hairItem(it.id)!) : _nmOf('back', cat.backOf(it.id) ?? it.id),
+      'top' => _nmOf('top', it.id),
+      'acc' => _nmOf('acc', it.id),
+      _ => trKey('ava.ownColor'),
+    };
+  }
+}
+
+/// Название вещи: из записи каталога на языке приложения, иначе строка
+/// словаря (у вшитых вещей названия живут там).
+String _nm(AvatarCatalogItem i) =>
+    i.nameFor(LocaleService.instance.language.code) ??
+    trKey(switch (i.slot) {
+      'male' => 'ava.m_${i.key}',
+      'top' || 'acc' || 'eye' || 'brow' => 'ava.${i.slot}_${i.key}',
+      _ => 'ava.${i.key}',
+    });
+
+String _nmOf(String slot, String key) {
+  final i = AvatarCatalog.instance.find(slot, key);
+  return i == null ? key : _nm(i);
 }
 
 /// Цена на кнопке: монеты, «Плюс» или «Подарок». [struck] — в листе подарка

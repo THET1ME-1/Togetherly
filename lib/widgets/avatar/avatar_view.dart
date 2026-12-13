@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/avatar_look.dart';
+import '../../services/offline/media_view_cache.dart';
 
 /// Аватар на экране: слои художницы стопкой, маски закрашены своим цветом.
 /// Порядок и цвета берёт [avatarLayers] — тот же, что у картинки виджета
@@ -22,9 +24,11 @@ class AvatarView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Каталог вещей догружается после запуска: вещь из него встаёт на место
+    // замены, как только запись пришла.
     return AspectRatio(
       aspectRatio: 1,
-      child: LayoutBuilder(builder: (context, c) {
+      child: ListenableBuilder(listenable: AvatarCatalog.instance, builder: (context, _) => LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
         final dpr = MediaQuery.devicePixelRatioOf(context);
         // Декодируем ровно под размер на экране: 768 на каждой маленькой
@@ -48,26 +52,35 @@ class AvatarView extends StatelessWidget {
           ],
         );
         return flip ? Transform.flip(flipX: true, child: stack) : stack;
-      }),
+      })),
     );
   }
 
+  /// Вшитый слой — из сборки, слой вещи из каталога — из постоянного кэша
+  /// картинок (без сети рисуется то, что уже видели).
+  static ImageProvider _provider(AvatarLayer l, int cache) {
+    final url = l.url;
+    final base = url == null ? AssetImage(l.path) as ImageProvider : CachedNetworkImageProvider(url, cacheManager: OfflineImageCacheManager.instance);
+    return ResizeImage(base, width: cache, allowUpscaling: false);
+  }
+
   Widget _layer(AvatarLayer l, double w, int cache) {
-    Widget img = Image.asset(
-      l.path,
+    Widget img = Image(
+      image: _provider(l, cache),
       fit: BoxFit.fill,
-      cacheWidth: cache,
       gaplessPlayback: true,
       filterQuality: FilterQuality.medium,
       color: l.tint,
       colorBlendMode: l.tint == null ? null : BlendMode.srcIn,
       excludeFromSemantics: true,
+      // Слой из каталога ещё не скачался или сети нет — пусто, а не значок ошибки.
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
     );
     if (l.opacity < 1) img = Opacity(opacity: l.opacity, child: img);
     final acc = l.acc;
     if (acc == null) return img;
     final p = look.posOf(acc);
-    final o = kAvatarAccOrigin[acc] ?? const Offset(0.5, 0.5);
+    final o = avatarAccOrigin(acc);
     final m = Matrix4.identity()
       ..translateByDouble(p.x * w, p.y * w, 0, 1)
       ..rotateZ(p.r * math.pi / 180)
