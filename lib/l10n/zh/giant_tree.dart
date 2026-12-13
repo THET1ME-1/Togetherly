@@ -1,0 +1,27 @@
+// 词典 giant_tree 的中文（「大家的圣诞树」获奖信封，2026-12-13）。
+
+const Map<String, String> giantTreeZh = {
+  'gt.letterFrom': '来自圣诞树的信',
+  'gt.seal': '获奖者 · 圣诞树 2026 · 获奖者 · 圣诞树 2026 ·',
+  'gt.tapSeal': '点一下火漆印',
+  'gt.openLetter': '打开信',
+  'gt.forever.title': 'Togetherly+ 永久',
+  'gt.month.title': 'Togetherly+ 一个月',
+  'gt.week.title': 'Togetherly+ 一周',
+  'gt.forever.text': '你们的挂饰赢得了大奖。永久 Togetherly+、「大圣诞树之星」头像框和 图图表情都归你们了：每人选一个表情。',
+  'gt.forever.textNames': '{names}，你们的挂饰赢得了大奖。永久 Togetherly+、「大圣诞树之星」头像框和 图图表情都归你们了：每人选一个表情。',
+  'gt.month.text': '你们的挂饰为你们俩赢得了一个月的 Togetherly+ 和 图图表情：每人选一个。Togetherly+ 几分钟内在应用里开通。',
+  'gt.month.textNames': '{names}，你们的挂饰为你们俩赢得了一个月的 Togetherly+ 和 图图表情：每人选一个。Togetherly+ 几分钟内在应用里开通。',
+  'gt.week.text': '你们的挂饰为你们俩赢得了一周的 Togetherly+ 和 图图表情：每人选一个。Togetherly+ 几分钟内在应用里开通。',
+  'gt.week.textNames': '{names}，你们的挂饰为你们俩赢得了一周的 Togetherly+ 和 图图表情：每人选一个。Togetherly+ 几分钟内在应用里开通。',
+  'gt.pickEmotions': '选择表情',
+  'gt.done': '好的',
+  'gt.emoTitle': '每人一个 图图表情',
+  'gt.emoText': '每人选一个，两个要不一样。两个表情你们俩都会有。12 月 26 日前可以选，之后由圣诞树来选。',
+  'gt.emoMine': '你的',
+  'gt.emoPartner': '伴侣',
+  'gt.emoTaken': '这个伴侣已经选了',
+  'gt.emoSoon': '几分钟后表情会出现在心情选择里',
+  'gt.err': '没有成功，请再试一次。',
+  'gt.tooLate': '选择的一周已经结束，圣诞树替你们选好了',
+};

@@ -57,6 +57,10 @@ import '../widgets/home/onboarding_card.dart';
 import '../models/mascot_anim.dart';
 import '../models/mascot_sleep.dart';
 import '../services/catalog_service.dart';
+import '../services/giant_tree_service.dart';
+import '../models/giant_tree.dart';
+import 'giant/giant_letter_screen.dart';
+import '../widgets/giant/giant_emotions_sheet.dart';
 import '../services/season_preview.dart';
 import '../services/app_time_service.dart';
 import '../services/push_arrivals.dart';
@@ -504,6 +508,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _pairData.addListener(_onPairChanged);
     _widgetService.addListener(_onWidgetData);
     widget.userData.addListener(_onUserChanged);
+    CatalogService.instance.updateOwnFeatures(widget.userData.ownedFeatures);
     AppTimeService.instance.seconds.addListener(_onAppTimeChanged);
     HomeLayoutService.instance.addListener(_onLayoutChanged);
     PlusService.instance.addListener(_onLayoutChanged);
@@ -712,8 +717,42 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _tryClaimDailyBonus();
         // Человек мог только что поставить виджет с рабочего стола.
         unawaited(_checkWidgetOnScreen());
+        // «Одна ёлка на всех»: письмо победителю и выбор эмоции.
+        unawaited(_maybeGiantLetter());
       },
     );
+  }
+
+  /// Конверт победителя «Одной ёлки» (розыгрыш 19.12.2026) и выбор эмоции Ту.
+  ///
+  /// Спрашивает сервис игр только между розыгрышем и февралём, на главной и
+  /// когда поверх неё ничего не открыто — как окно уведомлений. Конверт один
+  /// раз, лист выбора — пока эмоция не выбрана, но не чаще раза в сутки.
+  bool _giantBusy = false;
+  Future<void> _maybeGiantLetter() async {
+    if (_giantBusy || !_pairData.isPaired || !giantChecksActive(DateTime.now())) return;
+    _giantBusy = true;
+    try {
+      final pairId = _pairData.pairId;
+      final r = await GiantTreeService.instance.check(pairId, DateTime.now());
+      final me = r.me;
+      if (me == null || r.prompt == GiantPrompt.none || !mounted) return;
+      bool onHome() => mounted && _pairData.isPaired && _selectedNavIndex == 0 && (ModalRoute.of(context)?.isCurrent ?? true);
+      await HintQueue.instance.whenIdle();
+      if (!await HintCalm.instance.waitCalm(onHome) || !mounted) return;
+      var pick = r.prompt == GiantPrompt.emotions;
+      if (r.prompt == GiantPrompt.letter) {
+        await GiantTreeService.instance.markLetterSeen(me.uid);
+        if (!mounted) return;
+        pick = await showGiantLetter(context, me: me);
+      }
+      if (!pick || !mounted) return;
+      await GiantTreeService.instance.markEmotionsShown(me.uid, DateTime.now());
+      if (!mounted) return;
+      await showGiantEmotionsSheet(context, me: me, pairId: pairId);
+    } finally {
+      _giantBusy = false;
+    }
   }
 
   /// Код из ссылки или QR принимает вкладка «Связь» (индекс 2 в `_buildBody`):
@@ -1151,6 +1190,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     unawaited(_handlePairChanged());
     // Появилась пара → можно показать одноразовую подсказку про боковую кнопку.
     unawaited(_queueHints());
+    unawaited(_maybeGiantLetter());
   }
 
   /// Когда меняется дефолтный таймер — синхронизируем все виджеты,
@@ -1839,6 +1879,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _onUserChanged() {
     if (mounted) setState(() {});
+    // Выигранные в «Одной ёлке» эмоции — свои покупки человека: каталог
+    // показывает по ним пак «С главной ёлки».
+    CatalogService.instance.updateOwnFeatures(widget.userData.ownedFeatures);
     // Значок «Старожил» пришёл с сервера — один раз сказать, за что он.
     if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
       unawaited(maybeShowOldTimer(context, widget.userData));

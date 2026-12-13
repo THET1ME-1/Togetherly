@@ -56,6 +56,10 @@ class MoodPack {
 
   String get name => ruEn(_nameRu, _nameEn);
 
+  /// Имена как пришли, для копии пака с другим набором настроений.
+  String get nameRuRaw => _nameRu;
+  String get nameEnRaw => _nameEn;
+
   /// Картинка для превью пака в селекторе (первое настроение).
   String get previewImage => moods.isNotEmpty ? moods.first.imagePath : '';
 

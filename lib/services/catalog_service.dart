@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/avatar_frame.dart';
 import '../models/gift.dart';
 import '../models/gift_art.dart';
+import '../models/giant_tree.dart';
 import '../models/level.dart';
 import '../models/mascot.dart';
 import '../models/mascot_anim.dart';
@@ -229,8 +230,30 @@ class CatalogService extends ChangeNotifier {
   /// по паре (sort, исходный номер): `List.sort` в Dart не обещает
   /// устойчивости, а паки с одинаковым sort не должны меняться местами от
   /// запуска к запуску.
+  ///
+  /// Пак «С главной ёлки» показывает только выигранные эмоции человека
+  /// ([updateOwnFeatures]), без них его нет.
   List<MoodPack> get allPacks =>
-      orderedPacks([...MoodPack.all, ..._remotePacks]);
+      packsWithOwnedGiant(orderedPacks([...MoodPack.all, ..._remotePacks]), _ownFeatures);
+
+  Set<String> _ownFeatures = const {};
+
+  /// Пак каталога целиком, без отбора по владению: лист выбора эмоций «Одной
+  /// ёлки» показывает все семь, ещё не выигранные тоже.
+  MoodPack? rawPack(String id) {
+    for (final p in _remotePacks) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// Свои покупки человека (`users.owned_features`): по ним видны
+  /// выигранные в «Одной ёлке» эмоции. Кладёт главная при каждой смене.
+  void updateOwnFeatures(Set<String> keys) {
+    if (_ownFeatures.length == keys.length && _ownFeatures.containsAll(keys)) return;
+    _ownFeatures = Set.unmodifiable(keys);
+    notifyListeners();
+  }
 
   /// Маскоты из удалённого каталога (рендер-онли, поверх галереи группы).
   List<Mascot> get mascots => _mascots;

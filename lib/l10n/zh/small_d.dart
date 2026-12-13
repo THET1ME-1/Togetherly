@@ -139,6 +139,13 @@ const Map<String, String> smallDZh = {
   'mood_tired': '累了',
   'mood_disappointed': '失望',
   'mood_upset': '郁闷',
+  'mood_wish': '许个愿',
+  'mood_flake': '接雪花',
+  'mood_sparkler': '新年快乐',
+  'mood_grr': '你等着',
+  'mood_awk': '尴尬沉默',
+  'mood_cute': '可爱',
+  'mood_squirrel': '抓狂了',
 
   // custom_moods
   'customMoodBand': '我的',

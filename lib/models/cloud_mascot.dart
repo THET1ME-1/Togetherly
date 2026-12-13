@@ -49,15 +49,21 @@ String cloudTintForMood(String? moodId) => _tintOfMood[moodId] ?? 'base';
 /// Id пака настроений «Облачко» в каталоге.
 const String kCloudMoodPackId = 'cloud';
 
+/// Паки, где нарисован сам Ту: эти эмоции он играет на главной. `giant` —
+/// выигранные в «Одной ёлке» (lib/models/giant_tree.dart).
+const Set<String> kTuEmotionPacks = {kCloudMoodPackId, 'giant'};
+
 /// Анимация эмоции [moodId] из пака «Облачко», или null.
 ///
 /// В покое маскот играет саму эмоцию, а не только цвет: «Дьявол» с рожками,
 /// «Крутая» в очках. Id настроений общие у всех паков, поэтому эмоция,
 /// выбранная из «Пёсика», на облачке тоже своя.
+///
+/// Эмоции «С главной ёлки» — тот же Ту, поэтому он играет и их.
 String? cloudEmotionUrl(List<MoodPack> packs, String? moodId) {
   if (moodId == null || moodId.isEmpty) return null;
   for (final pack in packs) {
-    if (pack.id != kCloudMoodPackId) continue;
+    if (!kTuEmotionPacks.contains(pack.id)) continue;
     for (final mood in pack.moods) {
       if (mood.id == moodId) return mood.imagePath;
     }
@@ -69,7 +75,7 @@ String? cloudEmotionUrl(List<MoodPack> packs, String? moodId) {
 /// начинала качаться только в момент выбора, и Ту менялся с задержкой.
 List<String> cloudEmotionWarmUrls(List<MoodPack> packs) => [
       for (final pack in packs)
-        if (pack.id == kCloudMoodPackId)
+        if (kTuEmotionPacks.contains(pack.id))
           for (final mood in pack.moods)
             if (mood.imagePath.isNotEmpty) mood.imagePath,
     ];

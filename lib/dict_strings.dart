@@ -60,6 +60,7 @@ import 'l10n/dict/xmas.dart';
 import 'l10n/dict/dates.dart';
 import 'l10n/dict/settings_hub.dart';
 import 'l10n/dict/storage.dart';
+import 'l10n/dict/giant_tree.dart';
 import 'l10n/dict/avatar.dart';
 import 'l10n/dict/gift_shelf.dart';
 import 'l10n/dict/chat_attach.dart';
@@ -163,6 +164,7 @@ const Map<String, Map<String, String>> _kSectionStrings = {
   ...datesStrings,
   ...settingsHubStrings,
   ...storageStrings,
+  ...giantTreeStrings,
   ...avatarStrings,
   ...giftShelfStrings,
   ...chatAttachStrings,

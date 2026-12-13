@@ -147,6 +147,13 @@ const Map<String, String> smallDUk = {
   'mood_tired': 'Втомилася',
   'mood_disappointed': 'Розчарування',
   'mood_upset': 'Засмучена',
+  'mood_wish': 'Загадую бажання',
+  'mood_flake': 'Ловлю сніжинку',
+  'mood_sparkler': 'З Новим роком',
+  'mood_grr': 'Ну все, тримайся',
+  'mood_awk': 'Незручна пауза',
+  'mood_cute': 'Милота',
+  'mood_squirrel': 'Зловила білку',
 
   // custom_moods
   'customMoodBand': 'Свої',
@@ -245,4 +252,5 @@ const Map<String, String> smallDUkMale = {
   'mood_sick': 'Хворий',
   'mood_tired': 'Втомився',
   'mood_upset': 'Засмучений',
+  'mood_squirrel': 'Зловив білку',
 };
