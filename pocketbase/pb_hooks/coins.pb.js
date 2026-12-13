@@ -100,9 +100,54 @@ routerAdd("POST", "/api/coins/purchase-icon", (e) => {
 routerAdd("POST", "/api/coins/purchase-feature", (e) => {
   const safeParse = (s, fb) => { try { return JSON.parse(s || JSON.stringify(fb)) || fb; } catch (_) { return fb; } };
   const body = (e.requestInfo().body || {});
-  const featureId = String(body.featureId || "");
-  const PRICES = { "days_widget_photos": 20 };
+  let featureId = String(body.featureId || "");
+  // Вещи аватара «Дней вместе» (13.12.2026). Цены — здесь, в приложении те же
+  // числа в `lib/models/avatar_look.dart` (kAvatarBackPrice, kAvatarTopPrice,
+  // kAvatarAccPrice): менять вместе. Свои у каждого, паре не раздаются.
+  const AVA = {
+    "ava:back_b1": 40, "ava:back_b3": 40, "ava:back_b5": 40,
+    "ava:top_stand": 30, "ava:top_cuff": 30, "ava:top_hoodvest": 30, "ava:top_three": 30,
+    "ava:top_elbow": 30, "ava:top_wide": 30, "ava:top_offsh": 30, "ava:top_hoodie": 30,
+    "ava:acc_glasses": 20, "ava:acc_hoop": 20, "ava:acc_studs": 20, "ava:acc_tongue": 20,
+  };
+  const AVA_KISS = 30;
+  // Одна платная вещь аватара в подарок: `ava_first:<ключ>` отдаёт вещь даром
+  // один раз за аккаунт, отметка — `ava_first` в owned_features.
+  const firstFree = featureId.indexOf("ava_first:") === 0;
+  if (firstFree) featureId = featureId.slice("ava_first:".length);
+  const PRICES = Object.assign({ "days_widget_photos": 20 }, AVA);
   let price = PRICES[featureId] || 0;
+  if (firstFree && !AVA[featureId]) return e.json(400, { ok: false, error: "not for sale" });
+
+  // Поцелуй на щеке — только подарок: `ava_kiss@<группа>` покупает его
+  // второму в паре. Ключ `ava:acc_kiss` ложится в owned_features партнёра.
+  if (featureId.indexOf("ava_kiss@") === 0) {
+    const safeP = (s, fb) => { try { const v = JSON.parse(s || ""); return v && typeof v === "object" ? v : fb; } catch (_) { return fb; } };
+    const gid = featureId.slice("ava_kiss@".length);
+    let g;
+    try { g = $app.findRecordById("groups", gid); } catch (_) { return e.json(403, { ok: false, error: "not_member" }); }
+    // Членство — по составу самой пары: `group_ids` JSVM отдаёт пустым.
+    const ids = (safeP(g.getString("members"), []) || []).filter((x) => typeof x === "string");
+    if (ids.length !== 2 || ids.indexOf(e.auth.id) === -1 || g.getBool("disbanded")) return e.json(403, { ok: false, error: "not_member" });
+    const partnerId = ids[0] === e.auth.id ? ids[1] : ids[0];
+    let gift;
+    try {
+      $app.runInTransaction((txApp) => {
+        const me = txApp.findRecordById("users", e.auth.id);
+        const to = txApp.findRecordById("users", partnerId);
+        const coins = me.getInt("coins") || 0;
+        const theirs = safeP(to.getString("owned_features"), []);
+        if (theirs.indexOf("ava:acc_kiss") !== -1) { gift = { s: 200, b: { ok: true, alreadyOwned: true, coins: coins } }; return; }
+        if (coins < AVA_KISS) { gift = { s: 402, b: { ok: false, error: "insufficient", coins: coins } }; return; }
+        me.set("coins", coins - AVA_KISS);
+        txApp.save(me);
+        to.set("owned_features", JSON.stringify(theirs.concat(["ava:acc_kiss"])));
+        txApp.save(to);
+        gift = { s: 200, b: { ok: true, alreadyOwned: false, coins: coins - AVA_KISS } };
+      });
+    } catch (err) { return e.json(500, { ok: false, error: "tx failed" }); }
+    return e.json(gift.s, gift.b);
+  }
 
   // Элементы каталога продаются по СВОЕЙ цене, из своей же записи: ключ
   // владения выглядит как `вид:id` (`mascot:kuku`). Благодаря этому новый
@@ -155,6 +200,8 @@ routerAdd("POST", "/api/coins/purchase-feature", (e) => {
     if (key.indexOf(":") <= 0) return;
     // Рамка аватарки своя у каждого: партнёр видит её на тебе, но не носит сам.
     if (key.indexOf("frame:") === 0) return;
+    // Вещи аватара — тоже свои: партнёр видит их на тебе в виджете.
+    if (key.indexOf("ava:") === 0) return;
     const parse = (s, fb) => { try { return JSON.parse(s || JSON.stringify(fb)) || fb; } catch (_) { return fb; } };
     // `group_ids` — это relation, а не json: строкой его читать бесполезно,
     // нужен getStringSlice. На этом раздача купленного молча не работала.
@@ -192,6 +239,18 @@ routerAdd("POST", "/api/coins/purchase-feature", (e) => {
       if (owned.indexOf(featureId) !== -1) {
         shareToGroups(txApp, rec, featureId);
         out = { s: 200, b: { ok: true, alreadyOwned: true, coins: coins, ownedFeatures: owned } };
+        return;
+      }
+      if (firstFree) {
+        // подарок один на аккаунт
+        if (owned.indexOf("ava_first") !== -1) {
+          out = { s: 409, b: { ok: false, error: "first_used", coins: coins, ownedFeatures: owned } };
+          return;
+        }
+        const gifted = owned.concat([featureId, "ava_first"]);
+        rec.set("owned_features", JSON.stringify(gifted));
+        txApp.save(rec);
+        out = { s: 200, b: { ok: true, alreadyOwned: false, coins: coins, ownedFeatures: gifted } };
         return;
       }
       if (coins < price) {

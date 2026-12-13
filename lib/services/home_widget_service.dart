@@ -16,6 +16,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/widget_couple_art.dart';
+import 'avatar_service.dart';
 import 'background_refresh_gate.dart';
 import 'doing_service.dart';
 import 'pb_data_service.dart';
@@ -1622,6 +1623,9 @@ class HomeWidgetService {
       if (partnerGender.isNotEmpty) _cachedPartnerGender = partnerGender;
       // Kotlin WidgetGroupHelper looks up "days_counter_latest_group" (dataType = widgetType)
       await HomeWidget.saveWidgetData<String>('days_counter_latest_group', g);
+      // Картинка пары из аватаров (если свой собран): партнёру без аватара
+      // нужен его пол, он только что стал известен.
+      unawaited(AvatarService.instance.syncWidget());
       await WidgetUpdates.update(
         name: 'DaysCounterWidgetProvider',
         androidName: 'DaysCounterWidgetProvider',

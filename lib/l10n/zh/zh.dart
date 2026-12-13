@@ -45,6 +45,7 @@ import 'chat_pins.dart';
 import 'gift_shelf.dart';
 import 'chat_attach.dart';
 import 'where_places.dart';
+import 'avatar.dart';
 
 const Map<String, String> kZhStrings = {
   ...dateHelpersZh,
@@ -59,6 +60,7 @@ const Map<String, String> kZhStrings = {
   ...datesZh,
   ...settingsHubZh,
   ...storageZh,
+  ...avatarZh,
   ...eveningReminderZh,
   ...chatPinsZh,
   ...smallAZh,

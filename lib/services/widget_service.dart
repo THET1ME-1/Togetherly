@@ -11,6 +11,7 @@ import '../models/partner_note.dart';
 import '../models/doing.dart';
 import '../models/mood_entry.dart';
 import '../models/tu_wear.dart';
+import 'avatar_service.dart';
 import 'doing_service.dart';
 import 'locale_service.dart';
 import 'pair_widget_payload.dart';
@@ -202,6 +203,8 @@ class WidgetService extends ChangeNotifier {
     // Persist groupId so the background isolate (onUpdate refresh) can find it
     await HomeWidget.saveWidgetData<String>('love_widget_group_id', groupId);
     _listenToMyData();
+    // Свой аватар «Дней вместе» уезжает в запись этой пары.
+    unawaited(AvatarService.instance.bind(groupId));
     notifyListeners();
   }
 
@@ -219,6 +222,8 @@ class WidgetService extends ChangeNotifier {
         if (_isDisposed) return;
         // Наряд Ту партнёра: на главной в режиме «партнёра» Ту в нём.
         TuWearService.instance.setPartnerOutfit(rec == null ? null : tuOutfitFromData(rec.data['data']));
+        // Аватар партнёра для «Дней вместе»: сменился — картинка пары перерисуется.
+        AvatarService.instance.setPartner(rec == null ? null : avatarFromData(rec.data['data']));
         if (rec != null) {
           _partnerData[partnerUid] = WidgetData.fromPb(rec);
         } else {
@@ -271,6 +276,7 @@ class WidgetService extends ChangeNotifier {
     _myData = null;
     _partnerData.clear();
     TuWearService.instance.setPartnerOutfit(null);
+    AvatarService.instance.unbind();
     _myPhotoSig = null;
     _partnerPhotoSigs.clear();
     _partnerNoteSigs.clear();

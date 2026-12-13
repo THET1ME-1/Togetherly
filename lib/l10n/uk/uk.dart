@@ -42,6 +42,7 @@ import 'chat_pins.dart';
 import 'gift_shelf.dart';
 import 'chat_attach.dart';
 import 'where_places.dart';
+import 'avatar.dart';
 
 const Map<String, String> kUkStrings = {
   ...dateHelpersUk,
@@ -56,6 +57,7 @@ const Map<String, String> kUkStrings = {
   ...datesUk,
   ...settingsHubUk,
   ...storageUk,
+  ...avatarUk,
   ...eveningReminderUk,
   ...chatPinsUk,
   ...smallAUk,

@@ -86,12 +86,25 @@ class DaysCounterWidgetProvider : HomeWidgetProvider() {
                     else -> "widget_couple_mf"
                 }
 
-                val coupleResId = context.resources.getIdentifier(coupleResName, "drawable", context.packageName)
-                if (coupleResId != 0) {
-                    setImageViewResource(R.id.couple_image, coupleResId)
+                // Аватары пары (13.12.2026): собрал свой — приложение кладёт
+                // готовую картинку двоих, я слева, партнёр справа. Нет файла
+                // или не читается — прежний рисунок по полу.
+                val avatarPath = if (g.isEmpty()) "" else widgetData.getString("days_${g}_couple_path", "") ?: ""
+                val avatarArt = if (avatarPath.isEmpty()) null else try {
+                    val f = java.io.File(avatarPath)
+                    if (f.canRead()) android.graphics.BitmapFactory.decodeFile(avatarPath) else null
+                } catch (e: Throwable) { null }
+                if (avatarArt != null) {
+                    setImageViewBitmap(R.id.couple_image, avatarArt)
+                    setFloat(R.id.couple_image, "setScaleX", 1f)
+                } else {
+                    val coupleResId = context.resources.getIdentifier(coupleResName, "drawable", context.packageName)
+                    if (coupleResId != 0) {
+                        setImageViewResource(R.id.couple_image, coupleResId)
+                    }
+                    // User is always on the left; flip mf image when user=female, partner=male
+                    setFloat(R.id.couple_image, "setScaleX", if (myGender == "female" && partnerGender == "male") -1f else 1f)
                 }
-                // User is always on the left; flip mf image when user=female, partner=male
-                setFloat(R.id.couple_image, "setScaleX", if (myGender == "female" && partnerGender == "male") -1f else 1f)
 
                 // ── Снимки пары или рисунок ──
                 // Условие через null, а не через withPhotos: иначе умное

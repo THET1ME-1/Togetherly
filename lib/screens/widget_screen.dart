@@ -77,6 +77,10 @@ import '../services/mood_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../models/canvas_meta.dart';
+import '../models/avatar_look.dart';
+import '../services/avatar_service.dart';
+import '../widgets/avatar/avatar_view.dart';
+import '../widgets/avatar/avatar_widget_card.dart';
 import '../models/mascot.dart';
 import '../models/mascot_anim.dart';
 import '../models/mascot_widget_data.dart';
@@ -2313,7 +2317,20 @@ class _WidgetScreenState extends State<WidgetScreen>
         qualifiedName: 'com.togetherly.love.DaysCounterWidgetProvider',
         preview: _inPreview(() => _buildDaysCounterPreview()),
         widgetType: 'days_counter',
-        expandedContent: _buildDaysPhotosCard(),
+        // Аватары вместо рисунка пары (13.12.2026) — над прежней настройкой фото.
+        expandedContent: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AvatarWidgetCard(
+              userData: widget.userData,
+              myGender: widget.userData.gender?.name ?? '',
+              partnerGender: _ws.firstPartnerData?.gender ?? '',
+              groupId: _pair.pairId,
+            ),
+            const SizedBox(height: 12),
+            _buildDaysPhotosCard(),
+          ],
+        ),
         isExpanded: _daysCounterExpanded,
         onToggleExpand: () =>
             _togglePanel(WidgetPanels.daysCounter),
@@ -5103,12 +5120,27 @@ class _WidgetScreenState extends State<WidgetScreen>
                 borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(21),
                 ),
-                child: Transform.scale(
-                  scaleX: flipCouple ? -1.0 : 1.0,
-                  child: Image.asset(
-                    'assets/images/widget/$imgName.webp',
-                    fit: BoxFit.contain,
-                  ),
+                // Аватары пары: свой собран — двое из слоёв, как на столе;
+                // партнёр без аватара — образ по его полу.
+                child: ListenableBuilder(
+                  listenable: AvatarService.instance,
+                  builder: (context, _) {
+                    final mine = AvatarService.instance.mine;
+                    if (mine != null) {
+                      return AvatarCouple(
+                        me: mine,
+                        partner: AvatarService.instance.partner ??
+                            AvatarLook.defaultFor(partnerGender.isNotEmpty ? partnerGender : (myGender == 'female' ? 'male' : 'female')),
+                      );
+                    }
+                    return Transform.scale(
+                      scaleX: flipCouple ? -1.0 : 1.0,
+                      child: Image.asset(
+                        'assets/images/widget/$imgName.webp',
+                        fit: BoxFit.contain,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),

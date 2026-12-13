@@ -835,6 +835,33 @@ class UserData extends ChangeNotifier {
     return _ownedFeatures.contains(featureId);
   }
 
+  /// Взят ли подарок «одна платная вещь аватара даром».
+  bool get avatarGiftUsed => _ownedFeatures.contains('ava_first');
+
+  /// Платная вещь аватара даром — один раз на аккаунт (`ava_first:<ключ>`).
+  Future<bool> claimAvatarGift(String featureKey) async {
+    if (_ownedFeatures.contains(featureKey)) return true;
+    final r = await PbCoinsService().purchaseFeature('ava_first:$featureKey');
+    if (r == null) return false;
+    _applyServerResult(r);
+    return _ownedFeatures.contains(featureKey);
+  }
+
+  /// Поцелуй на щёку партнёру (`ava_kiss@<группа>`): списываются мои монеты,
+  /// ключ ложится партнёру. Ответ: `ok`, `already`, `insufficient`, `error`.
+  Future<String> giftAvatarKiss(String groupId) async {
+    final r = await PbCoinsService().purchaseFeature('ava_kiss@$groupId');
+    if (r == null) return 'error';
+    final coins = r['coins'];
+    if (coins is num) {
+      _coins = coins.toInt();
+      unawaited(_saveLocal());
+      notifyListeners();
+    }
+    if (r['ok'] == true) return r['alreadyOwned'] == true ? 'already' : 'ok';
+    return r['error'] == 'insufficient' ? 'insufficient' : 'error';
+  }
+
   /// Куплен ли этот элемент каталога.
   ///
   /// Владение всех платных элементов лежит в общем `owned_features` под ключом

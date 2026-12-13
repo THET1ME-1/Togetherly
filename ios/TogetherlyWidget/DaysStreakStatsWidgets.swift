@@ -48,7 +48,11 @@ struct DaysCounterWidgetView: View {
             if myGender == "male" && partnerGender == "male" { return "widget_couple_mm" }
             return "widget_couple_mf"
         }()
-        let flip = myGender == "female" && partnerGender == "male"
+        // Аватары пары (13.12.2026): собрал свой — приложение кладёт в App
+        // Group готовую картинку двоих (я слева, партнёр справа). Нет файла —
+        // прежний рисунок по полу.
+        let avatarArt = s.uiImage("days_\(g)_couple_path", maxSide: 1024)
+        let flip = avatarArt == nil && myGender == "female" && partnerGender == "male"
         let brown = Color(hex: 0x5D4037)
         // Крупнее на большом (квадрат 4×4); маленький — как было.
         let k: CGFloat = family == .systemLarge ? 1.9 : 1.0
@@ -63,6 +67,12 @@ struct DaysCounterWidgetView: View {
                         avatarCircle(partnerAvatar!, size: 56 * k)
                     }
                     .padding(.bottom, 14 * k)
+                } else if let art = avatarArt {
+                    Image(uiImage: art)
+                        .resizable()
+                        .tgFullColorImage()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity)
                 } else {
                     Image(coupleName)
                         .resizable()
