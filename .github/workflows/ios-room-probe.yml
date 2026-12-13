@@ -1,0 +1,79 @@
+name: iOS → проба «комната не запускается в Safari»
+
+# Обращение 753 (13.12.2026, iPhone 14 Pro, iOS 27.2.1, Украина): страница
+# комнаты открывается, но остаётся русской заготовкой (без перевода, без
+# подсказок в полях, «вы один») — скрипты комнаты не дошли до запуска. В
+# Chromium та же страница работает. Прогон открывает комнату в Safari
+# симулятора на самой свежей iOS машины на обоих адресах сервера с
+# `lang=uk` и снимает экран: если скрипты живы, подписи будут украинскими
+# (вход не нужен — перевод ставится до входа).
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Машина: xcode-27 (iOS 27) или macos-latest'
+        default: 'xcode-27'
+
+jobs:
+  probe:
+    runs-on: ${{ github.event.inputs.runner || 'xcode-27' }}
+    timeout-minutes: 30
+    steps:
+      - name: Самый свежий Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -z "$NEWEST" ] && NEWEST=/Applications/Xcode.app
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+
+      - name: Симулятор iPhone
+        id: sim
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys, re
+          data = json.load(sys.stdin)['devices']
+          best = None
+          for runtime, devs in data.items():
+              m = re.search(r'iOS-(\d+)-(\d+)', runtime)
+              if not m:
+                  continue
+              ver = (int(m.group(1)), int(m.group(2)))
+              for d in devs:
+                  name = d['name']
+                  if 'iPhone' not in name or 'Pro' not in name or 'Max' in name:
+                      continue
+                  key = (ver, name)
+                  if best is None or key > best[0]:
+                      best = (key, d['udid'], name)
+          print(best[1]); print('Симулятор:', best[2], best[0][0], file=sys.stderr)
+          ")
+          echo "device=$DEVICE" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          open -a Simulator || true
+
+      - name: Комната на обоих адресах
+        env:
+          DEVICE: ${{ steps.sim.outputs.device }}
+        run: |
+          set +e
+          mkdir -p out
+          xcrun simctl spawn "$DEVICE" log stream --level debug \
+            --predicate 'process CONTAINS "WebContent" OR process == "MobileSafari"' \
+            > out/safari.log 2>&1 &
+          LOG=$!
+          for host in edge.togetherly.day togetherly.day; do
+            xcrun simctl openurl "$DEVICE" "https://$host/watch/room/?lang=uk&b=280&nb=1#probe753"
+            sleep 25
+            xcrun simctl io "$DEVICE" screenshot "out/$host.png"
+          done
+          kill $LOG
+          grep -i -E "error|exception|syntax|refused|blocked" out/safari.log | tail -80 > out/safari_errors.txt
+          wc -l out/safari.log out/safari_errors.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-room-probe
+          path: out/
+          retention-days: 7
