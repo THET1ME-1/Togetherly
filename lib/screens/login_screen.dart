@@ -149,13 +149,13 @@ class _LoginScreenState extends State<LoginScreen> {
       final displayName = profile['displayName'] as String;
       final userEmail = profile['email'] as String? ?? '';
       final avatarUrl = profile['avatarUrl'] as String? ?? '';
-      final genderStr = profile['gender'] as String;
-      final gender = genderStr == 'male' ? Gender.male : Gender.female;
+      final parsed = UserData.genderFromStorage(profile['gender'] as String);
 
       await widget.userData.register(
         displayName: displayName,
         email: userEmail,
-        gender: gender,
+        gender: parsed?.gender ?? Gender.female,
+        customGender: parsed?.custom,
         avatarUrl: avatarUrl,
         isReturningUser: true, // Login - don't clear existing data
       );
@@ -338,13 +338,13 @@ class _LoginScreenState extends State<LoginScreen> {
         final displayName = profile['displayName'] as String;
         final email = profile['email'] as String? ?? '';
         final avatarUrl = profile['avatarUrl'] as String? ?? '';
-        final genderStr = profile['gender'] as String;
-        final gender = genderStr == 'male' ? Gender.male : Gender.female;
+        final parsed = UserData.genderFromStorage(profile['gender'] as String);
 
         await widget.userData.register(
           displayName: displayName,
           email: email,
-          gender: gender,
+          gender: parsed?.gender ?? Gender.female,
+          customGender: parsed?.custom,
           avatarUrl: avatarUrl,
           isReturningUser: true, // Login - don't clear existing data
         );

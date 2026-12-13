@@ -1092,10 +1092,12 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
     final name = profile?['displayName'];
     final gender = profile?['gender'];
     if (name is! String || name.isEmpty || gender is! String) return;
+    final parsed = UserData.genderFromStorage(gender);
     await _userData.register(
       displayName: name,
       email: profile?['email'] as String? ?? '',
-      gender: gender == 'male' ? Gender.male : Gender.female,
+      gender: parsed?.gender ?? Gender.female,
+      customGender: parsed?.custom,
       avatarUrl: profile?['avatarUrl'] as String? ?? '',
       isReturningUser: true,
     );

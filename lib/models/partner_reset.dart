@@ -1,5 +1,7 @@
 import 'package:pocketbase/pocketbase.dart' show ClientException;
 
+import 'gender_text.dart';
+
 /// Сброс пароля через партнёра (05.11.2026): человек на новом телефоне просит
 /// код, партнёр видит его у себя в приложении. Сервер —
 /// `pb_hooks/partner_reset.pb.js`.
@@ -31,7 +33,7 @@ class PendingReset {
     return PendingReset(
       uid: json['uid'] is String ? json['uid'] as String : '',
       name: json['name'] is String ? json['name'] as String : '',
-      female: json['gender'] == 'female',
+      female: plainGender(json['gender']?.toString()) == 'female',
       code: code,
       at: time(json['at']),
       expiresAt: time(json['expiresAt']),

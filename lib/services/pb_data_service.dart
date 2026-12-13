@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:pocketbase/pocketbase.dart';
 
 import '../models/chat_msg.dart';
+import '../models/gender_text.dart';
 import '../models/miss_you_event.dart';
 import '../models/invite_code_state.dart';
 import '../models/streak_alive.dart';
@@ -3406,7 +3407,7 @@ class PbDataService {
         'bannerLive': res['banner_live'] == true,
         'badge': res['badge'],
         'frame': res['frame'],
-        'gender': res['gender'],
+        'gender': plainGender(res['gender']?.toString()),
         'birthDate': res['birth_date'],
         'mascotSleep': res['mascot_sleep'],
         'grantedBadges': res['granted_badges'],

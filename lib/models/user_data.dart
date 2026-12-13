@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'mood_entry.dart' show MoodGenders;
+import 'gender_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/pb_coins_service.dart';
 import '../services/plus_access.dart';
@@ -125,17 +126,22 @@ class UserData extends ChangeNotifier {
   }
 
   void _applyGenderString(String? g) {
-    if (g == null || g.isEmpty) return;
-    if (g == 'male') {
-      _gender = Gender.male;
-      _customGender = null;
-    } else if (g == 'female') {
-      _gender = Gender.female;
-      _customGender = null;
-    } else {
-      _gender = Gender.unspecified;
-      _customGender = (g == 'unspecified') ? null : g;
-    }
+    final parsed = genderFromStorage(g);
+    if (parsed == null) return;
+    _gender = parsed.gender;
+    _customGender = parsed.custom;
+  }
+
+  /// Пол и «свой пол» из строки хранения (`users.gender`, prefs). Пусто —
+  /// `null`: пол не известен. Всё, что не `male` и не `female`, — свой пол,
+  /// а не женский: так раньше решали экраны входа, и после повторного входа
+  /// «Не хочу указывать» и свой пол молча становились женским.
+  static ({Gender gender, String? custom})? genderFromStorage(String? raw) {
+    final g = plainGender(raw);
+    if (g.isEmpty) return null;
+    if (g == 'male') return (gender: Gender.male, custom: null);
+    if (g == 'female') return (gender: Gender.female, custom: null);
+    return (gender: Gender.unspecified, custom: g == 'unspecified' ? null : g);
   }
   bool get isRegistered => _isRegistered;
   bool get hasSeenWelcome => _hasSeenWelcome;
@@ -1487,11 +1493,13 @@ class UserData extends ChangeNotifier {
   /// означает «не хочу указывать». Пол виден партнёру и решает, показывать ли
   /// календарь цикла, поэтому уезжает на сервер тем же полем, что при входе.
   Future<void> updateGender(Gender gender, {String? customGender}) async {
-    _gender = gender;
     final custom = customGender?.trim();
-    _customGender = (gender == Gender.unspecified && custom != null && custom.isNotEmpty)
-        ? custom
+    final picked = (gender == Gender.unspecified && custom != null && custom.isNotEmpty)
+        ? genderFromStorage(custom)
         : null;
+    // «Свой пол» со словом «Мужской» или «девушка» — обычный пол.
+    _gender = picked?.gender ?? gender;
+    _customGender = picked?.custom;
     await _saveLocal();
     final uid = PocketBaseService().userId ?? '';
     if (uid.isNotEmpty) {

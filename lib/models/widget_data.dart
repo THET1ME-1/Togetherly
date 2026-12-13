@@ -1,4 +1,5 @@
 import 'package:pocketbase/pocketbase.dart';
+import 'gender_text.dart';
 import 'mood_entry.dart';
 import 'partner_clock.dart';
 
@@ -120,7 +121,7 @@ class WidgetData {
       musicArtist: nz(d['music_artist']),
       musicUrl: nz(d['music_url']),
       musicCoverUrl: nz(d['music_cover_url']),
-      gender: (d['gender'] ?? '').toString(),
+      gender: plainGender((d['gender'] ?? '').toString()),
       updatedAt: DateTime.tryParse((d['updated_at'] ?? '').toString()),
       plus: d['plus'] == true || d['plus'] == 1,
       zone: zoneFromData(d['data']),

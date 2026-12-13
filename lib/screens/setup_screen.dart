@@ -154,13 +154,14 @@ class _SetupScreenState extends State<SetupScreen>
           final displayName = profile['displayName'] as String;
           final email = profile['email'] as String? ?? '';
           final avatarUrl = profile['avatarUrl'] as String? ?? '';
-          final genderStr = profile['gender'] as String;
-          final gender = genderStr == 'male' ? Gender.male : Gender.female;
+          final parsed =
+              UserData.genderFromStorage(profile['gender'] as String);
 
           await widget.userData.register(
             displayName: displayName,
             email: email,
-            gender: gender,
+            gender: parsed?.gender ?? Gender.female,
+            customGender: parsed?.custom,
             avatarUrl: avatarUrl,
             isReturningUser: true, // не обнулять данные пары
           );
