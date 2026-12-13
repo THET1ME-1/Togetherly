@@ -40,6 +40,8 @@ void main() {
     final keys = <String>[
       for (final f in kAvatarFronts) 'ava.$f',
       for (final b in kAvatarBacks) 'ava.$b',
+      for (final m in kAvatarMaleHairs) 'ava.m_$m',
+      'ava.male',
       'ava.lock_bob', 'ava.strand_wavy',
       for (final t in kAvatarTops) 'ava.top_$t',
       for (final e in kAvatarEyeShapes) 'ava.eye_${e ?? 'old'}',

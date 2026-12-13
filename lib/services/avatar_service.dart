@@ -29,15 +29,16 @@ Map<String, dynamic> withAvatar(Map<dynamic, dynamic> data, AvatarLook? look) =>
       if (look != null) kAvatarDataKey: look.toJson(),
     };
 
-/// Ключ виджета: путь к картинке пары из аватаров. Пусто — рисунок по полу.
+/// Ключ виджета: путь к картинке пары из аватаров. Пусто — прежний рисунок по
+/// полу (только пока приложение ни разу не собрало картинку).
 String avatarCoupleKey(String group) => 'days_${group}_couple_path';
 
 /// Аватары для виджета «Дни вместе»: свой образ (хранится на телефоне и в
 /// записи виджета пары), образ партнёра (приходит из его записи) и картинка
 /// пары, которую рисуют натив Android и расширение iPhone.
 ///
-/// Пока своего образа нет, виджет рисует прежнюю пару по полу: аватар — выбор
-/// человека, а не замена всем сразу.
+/// Пока свой образ не собран, на виджете образ по умолчанию по полу: прежний
+/// рисунок пары владелец убрал (13.12.2026, «почему ты оставил старые рисунки»).
 class AvatarService extends ChangeNotifier {
   AvatarService._();
   static final AvatarService instance = AvatarService._();
@@ -71,7 +72,6 @@ class AvatarService extends ChangeNotifier {
     final owner = p.getString(_prefsOwner) ?? '';
     final mineOk = owner.isNotEmpty && owner == _uid;
     _mine = mineOk ? AvatarLook.tryParse(p.getString(_prefsKey)) : null;
-    _stash = mineOk ? AvatarLook.tryParse(p.getString(_stashKey)) : null;
     _loaded = true;
     notifyListeners();
   }
@@ -100,35 +100,14 @@ class AvatarService extends ChangeNotifier {
     unawaited(syncWidget());
   }
 
-  /// Образ, убранный с виджета кнопкой «Вернуть рисунок»: редактор открывается
-  /// с ним, собирать заново не нужно.
-  AvatarLook? _stash;
-  AvatarLook? get stash => _stash;
-  static const _stashKey = 'avatar_look_stash';
-
-  /// Сохраняет свой образ; null — вернуть на виджет прежний рисунок (образ
-  /// остаётся в запасе).
-  Future<void> save(AvatarLook? look) async {
+  /// Сохраняет свой образ и перерисовывает картинку виджета.
+  Future<void> save(AvatarLook look) async {
     final p = await SharedPreferences.getInstance();
-    if (look == null && _mine != null) {
-      _stash = _mine;
-      await p.setString(_stashKey, _mine!.encode());
-    }
     _mine = look;
-    if (look == null) {
-      await p.remove(_prefsKey);
-    } else {
-      await p.setString(_prefsKey, look.encode());
-      await p.setString(_prefsOwner, _uid);
-    }
+    await p.setString(_prefsKey, look.encode());
+    await p.setString(_prefsOwner, _uid);
     notifyListeners();
-    if (look == null) {
-      _artSig = '';
-      await HomeWidget.saveWidgetData<String>(avatarCoupleKey(_group.isEmpty ? 'solo' : _group), '');
-      await _updateWidget();
-    } else {
-      await syncWidget();
-    }
+    await syncWidget();
     await _push(force: true);
   }
 
@@ -158,17 +137,16 @@ class AvatarService extends ChangeNotifier {
 
   String _artSig = '';
 
-  /// Картинка пары для виджета. Без своего образа — ключ пустой, натив рисует
-  /// прежнюю пару по полу. Партнёр без образа — образ по умолчанию по его полу.
+  /// Картинка пары для виджета. Кто образ не собрал (я или партнёр) — стоит
+  /// образом по умолчанию по своему полу.
   Future<void> syncWidget() async {
     await ensureLoaded();
     final g = _group.isEmpty ? 'solo' : _group;
     final hw = HomeWidgetService.instance;
-    final mine = _mine;
-    // Своего образа нет — ключ не трогаем: стирает его только явный выбор
-    // человека (`save(null)`). Фоновый процесс без входа образа не знает и
-    // иначе сносил бы картинку со стола.
-    if (mine == null) return;
+    // Фоновый процесс без входа своего образа не знает (он привязан к
+    // аккаунту) и затёр бы собранный аватар образом по умолчанию.
+    if (_mine == null && _uid.isEmpty) return;
+    final mine = _mine ?? AvatarLook.defaultFor(hw.cachedMyGender == 'male' ? 'male' : 'female');
     try {
       final pg = hw.cachedPartnerGender;
       final partner = _partner ?? AvatarLook.defaultFor(pg.isNotEmpty ? pg : (hw.cachedMyGender == 'female' ? 'male' : 'female'));

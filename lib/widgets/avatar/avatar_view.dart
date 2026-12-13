@@ -34,10 +34,17 @@ class AvatarView extends StatelessWidget {
           for (final l in avatarLayers(look))
             if (!hideHair || !l.asset.startsWith('hair_')) l,
         ];
+        final canvas = Rect.fromLTWH(0, 0, w, w);
+        // Причёски шире холста (чёлка и хвост выходят за его край), поэтому
+        // стопка не обрезается: обрезает тот, кто ставит аватар.
         final stack = Stack(
-          fit: StackFit.expand,
+          clipBehavior: Clip.none,
           children: [
-            for (final l in layers) _layer(l, w, cache),
+            for (final l in layers)
+              Positioned.fromRect(
+                rect: l.rectIn(canvas),
+                child: _layer(l, w, l.decodeSide(cache)),
+              ),
           ],
         );
         return flip ? Transform.flip(flipX: true, child: stack) : stack;

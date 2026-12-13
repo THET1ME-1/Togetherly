@@ -28,6 +28,13 @@ void main() {
           acc: const ['glasses', 'hoop'], pos: const {'glasses': AccPos(r: -8, s: 1.1)}),
         AvatarLook.defaultFor('male').copyWith(top: 'hoodie', acc: const ['kiss'], eyeShape: 'n5', eyeColor: const Color(0xFF3F8F9E)),
       );
+      // самые широкие: чёлка вперёд с пучком и кудрявая мужская — целиком в кадре
+      await save('widest', AvatarLook.defaultFor('female').copyWith(hair: 'f1b3'),
+          AvatarLook.defaultFor('male').copyWith(hair: 'w4b7'));
+      await save('male_all_1', AvatarLook.defaultFor('male').copyWith(hair: 'f7b7'),
+          AvatarLook.defaultFor('male').copyWith(hair: 'w3b7', hairColor: kAvatarHairColors[3]));
+      await save('male_all_2', AvatarLook.defaultFor('male').copyWith(hair: 'w1b7', hairColor: kAvatarHairColors[4]),
+          AvatarLook.defaultFor('male').copyWith(hair: 'w5b7', hairColor: kAvatarHairColors[0]));
     });
   });
 }

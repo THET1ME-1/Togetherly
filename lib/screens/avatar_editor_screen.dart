@@ -14,15 +14,18 @@ import '../widgets/app_sheet.dart';
 import '../widgets/avatar/avatar_view.dart';
 import '../widgets/color_picker_sheet.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/coin_image.dart';
 import 'plus_screen.dart';
 
 /// Редактор аватара для виджета «Дни вместе» (13.12.2026).
 ///
-/// Сверху — сам аватар (или двое, как на виджете), под ним разделы
-/// «Причёска», «Лицо», «Одежда», «Украшения». Примерять можно всё; платное
-/// отмечено маленьким значком цены и спрашивает оплату только при сохранении
-/// (раскладка платного — в `avatar_look.dart`). Украшения двигаются пальцем на
-/// большой картинке, двумя пальцами крутятся и растут.
+/// Сверху — сам аватар (или двое, как на виджете), под ним лист выбора с
+/// разделами «Причёска», «Лицо», «Одежда», «Украшения». Лист стоит на
+/// полэкрана и тянется на весь экран: листаешь выбор — он растёт сам, тогда
+/// аватар маленьким кружком в шапке. Примерять можно всё; платное отмечено
+/// ценой и спрашивает оплату только при сохранении (раскладка платного — в
+/// `avatar_look.dart`). Украшение выбирается касанием на большой картинке,
+/// двигается пальцем, двумя пальцами крутится и растёт.
 class AvatarEditorScreen extends StatefulWidget {
   final UserData userData;
 
@@ -57,8 +60,10 @@ const _zoomBrow = _Zoom(Offset(0.25, 0.5), 2.6);
 const _zoomMouth = _Zoom(Offset(0.2, 0.66), 2.8);
 const _zoomTop = _Zoom(Offset(0.44, 0.84), 2.0);
 const _zoomHead = _Zoom(Offset(0.45, 0.45), 1.15);
+// мужские чёлки выходят далеко вперёд за лоб — кадр шире
+const _zoomHeadWide = _Zoom(Offset(0.4, 0.42), 0.95);
 
-class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTickerProviderStateMixin {
+class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProviderStateMixin {
   late AvatarLook _look;
   late final AvatarLook _start;
   late final TabController _tabs;
@@ -66,6 +71,14 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
   String? _editing;
   bool _busy = false;
   int? _prevCacheBytes;
+
+  // Лист выбора: стоит на [_sheetMin] (картинка над ним видна), тянется до
+  // всего экрана. [_fade] — мягкая смена содержимого при смене раздела.
+  final DraggableScrollableController _sheet = DraggableScrollableController();
+  ScrollController? _sheetScroll;
+  double _sheetMin = 0.5;
+  late final AnimationController _fade;
+  int _shownTab = 0;
 
   UserData get _ud => widget.userData;
   bool get _plus => PlusService.instance.active;
@@ -78,9 +91,10 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
   void initState() {
     super.initState();
     final svc = AvatarService.instance;
-    _start = svc.mine ?? svc.stash ?? AvatarLook.defaultFor(widget.myGender == 'male' ? 'male' : 'female');
+    _start = svc.mine ?? AvatarLook.defaultFor(widget.myGender == 'male' ? 'male' : 'female');
     _look = _start;
-    _tabs = TabController(length: 4, vsync: this)..addListener(() => setState(() {}));
+    _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: 1);
+    _tabs = TabController(length: 4, vsync: this)..addListener(_onTab);
     // Кнопки выбора — те же слои крупным планом. Пока редактор открыт,
     // картинкам даём больше памяти, иначе при листании они вытесняют друг друга.
     final cache = PaintingBinding.instance.imageCache;
@@ -94,6 +108,35 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
     if (mounted) setState(() {});
   }
 
+  /// Новый раздел — с начала списка и с мягким появлением.
+  void _onTab() {
+    if (_tabs.index == _shownTab) return;
+    _shownTab = _tabs.index;
+    final sc = _sheetScroll;
+    if (sc != null && sc.hasClients && sc.offset > 0) sc.jumpTo(0);
+    _fade.forward(from: 0);
+    setState(() {});
+  }
+
+  /// Смахивание по листу вбок — соседний раздел.
+  void _swipeTab(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (v.abs() < 300) return;
+    final next = _tabs.index + (v < 0 ? 1 : -1);
+    if (next >= 0 && next < _tabs.length) _tabs.animateTo(next);
+  }
+
+  /// Насколько лист раскрыт сверх половины: 0 — на полэкрана, 1 — весь экран.
+  double get _openT {
+    if (!_sheet.isAttached || _sheetMin >= 1) return 0;
+    return ((_sheet.size - _sheetMin) / (1 - _sheetMin)).clamp(0.0, 1.0);
+  }
+
+  void _sheetTo(double size) {
+    if (!_sheet.isAttached) return;
+    _sheet.animateTo(size, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+  }
+
   @override
   void dispose() {
     _ud.removeListener(_onData);
@@ -101,6 +144,8 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
     final cache = PaintingBinding.instance.imageCache;
     if (_prevCacheBytes != null) cache.maximumSizeBytes = _prevCacheBytes!;
     _tabs.dispose();
+    _fade.dispose();
+    _sheet.dispose();
     super.dispose();
   }
 
@@ -237,33 +282,127 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
         appBar: AppBar(
           backgroundColor: cs.surface,
           surfaceTintColor: Colors.transparent,
-          title: Text(trKey('ava.title'), style: AppFonts.unbounded(size: 20, weight: 700, color: cs.onSurface)),
+          title: _title(cs),
           actions: [_CoinsBadge(coins: _ud.coins), const SizedBox(width: 12)],
         ),
-        body: Column(
-          children: [
-            _preview(cs),
-            TabBar(
-              controller: _tabs,
-              isScrollable: true,
-              // на узком экране вкладки листаются с начала, а не обрезаются по краям
-              tabAlignment: MediaQuery.sizeOf(context).width < 380 ? TabAlignment.start : TabAlignment.center,
-              labelStyle: AppFonts.onest(size: 15, weight: 700),
-              unselectedLabelStyle: AppFonts.onest(size: 15, weight: 500),
-              tabs: [
-                Tab(text: trKey('ava.tabHair')),
-                Tab(text: trKey('ava.tabFace')),
-                Tab(text: trKey('ava.tabClothes')),
-                Tab(text: trKey('ava.tabAcc')),
-              ],
+        bottomNavigationBar: _bottomBar(cs),
+        body: LayoutBuilder(builder: (context, c) {
+          final h = c.maxHeight;
+          // картинка — чуть меньше половины, остальное лист выбора
+          final previewH = math.min(h * 0.46, 420.0);
+          _sheetMin = ((h - previewH) / h).clamp(0.35, 0.9);
+          return Stack(
+            children: [
+              Positioned(left: 0, right: 0, top: 0, height: previewH, child: _preview(cs)),
+              DraggableScrollableSheet(
+                controller: _sheet,
+                initialChildSize: _sheetMin,
+                minChildSize: _sheetMin,
+                maxChildSize: 1,
+                snap: true,
+                snapAnimationDuration: const Duration(milliseconds: 300),
+                builder: (context, sc) {
+                  _sheetScroll = sc;
+                  return _sheetBody(cs, sc);
+                },
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
+  /// Заголовок; когда лист раскрыт на весь экран, рядом встаёт аватар
+  /// кружком — видно, что выбрано, и нажатие опускает лист обратно.
+  Widget _title(ColorScheme cs) => AnimatedBuilder(
+        animation: _sheet,
+        builder: (context, _) {
+          final t = Curves.easeOut.transform(((_openT - 0.5) * 2).clamp(0.0, 1.0));
+          return Row(children: [
+            Flexible(
+              child: Text(trKey('ava.title'),
+                  overflow: TextOverflow.ellipsis, style: AppFonts.unbounded(size: 20, weight: 700, color: cs.onSurface)),
             ),
-            Expanded(
-              child: TabBarView(
-                controller: _tabs,
-                children: [_hairTab(cs), _faceTab(cs), _clothesTab(cs), _accTab(cs)],
+            if (t > 0)
+              ClipRect(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: t,
+                  child: Opacity(
+                    opacity: t,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: GestureDetector(
+                        onTap: () => _sheetTo(_sheetMin),
+                        child: SizedBox.square(dimension: 40, child: _zoomed(_look, _zoomHead, radius: 20)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]);
+        },
+      );
+
+  /// Лист выбора: ручка и вкладки прилипают сверху, под ними раздел.
+  /// Тянешь ручку или листаешь выбор — лист растёт до всего экрана.
+  Widget _sheetBody(ColorScheme cs, ScrollController sc) {
+    final narrow = MediaQuery.sizeOf(context).width < 380;
+    final head = ColoredBox(
+      color: cs.surfaceContainerLow,
+      child: Column(children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _sheetTo(_openT > 0.5 ? _sheetMin : 1),
+          child: SizedBox(
+            height: 22,
+            child: Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(color: cs.onSurfaceVariant.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(2)),
               ),
             ),
-            _bottomBar(cs),
+          ),
+        ),
+        TabBar(
+          controller: _tabs,
+          isScrollable: true,
+          // на узком экране вкладки листаются с начала, а не обрезаются по краям
+          tabAlignment: narrow ? TabAlignment.start : TabAlignment.center,
+          labelStyle: AppFonts.onest(size: 15, weight: 700),
+          unselectedLabelStyle: AppFonts.onest(size: 15, weight: 500),
+          tabs: [
+            Tab(text: trKey('ava.tabHair')),
+            Tab(text: trKey('ava.tabFace')),
+            Tab(text: trKey('ava.tabClothes')),
+            Tab(text: trKey('ava.tabAcc')),
+          ],
+        ),
+      ]),
+    );
+    final sections = switch (_tabs.index) {
+      0 => _hairTab(cs),
+      1 => _faceTab(cs),
+      2 => _clothesTab(cs),
+      _ => _accTab(cs),
+    };
+    return Material(
+      color: cs.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      clipBehavior: Clip.antiAlias,
+      child: GestureDetector(
+        onHorizontalDragEnd: _swipeTab,
+        child: CustomScrollView(
+          controller: sc,
+          slivers: [
+            SliverPersistentHeader(pinned: true, delegate: _SheetHead(height: 22 + 48, child: head)),
+            SliverFadeTransition(
+              opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic),
+              sliver: SliverList(delegate: SliverChildListDelegate(sections)),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],
         ),
       ),
@@ -271,12 +410,11 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
   }
 
   Widget _preview(ColorScheme cs) {
-    final h = math.min(MediaQuery.sizeOf(context).height * 0.3, 300.0);
     final accMode = _tabs.index == 3 && _look.acc.isNotEmpty && !_widgetView;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(children: [
-        _previewBox(cs, h, accMode),
+        Expanded(child: LayoutBuilder(builder: (context, c) => _previewBox(cs, c.maxHeight, accMode))),
         const SizedBox(height: 8),
         // переключатель вида — под картинкой, чтобы не закрывать причёску
         SegmentedButton<bool>(
@@ -314,11 +452,15 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
                         alignment: Alignment.bottomCenter,
                         child: AvatarCouple(me: _look, partner: _partnerLook),
                       )
-                    : Center(
+                    // торс на нижнем крае, над макушкой — место для пучка и кока
+                    : Align(
                         key: const ValueKey('a'),
+                        alignment: Alignment.bottomCenter,
                         child: SizedBox.square(
-                          dimension: h,
-                          child: accMode ? _dragArea(h) : AvatarView(look: _look, flip: true),
+                          dimension: h / (1 - kAvatarHairBounds.top),
+                          child: accMode
+                              ? _dragArea(h / (1 - kAvatarHairBounds.top))
+                              : AvatarView(look: _look, flip: true),
                         ),
                       ),
               ),
@@ -336,29 +478,84 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
     );
   }
 
-  // Палец двигает надетое украшение, два пальца крутят и меняют размер.
-  // Аватар «я» отражён: сдвиг по горизонтали — с обратным знаком.
+  String get _editingAcc => _editing != null && _look.acc.contains(_editing) ? _editing! : _look.acc.first;
+
+  /// Середина украшения на картинке, доли стороны. «Я» отражён — по
+  /// горизонтали зеркально.
+  Offset _accCenter(String a) {
+    final o = kAvatarAccOrigin[a] ?? const Offset(0.5, 0.5);
+    final p = _look.posOf(a);
+    return Offset(1 - (o.dx + p.x), o.dy + p.y);
+  }
+
+  /// Какое надетое украшение ближе всего к пальцу.
+  String _accNear(Offset local, double side) {
+    final q = local / side;
+    var best = _look.acc.first;
+    var bestD = double.infinity;
+    for (final a in _look.acc) {
+      final d = (_accCenter(a) - q).distanceSquared;
+      if (d < bestD) {
+        bestD = d;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  // Касание выбирает ближайшее украшение, палец его двигает, два пальца
+  // крутят и меняют размер. Аватар «я» отражён: сдвиг по горизонтали — с
+  // обратным знаком.
   double _r0 = 0, _s0 = 1;
   Widget _dragArea(double side) {
-    final key = _editing != null && _look.acc.contains(_editing) ? _editing! : _look.acc.first;
+    final key = _editingAcc;
+    final c = _accCenter(key);
+    final ring = side * 0.2 * _look.posOf(key).s;
+    final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onScaleStart: (_) {
-        final p = _look.posOf(key);
+      onTapUp: (d) {
+        HapticFeedback.selectionClick();
+        setState(() => _editing = _accNear(d.localPosition, side));
+      },
+      onScaleStart: (d) {
+        final k = _accNear(d.localFocalPoint, side);
+        if (k != _editing) HapticFeedback.selectionClick();
+        _editing = k;
+        final p = _look.posOf(k);
         _r0 = p.r;
         _s0 = p.s;
       },
       onScaleUpdate: (d) {
-        final p = _look.posOf(key);
+        final k = _editingAcc;
+        final p = _look.posOf(k);
         final next = p.copyWith(
           x: (p.x - d.focalPointDelta.dx / side).clamp(-0.5, 0.5),
           y: (p.y + d.focalPointDelta.dy / side).clamp(-0.5, 0.5),
           r: d.pointerCount > 1 ? (_r0 - d.rotation * 180 / math.pi).clamp(-180.0, 180.0) : p.r,
           s: d.pointerCount > 1 ? (_s0 * d.scale).clamp(0.4, 1.8) : p.s,
         );
-        setState(() => _look = _look.copyWith(pos: {..._look.pos, key: next}));
+        setState(() => _look = _look.copyWith(pos: {..._look.pos, k: next}));
       },
-      child: AvatarView(look: _look, flip: true),
+      child: Stack(children: [
+        Positioned.fill(child: AvatarView(look: _look, flip: true)),
+        // кольцо — какое украшение сейчас двигается
+        if (_look.acc.length > 1)
+          Positioned(
+            left: c.dx * side - ring / 2,
+            top: c.dy * side - ring / 2,
+            width: ring,
+            height: ring,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: cs.primary.withValues(alpha: 0.6), width: 2),
+                ),
+              ),
+            ),
+          ),
+      ]),
     );
   }
 
@@ -415,8 +612,8 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           if (due > 0 && !_needsPlus) ...[
-                            const Icon(Icons.monetization_on_rounded, size: 20),
-                            const SizedBox(width: 8),
+                            const CoinImage(side: 24, animated: false),
+                            const SizedBox(width: 6),
                           ],
                           Flexible(child: Text(label, style: AppFonts.onest(size: 16, weight: 700), overflow: TextOverflow.ellipsis)),
                         ],
@@ -446,13 +643,21 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
         ),
       );
 
-  Widget _list(List<Widget> children) => ListView(padding: const EdgeInsets.only(bottom: 24), children: children);
+  List<Widget> _list(List<Widget> children) => children;
 
-  Widget _hairTab(ColorScheme cs) {
-    final lego = _look.hair.length == 4 && _look.hair.startsWith('f');
+  List<Widget> _hairTab(ColorScheme cs) {
+    final male = kAvatarMaleHairs.contains(_look.hair);
+    final lego = !male && _look.hair.length == 4 && _look.hair.startsWith('f');
     final front = lego ? _look.hair.substring(0, 2) : 'f5';
     final back = lego ? _look.hair.substring(2) : 'b4';
+    // Мужские чёлки идут только со своим затылком — готовые причёски. У парня
+    // этот раздел первым.
+    final maleSection = _section(cs, trKey('ava.male'), _tiles([
+      for (final m in kAvatarMaleHairs)
+        _tile(trKey('ava.m_$m'), _look.copyWith(hair: m), selected: _look.hair == m, item: AvatarItem.hair(m), zoom: _zoomHeadWide),
+    ]));
     return _list([
+      if (widget.myGender == 'male') maleSection,
       _section(cs, trKey('ava.front'), _tiles([
         for (final f in kAvatarFronts)
           _tile(trKey('ava.$f'), _look.copyWith(hair: '$f$back'), selected: lego && f == front, item: AvatarItem.hair('$f$back'), zoom: _zoomHead, priceOverride: const AvatarPrice.free()),
@@ -465,12 +670,13 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
         for (final w in const ['lock_bob', 'strand_wavy'])
           _tile(trKey('ava.$w'), _look.copyWith(hair: w), selected: _look.hair == w, item: AvatarItem.hair(w), zoom: _zoomHead),
       ])),
+      if (widget.myGender != 'male') maleSection,
       _section(cs, trKey('ava.hairColor'), _swatches(kAvatarHairColors, _look.hairColor, (c) => _look.copyWith(hairColor: c),
           plusFrom: kAvatarHairFree)),
     ]);
   }
 
-  Widget _faceTab(ColorScheme cs) {
+  List<Widget> _faceTab(ColorScheme cs) {
     return _list([
       _section(cs, trKey('ava.skin'), _swatches(kAvatarSkins, kAvatarSkins[_look.skin], (c) => _look.copyWith(skin: kAvatarSkins.indexOf(c)), custom: false)),
       _section(cs, trKey('ava.eyes'), _tiles([
@@ -493,7 +699,7 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
     ]);
   }
 
-  Widget _clothesTab(ColorScheme cs) {
+  List<Widget> _clothesTab(ColorScheme cs) {
     return _list([
       _section(cs, trKey('ava.tabClothes'), _tiles([
         _tile(trKey('ava.noTop'), _look.copyWith(clearTop: true), selected: _look.top == null, zoom: _zoomTop),
@@ -505,9 +711,9 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
     ]);
   }
 
-  Widget _accTab(ColorScheme cs) {
+  List<Widget> _accTab(ColorScheme cs) {
     final worn = _look.acc;
-    final editing = _editing != null && worn.contains(_editing) ? _editing! : (worn.isEmpty ? null : worn.first);
+    final editing = worn.isEmpty ? null : _editingAcc;
     final hasKiss = _ud.ownsFeature('ava:acc_kiss');
     return _list([
       _section(cs, trKey('ava.tabAcc'), _tiles([
@@ -526,14 +732,19 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
               }
               final on = worn.contains(a);
               _set(_look.copyWith(acc: on ? (List.of(worn)..remove(a)) : [...worn, a]));
-              if (!on) setState(() => _editing = a);
+              if (!on) {
+                setState(() => _editing = a);
+                // надел — лист опускается, чтобы украшение было видно и его
+                // можно было сразу подвинуть на картинке
+                if (_openT > 0.05) _sheetTo(_sheetMin);
+              }
             },
           ),
       ])),
       if (editing != null)
         _section(
           cs,
-          trKey('ava.position'),
+          '${trKey('ava.position')} · ${trKey('ava.acc_$editing')}',
           _positionEditor(cs, editing),
         ),
       if (widget.groupId.isNotEmpty)
@@ -557,20 +768,9 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
   Widget _positionEditor(ColorScheme cs, String key) {
     final p = _look.posOf(key);
     void put(AccPos n) => setState(() => _look = _look.copyWith(pos: {..._look.pos, key: n}));
-    final worn = _look.acc;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (worn.length > 1)
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final a in worn)
-              ChoiceChip(
-                label: Text(trKey('ava.acc_$a')),
-                selected: a == key,
-                onSelected: (_) => setState(() => _editing = a),
-              ),
-          ]),
-        if (worn.length > 1) const SizedBox(height: 8),
         _slider(cs, trKey('ava.rotate'), p.r, -180, 180, '${p.r.round()}°', (v) => put(p.copyWith(r: v))),
         _slider(cs, trKey('ava.size'), p.s, 0.4, 1.8, '${(p.s * 100).round()}%', (v) => put(p.copyWith(s: v))),
         const SizedBox(height: 4),
@@ -775,7 +975,9 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with SingleTick
       };
 
   String _itemName(AvatarItem it) => switch (it.type) {
-        'hair' => trKey('ava.${it.id.length == 4 ? it.id.substring(2) : it.id}'),
+        'hair' => kAvatarMaleHairs.contains(it.id)
+            ? trKey('ava.m_${it.id}')
+            : trKey('ava.${it.id.length == 4 ? it.id.substring(2) : it.id}'),
         'top' => trKey('ava.top_${it.id}'),
         'acc' => trKey('ava.acc_${it.id}'),
         _ => trKey('ava.ownColor'),
@@ -793,16 +995,17 @@ class _PriceChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final (bg, fg, icon, text) = switch (price.kind) {
-      PriceKind.coins => (cs.secondaryContainer, cs.onSecondaryContainer, Icons.monetization_on_rounded, '${price.coins}'),
+      PriceKind.coins => (cs.secondaryContainer, cs.onSecondaryContainer, null, '${price.coins}'),
       PriceKind.plus => (cs.tertiaryContainer, cs.onTertiaryContainer, Icons.add_circle_rounded, trKey('ava.chipPlus')),
       PriceKind.gift => (cs.primaryContainer, cs.onPrimaryContainer, Icons.favorite_rounded, trKey('ava.chipGift')),
       PriceKind.free => (cs.surface, cs.onSurface, Icons.check_rounded, ''),
     };
     return Container(
-      padding: const EdgeInsets.fromLTRB(5, 2, 7, 2),
+      padding: const EdgeInsets.fromLTRB(4, 2, 7, 2),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 12, color: fg),
+        // монеты — монетой TY, как во всём приложении
+        if (icon == null) const CoinImage(side: 16, animated: false) else Icon(icon, size: 12, color: fg),
         const SizedBox(width: 3),
         Text(text,
             style: AppFonts.onest(size: 11, weight: 700, color: fg).copyWith(
@@ -821,13 +1024,31 @@ class _CoinsBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
       decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(99)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.monetization_on_rounded, size: 18, color: cs.onSecondaryContainer),
-        const SizedBox(width: 6),
+        const CoinImage(side: 26),
+        const SizedBox(width: 4),
         Text('$coins', style: AppFonts.onest(size: 14, weight: 700, color: cs.onSecondaryContainer)),
       ]),
     );
   }
+}
+
+/// Прилипающая шапка листа выбора: ручка и вкладки.
+class _SheetHead extends SliverPersistentHeaderDelegate {
+  final double height;
+  final Widget child;
+  const _SheetHead({required this.height, required this.child});
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => child;
+
+  @override
+  bool shouldRebuild(_SheetHead old) => true;
 }

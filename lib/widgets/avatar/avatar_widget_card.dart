@@ -6,12 +6,10 @@ import '../../models/user_data.dart';
 import '../../screens/avatar_editor_screen.dart';
 import '../../services/avatar_service.dart';
 import '../../theme/fonts.dart';
-import '../common/app_dialog.dart';
 import 'avatar_view.dart';
 
-/// Карточка в настройках виджета «Дни вместе»: аватары вместо рисунка.
-/// Пока своего нет — показывает, как будет, и зовёт собрать; после — двое,
-/// «Изменить» и «Вернуть рисунок».
+/// Карточка в настройках виджета «Дни вместе»: двое, как на столе, и вход в
+/// редактор. Пока свой аватар не собран, на виджете образ по умолчанию.
 class AvatarWidgetCard extends StatelessWidget {
   final UserData userData;
   final String myGender;
@@ -66,14 +64,14 @@ class AvatarWidgetCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 child: ColoredBox(
                   color: cs.surfaceContainerHigh,
-                  child: Opacity(opacity: mine == null ? 0.85 : 1, child: AvatarCouple(me: me, partner: partner)),
+                  child: AvatarCouple(me: me, partner: partner),
                 ),
               ),
               if (mine == null && svc.partner != null) ...[
                 const SizedBox(height: 8),
                 Text(trKey('ava.partnerMade'), style: AppFonts.onest(size: 12, weight: 600, color: cs.primary)),
               ],
-              if (mine != null && svc.partner == null) ...[
+              if (svc.partner == null) ...[
                 const SizedBox(height: 8),
                 Text(trKey('ava.partnerDefault'), style: AppFonts.onest(size: 11, color: cs.onSurfaceVariant)),
               ],
@@ -86,17 +84,6 @@ class AvatarWidgetCard extends StatelessWidget {
                   label: Text(trKey(mine == null ? 'ava.make' : 'ava.edit')),
                 ),
               ),
-              if (mine != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                    onPressed: () async {
-                      final ok = await AppDialog.confirm(context, message: trKey('ava.resetAsk'), confirmLabel: trKey('ava.reset'));
-                      if (ok) await AvatarService.instance.save(null);
-                    },
-                    child: Text(trKey('ava.reset')),
-                  ),
-                ),
             ],
           ),
         );

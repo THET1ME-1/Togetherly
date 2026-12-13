@@ -53,11 +53,18 @@ const Color kAvatarPupil = Color(0xFF402828);
 /// Причёски: две её цельные и чёлка × затылок (36 сочетаний).
 const List<String> kAvatarFronts = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'];
 const List<String> kAvatarBacks = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'];
+
+/// Мужские (13.12.2026): её мужские чёлки Ч7, Ц1, Ц3, Ц4, Ц5 идут только
+/// со своим затылком З7 (b7) — с женскими не смешиваются, поэтому это готовые
+/// причёски, а не «чёлка × затылок». Все бесплатные.
+const List<String> kAvatarMaleHairs = ['w5b7', 'f7b7', 'w3b7', 'w4b7', 'w1b7'];
+
 final Map<String, String> kAvatarHairs = {
   'lock_bob': 'lock_bob',
   'strand_wavy': 'strand_wavy',
   for (final f in kAvatarFronts)
     for (final b in kAvatarBacks) '$f$b': '$f$b',
+  for (final m in kAvatarMaleHairs) m: m,
 };
 
 /// Одежда по порядку макета. У рубашки и толстовки шесть слоёв.
@@ -133,7 +140,8 @@ class AvatarItem {
   int get hashCode => Object.hash(type, id, color);
 }
 
-String _backOf(String hair) => hair.length == 4 && hair.startsWith('f') ? hair.substring(2) : '';
+String _backOf(String hair) =>
+    hair.length == 4 && hair.startsWith('f') && !kAvatarMaleHairs.contains(hair) ? hair.substring(2) : '';
 
 bool _inFree(List<Color> list, int free, Color c) =>
     list.take(free).any((x) => x.toARGB32() == c.toARGB32());
@@ -249,10 +257,10 @@ class AvatarLook {
   });
 
   /// Образ по умолчанию: всё бесплатное, чтобы первый же вид был законченным.
-  /// Мужских причёсок у художницы пока нет — берётся самая короткая.
+  /// У парня — её мужская «Прядями» (Ц5 с затылком З7).
   factory AvatarLook.defaultFor(String gender) => gender == 'male'
       ? AvatarLook(
-          skin: 2, hair: 'f2b6', hairColor: kAvatarHairColors[1], eyeShape: 'n3',
+          skin: 2, hair: 'w5b7', hairColor: kAvatarHairColors[1], eyeShape: 'n3',
           eyeColor: kAvatarEyeColors[0], brow: 'straight', mouth: true, top: 'tee',
           clothColor: kAvatarClothColors[5])
       : AvatarLook(
@@ -364,7 +372,22 @@ class AvatarLayer {
   final String? acc;
   const AvatarLayer(this.asset, {this.tint, this.opacity = 1, this.acc});
   String get path => 'assets/avatar/$asset.webp';
+
+  /// Слой нарисован на холсте с запасом [kAvatarHairPad] со всех сторон:
+  /// так у причёсок, чёлки и хвосты которых выходят за холст художницы.
+  bool get padded => asset.startsWith('hair_');
+
+  /// Куда класть слой, если холст художницы — [canvas].
+  Rect rectIn(Rect canvas) => padded ? canvas.inflate(canvas.width * kAvatarHairPad) : canvas;
+
+  /// Сторона картинки, под которую декодировать слой: у причёски холст шире.
+  int decodeSide(int canvasSide) =>
+      padded ? (canvasSide * (1 + 2 * kAvatarHairPad)).ceil().clamp(64, 1024) : canvasSide;
 }
+
+/// Запас холста причёсок со всех сторон, доля стороны холста художницы
+/// (512 из 3072). Без него чёлку и хвост срезало краем холста.
+const double kAvatarHairPad = 512 / 3072;
 
 /// Оттенок того же цвета: тень темнее, блик светлее.
 Color avatarMix(Color c, double k, [double add = 0]) {
@@ -447,16 +470,30 @@ List<AvatarLayer> avatarLayers(AvatarLook l) {
 
 // ── Пара на виджете ─────────────────────────────────────────────────────────
 
-/// Где стоят двое на картинке виджета (как в макете): аватар — квадрат в 40 %
-/// ширины, низ уходит за край на 12 % высоты, я слева (отражён), партнёр справа.
+/// Где стоят двое на картинке виджета: я слева (отражён), партнёр справа.
+///
+/// Холст художницы кончается плечами, и низ холста стоит ровно на низу
+/// картинки — торс виден весь (владелец 13.12.2026: «почему только голова»).
+/// Причёски целиком в кадре: край и верх считаются по [kAvatarHairBounds]
+/// (владелец тогда же: «почему ты причёски обрезал»).
 ({Rect me, Rect partner}) coupleRects(Size s) {
-  final side = s.width * 0.4;
-  final top = s.height + s.height * 0.12 - side;
+  // 80 % высоты: голова — около половины картинки, как у прежнего рисунка, и
+  // самая широкая чёлка не заходит на число посередине.
+  final side = s.height * 0.8;
+  final top = s.height - side;
+  // затылок самой длинной причёски — ровно у края, с маленьким полем
+  final inset = side * (kAvatarHairBounds.right - 1) + s.width * 0.004;
   return (
-    me: Rect.fromLTWH(0, top, side, side),
-    partner: Rect.fromLTWH(s.width - side, top, side, side),
+    me: Rect.fromLTWH(inset, top, side, side),
+    partner: Rect.fromLTWH(s.width - side - inset, top, side, side),
   );
 }
+
+/// Сколько причёски выходят за холст художницы, в долях его стороны
+/// (замер слоёв 13.12.2026, `mock_pad/`: чёлка Ч1 с пучком — вперёд на
+/// 420 из 3072, Ч4 с пучком — вверх на 228, затылок — назад на 68).
+/// Пересобрал причёски — перемерь.
+const Rect kAvatarHairBounds = Rect.fromLTRB(-420 / 3072, -228 / 3072, 3140 / 3072, 1);
 
 /// Размер картинки пары — как у прежних `widget_couple_*` (1024×465).
 const Size kCoupleArtSize = Size(1024, 465);

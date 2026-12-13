@@ -81,12 +81,20 @@ void main() {
             await t.pumpAndSettle();
           }
           if (tab == 3) {
-            // надеть очки, чтобы показать правку положения
+            // надеть очки и серьгу: кольцо показывает, какое двигается
             await t.tap(find.text('Очки-сердечки'));
-            await t.pump(const Duration(milliseconds: 300));
+            await t.pump(const Duration(milliseconds: 400));
+            await t.tap(find.text('Серьга-кольцо'));
+            await t.pump(const Duration(milliseconds: 400));
           }
           await shoot(t, key, 'editor_${w.round()}_${dark ? 'dark' : 'light'}_$tab');
         }
+        // лист выбора на весь экран: аватар кружком в шапке
+        await t.drag(find.byType(TabBar), const Offset(0, -700));
+        await t.pumpAndSettle();
+        await shoot(t, key, 'editor_${w.round()}_${dark ? 'dark' : 'light'}_full');
+        await t.drag(find.byType(TabBar), const Offset(0, 700));
+        await t.pumpAndSettle();
         await t.tap(find.text('На виджете'));
         await t.pump(const Duration(milliseconds: 400));
         await shoot(t, key, 'editor_${w.round()}_${dark ? 'dark' : 'light'}_widget');
@@ -94,6 +102,25 @@ void main() {
       });
     }
   }
+
+  testWidgets('редактор парня: мужские причёски первыми', (t) async {
+    final ud = UserData();
+    t.view.physicalSize = const Size(393 * 2, 1700);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final theme = buildAppTheme(kPalettes[0], Brightness.light);
+    final key = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        theme: ProfileTheme.data(ProfileTheme.schemeFor(theme)),
+        home: AvatarEditorScreen(userData: ud, myGender: 'male', partnerGender: 'female', groupId: 'g'),
+      ),
+    ));
+    expect(find.text('Мужские'), findsOneWidget);
+    await shoot(t, key, 'editor_male');
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('карточка в настройках виджета', (t) async {
     final ud = UserData();

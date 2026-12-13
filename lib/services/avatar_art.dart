@@ -55,7 +55,8 @@ class AvatarArt {
       canvas.drawImageRect(
         img,
         ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-        ui.Rect.fromLTWH(0, 0, w, w),
+        // причёска — на холсте с запасом, шире квадрата аватара
+        l.rectIn(ui.Rect.fromLTWH(0, 0, w, w)),
         paint,
       );
       canvas.restore();

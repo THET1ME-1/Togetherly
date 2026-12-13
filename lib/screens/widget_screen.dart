@@ -5058,17 +5058,6 @@ class _WidgetScreenState extends State<WidgetScreen>
         ? _ws.firstPartnerData!.gender
         : '';
 
-    String imgName = 'widget_couple_mf';
-    bool flipCouple = false;
-    if (myGender == 'female' && partnerGender == 'female') {
-      imgName = 'widget_couple_ff';
-    } else if (myGender == 'male' && partnerGender == 'male') {
-      imgName = 'widget_couple_mm';
-    } else if (myGender == 'female' && partnerGender == 'male') {
-      // User (female) on left → mirror the mf image horizontally
-      flipCouple = true;
-    }
-
     // Подпись считается тем же правилом, что и на самом виджете: годы
     // календарные, а до первой годовщины счёт идёт на месяцы.
     final yearsText = start != null
@@ -5120,25 +5109,17 @@ class _WidgetScreenState extends State<WidgetScreen>
                 borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(21),
                 ),
-                // Аватары пары: свой собран — двое из слоёв, как на столе;
-                // партнёр без аватара — образ по его полу.
+                // Аватары пары, как на столе: кто свой не собрал — образ по
+                // умолчанию по полу (прежний рисунок пары убран 13.12.2026).
                 child: ListenableBuilder(
                   listenable: AvatarService.instance,
                   builder: (context, _) {
-                    final mine = AvatarService.instance.mine;
-                    if (mine != null) {
-                      return AvatarCouple(
-                        me: mine,
-                        partner: AvatarService.instance.partner ??
-                            AvatarLook.defaultFor(partnerGender.isNotEmpty ? partnerGender : (myGender == 'female' ? 'male' : 'female')),
-                      );
-                    }
-                    return Transform.scale(
-                      scaleX: flipCouple ? -1.0 : 1.0,
-                      child: Image.asset(
-                        'assets/images/widget/$imgName.webp',
-                        fit: BoxFit.contain,
-                      ),
+                    final svc = AvatarService.instance;
+                    svc.ensureLoaded();
+                    return AvatarCouple(
+                      me: svc.mine ?? AvatarLook.defaultFor(myGender == 'male' ? 'male' : 'female'),
+                      partner: svc.partner ??
+                          AvatarLook.defaultFor(partnerGender.isNotEmpty ? partnerGender : (myGender == 'female' ? 'male' : 'female')),
                     );
                   },
                 ),
