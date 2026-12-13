@@ -741,7 +741,12 @@ class _GiftShopScreenState extends State<GiftShopScreen> {
 
   Widget _framesBody(ColorScheme cs) {
     final ud = widget.userData!;
-    final all = AvatarFrame.all;
+    // Рамка-приз (набор `giant`, «Одна ёлка на всех») не продаётся и не
+    // выпадает из сундука — в магазине только у того, кто её выиграл.
+    final all = [
+      for (final f in AvatarFrame.all)
+        if (f.set != 'giant' || ud.ownsFrame(f.key)) f,
+    ];
     if (all.isEmpty) return _emptyNote(cs, trKey('shopLoading'));
     final shown = _frameRarity == null
         ? all

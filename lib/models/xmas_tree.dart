@@ -153,7 +153,7 @@ class XtToy {
     return XtToy(
       key: key,
       cat: d['cat'] as String? ?? 'figs',
-      src: d['src'] == 'coins' ? 'coins' : 'chest',
+      src: switch (d['src']) { 'coins' => 'coins', 'giant' => 'giant', _ => 'chest' },
       price: (row['price'] as num?)?.toInt() ?? 0,
       pickArt: d['pick'] as String? ?? '',
       treeArt: d['tree'] as String? ?? '',
@@ -172,7 +172,8 @@ class XtToy {
   /// Раздел листа: `balls`, `tu`, `figs`, `style`.
   final String cat;
 
-  /// `coins` — продаётся за [price], `chest` — только из сундука.
+  /// `coins` — продаётся за [price], `chest` — только из сундука, `giant` —
+  /// приз «Одной ёлки на всех» (у кого её нет, не показывается вовсе).
   final String src;
   final int price;
   final String pickArt;

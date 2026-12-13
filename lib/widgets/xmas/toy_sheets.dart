@@ -86,9 +86,11 @@ class _ToyPickerState extends State<_ToyPicker> {
       for (final t in all)
         if ((owned[t.key] ?? 0) > 0) t,
     ];
+    // Приз главной ёлки не купить и не выбить из сундука — у кого его нет,
+    // в «Ещё» он не нужен (подпись «из сундука» была бы неправдой).
     final more = [
       for (final t in all)
-        if ((owned[t.key] ?? 0) == 0) t,
+        if ((owned[t.key] ?? 0) == 0 && t.src != 'giant') t,
     ];
     final list = [
       for (final t in _more ? more : mine)
