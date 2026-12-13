@@ -62,10 +62,14 @@ jobs:
             --predicate 'process CONTAINS "WebContent" OR process == "MobileSafari"' \
             > out/safari.log 2>&1 &
           LOG=$!
-          for host in edge.togetherly.day togetherly.day; do
+          # Первый openurl попадает на холодный старт Safari — сначала разогрев.
+          xcrun simctl openurl "$DEVICE" "https://example.com/"
+          sleep 15
+          for host in togetherly.day edge.togetherly.day edge.togetherly.day; do
             xcrun simctl openurl "$DEVICE" "https://$host/watch/room/?lang=uk&b=280&nb=1#probe753"
-            sleep 25
-            xcrun simctl io "$DEVICE" screenshot "out/$host.png"
+            sleep 30
+            n=$((n+1))
+            xcrun simctl io "$DEVICE" screenshot "out/$n-$host.png"
           done
           kill $LOG
           grep -i -E "error|exception|syntax|refused|blocked" out/safari.log | tail -80 > out/safari_errors.txt
