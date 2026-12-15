@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/widgets/chat/send_mic_button.dart';
 import 'package:love_app/widgets/chat/composer/chat_composer_bar.dart';
+import 'package:love_app/widgets/chat/note_shape_view.dart';
+import 'package:love_app/widgets/chat/note_shapes.dart';
 
 /// Кнопка записи по варианту «А. Одна капсула»: круг 44 цвета темы внутри
 /// капсулы, микрофон — стрелка с первой буквой. Во время записи вокруг —
@@ -93,5 +95,36 @@ void main() {
     await g.up();
     await tester.pumpAndSettle();
     expect(halo(), 0);
+  });
+
+  // Владелец 15.12.2026: в режиме кружка на кнопке был просто круг, а не
+  // камера. Значок — контур формы с камерой внутри, не сплошная фигура.
+  testWidgets('режим кружка: на кнопке камера в контуре формы', (tester) async {
+    for (final shape in kNoteShapes) {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SendMicButton(
+              hasText: false,
+              editing: false,
+              noteMode: true,
+              noteShape: shape,
+              primary: Colors.pink,
+              onPrimary: Colors.white,
+              idleBackground: Colors.grey,
+              idleForeground: Colors.black,
+              onSend: () {},
+              onRecordStart: () {},
+              onRecordGesture: (_) {},
+              onRecordEnd: ({required cancelled, required locked}) {},
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byType(NoteModeGlyph), findsOneWidget, reason: shape.id);
+      expect(find.byType(NoteShapeGlyph), findsNothing, reason: shape.id);
+      expect(find.byIcon(Icons.videocam_rounded), findsOneWidget, reason: shape.id);
+    }
   });
 }

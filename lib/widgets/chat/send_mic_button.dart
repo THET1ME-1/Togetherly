@@ -240,7 +240,7 @@ class _SendMicButtonState extends State<SendMicButton> {
     final shape = widget.noteShape;
     final plain = cancelling || locking || widget.editing || widget.hasText;
     if (!plain && widget.noteMode && shape != null) {
-      return NoteShapeGlyph(
+      return NoteModeGlyph(
         key: ValueKey('note_${shape.id}'),
         shape: shape,
         size: 24,

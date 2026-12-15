@@ -252,6 +252,81 @@ class NoteShapeGlyph extends StatelessWidget {
       );
 }
 
+/// Значок режима «кружок» на кнопке записи: контур выбранной формы и камера
+/// внутри, как у Telegram. Сплошная фигура читалась просто кругом — не было
+/// понятно, что кнопка снимает видео.
+class NoteModeGlyph extends StatelessWidget {
+  final NoteShape shape;
+  final double size;
+  final Color color;
+
+  const NoteModeGlyph({
+    super.key,
+    required this.shape,
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final center = shape.centerIn(Size.square(size));
+    final cameraSize = size * 0.5;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _OutlinePainter(shape: shape, color: color),
+            ),
+          ),
+          Positioned(
+            left: center.dx - cameraSize / 2,
+            top: center.dy - cameraSize / 2,
+            child: Icon(
+              Icons.videocam_rounded,
+              size: cameraSize,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OutlinePainter extends CustomPainter {
+  final NoteShape shape;
+  final Color color;
+
+  const _OutlinePainter({required this.shape, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Контур вписан внутрь квадрата: линия толщиной stroke не вылезает за край.
+    final stroke = size.width * 0.085;
+    final inner = Size(size.width - stroke, size.height - stroke);
+    canvas.save();
+    canvas.translate(stroke / 2, stroke / 2);
+    canvas.drawPath(
+      shape.pathIn(inner),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeJoin = StrokeJoin.round
+        ..isAntiAlias = true,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OutlinePainter old) =>
+      old.color != color || !identical(old.shape.profile, shape.profile);
+}
+
 class _GlyphPainter extends CustomPainter {
   final NoteShape shape;
   final Color color;
