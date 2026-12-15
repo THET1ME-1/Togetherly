@@ -12,6 +12,33 @@ import WidgetKit
 
 typealias UIImage = NSImage
 
+// Кадр из листа спрайтов (`UIGraphicsImageRenderer` в LoveWidget) рисуется
+// на macOS через NSImage — сам рисунок здесь не важен, важна раскладка.
+final class UIGraphicsImageRendererFormat {
+    var scale: CGFloat = 1
+    var opaque = false
+}
+
+final class UIGraphicsImageRenderer {
+    let size: CGSize
+
+    init(size: CGSize, format: UIGraphicsImageRendererFormat) { self.size = size }
+
+    func image(_ actions: (Any) -> Void) -> NSImage {
+        let image = NSImage(size: size)
+        image.lockFocus()
+        actions(())
+        image.unlockFocus()
+        return image
+    }
+}
+
+extension NSImage {
+    convenience init(cgImage: CGImage) {
+        self.init(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    }
+}
+
 extension Image {
     init(uiImage: NSImage) { self.init(nsImage: uiImage) }
 

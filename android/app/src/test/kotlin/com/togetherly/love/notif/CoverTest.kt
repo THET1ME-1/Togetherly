@@ -53,7 +53,10 @@ class CoverTest {
         val cover = CoverParser.parse(evening.getJSONObject("cover").toString())!!
         assertTrue(cover.art.app)
         assertTrue(cover.fromApp)
-        assertTrue(cover.artBig!!.url.endsWith("/art_act_rest/still_rest.png"))
+        // Ту в вечернем пуше — занятие с виджета («отдыхает», «в недоумении»…):
+        // картинка покадровая, `art_act_<занятие>/still_<занятие>.png`.
+        val big = cover.artBig!!.url
+        assertTrue(big, Regex("/art_act_([a-z_]+)/still_\\1\\.png$").containsMatchIn(big))
         assertEquals(listOf("loveapp://open/mood", "loveapp://open/task"), cover.actions.map { it.link })
     }
 
