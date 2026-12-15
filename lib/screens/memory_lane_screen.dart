@@ -132,7 +132,7 @@ import '../widgets/memory/reactions_row.dart';
 import '../widgets/memory/video_pin.dart';
 import '../widgets/unfold/unfold_route.dart';
 import '../widgets/unfold/photo_flight.dart';
-import '../widgets/unfold/unfold_touch.dart';
+import '../widgets/memory/blur_after_tap.dart';
 import '../widgets/common/zoomable_photo.dart';
 import '../models/memory_reaction.dart';
 import '../services/live_location_service.dart';
@@ -2238,7 +2238,7 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
             )
           : null,
     );
-    if (memory.isAdult) cover = _BlurAfterTap(child: cover);
+    if (memory.isAdult) cover = BlurAfterTap(child: cover);
     // Наклейки летят в открытую запись вместе с обложкой.
     cover = _stickerAnchor(memory, cover);
     cover = UnfoldShared(tag: 'cover', radius: 22, child: cover);
@@ -2347,7 +2347,7 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
             color: Colors.white, size: 48),
       ),
     );
-    if (memory.isAdult) cell = _BlurAfterTap(child: cell);
+    if (memory.isAdult) cell = BlurAfterTap(child: cell);
     return AspectRatio(
       aspectRatio: 4 / 3,
       child: ClipRRect(

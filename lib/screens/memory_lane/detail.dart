@@ -502,7 +502,7 @@ class _MemoryDetailSheetState extends State<_MemoryDetailSheet>
             )
           : null,
     );
-    if (memory.isAdult) cover = _BlurAfterTap(child: cover);
+    if (memory.isAdult) cover = BlurAfterTap(child: cover);
     // Первый кадр общий с карточкой ленты: он прилетает из неё и улетает
     // обратно. Переключили обложку на другой кадр — лететь уже нечему, в
     // карточке стоит первый. Наклейки живут на первом кадре, как в ленте.
@@ -2062,7 +2062,7 @@ class _MemoryDetailSheetState extends State<_MemoryDetailSheet>
     }
 
     if (memory.isAdult) {
-      return _BlurAfterTap(child: photoWidget);
+      return BlurAfterTap(child: photoWidget);
     }
     return photoWidget;
   }
