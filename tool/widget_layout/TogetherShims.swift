@@ -78,4 +78,8 @@ extension View {
     func tgBlock(_ color: Color, radius: CGFloat) -> some View {
         background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(color))
     }
+
+    func tgCapsule(_ color: Color) -> some View {
+        background(Capsule().fill(color))
+    }
 }
