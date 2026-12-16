@@ -73,4 +73,45 @@ void main() {
       }
     }
   });
+
+  // Письмо 16.12.2026: «20:36 · у неё 21:38» — голое время визита читалось
+  // как часы, а часы партнёра отставали на минуту.
+  group('когда был в сети', () {
+    String tr(String key) => kStrings[key]!['ru']!;
+    final now = DateTime(2026, 12, 16, 20, 39);
+
+    test('сегодня — «был в 20:36» по роду', () {
+      final seen = DateTime(2026, 12, 16, 20, 36).millisecondsSinceEpoch;
+      expect(partnerSeenLabel(seen, 'male', now: now, tr: tr), 'был в 20:36');
+      expect(partnerSeenLabel(seen, 'female', now: now, tr: tr), 'была в 20:36');
+      expect(partnerSeenLabel(seen, '', now: now, tr: tr), 'был(а) в 20:36');
+    });
+
+    test('вчера и раньше', () {
+      final yday = DateTime(2026, 12, 15, 22, 10).millisecondsSinceEpoch;
+      expect(partnerSeenLabel(yday, 'female', now: now, tr: tr), 'была вчера в 22:10');
+      final old = DateTime(2026, 12, 2, 9, 0).millisecondsSinceEpoch;
+      expect(partnerSeenLabel(old, 'male', now: now, tr: tr), 'был 02.12');
+    });
+
+    test('нет отметки — пусто', () {
+      expect(partnerSeenLabel(null, 'male', now: now, tr: tr), '');
+      expect(partnerSeenLabel(0, 'male', now: now, tr: tr), '');
+    });
+
+    test('у всех строк есть все языки', () {
+      for (final k in ['At', 'Yday', 'On']) {
+        for (final g in ['F', 'M', 'X']) {
+          for (final lang in ['ru', 'en', 'de', 'fr', 'es', 'it', 'pt', 'uk', 'zh']) {
+            expect(kStrings['chatSeen$k$g']?[lang], contains(k == 'On' ? '{d}' : '{t}'), reason: 'chatSeen$k$g/$lang');
+          }
+        }
+      }
+    });
+  });
+
+  test('часы перерисовываются на смене минуты', () {
+    expect(untilNextMinute(DateTime(2026, 12, 16, 20, 39, 50, 0)).inMilliseconds, 10030);
+    expect(untilNextMinute(DateTime(2026, 12, 16, 20, 39, 0, 0)).inMilliseconds, 60030);
+  });
 }

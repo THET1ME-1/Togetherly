@@ -37,6 +37,13 @@ class PresenceLiveness {
   ///
   /// Сигналом считается и удар по каналу, и отметка в базе — берём тот, что
   /// свежее. Обе величины в миллисекундах эпохи; null означает «признака нет».
+  ///
+  /// Удар по каналу телефон отмечает своими часами в миг получения. Отметка в
+  /// базе написана часами партнёра, а они могут спешить: отметка «из
+  /// будущего» не дальше [clockSkew] считается свежей. Раньше проверка
+  /// требовала `age >= 0`, и человек с часами, спешащими на долю секунды,
+  /// не бывал «в сети» никогда (письмо 16.12.2026: оба в чате, оба видят
+  /// друг друга «не в сети»).
   static bool isOnline({
     int? channelBeatMs,
     int? storedSeenMs,
@@ -45,12 +52,20 @@ class PresenceLiveness {
     final latest = _latest(channelBeatMs, storedSeenMs);
     if (latest == null) return false;
     final age = nowMs - latest;
-    return age >= 0 && age < freshness.inMilliseconds;
+    return age > -clockSkew.inMilliseconds && age < freshness.inMilliseconds;
   }
 
+  /// Насколько часы партнёра могут спешить против наших.
+  static const Duration clockSkew = Duration(minutes: 2);
+
   /// Когда человека видели в последний раз: для подписи «была в 12:33».
-  static int? lastSeenMs({int? channelBeatMs, int? storedSeenMs}) =>
-      _latest(channelBeatMs, storedSeenMs);
+  /// Отметка «из будущего» (часы партнёра спешат) — это «сейчас», а не
+  /// время, которого у нас ещё не было.
+  static int? lastSeenMs({int? channelBeatMs, int? storedSeenMs, int? nowMs}) {
+    final latest = _latest(channelBeatMs, storedSeenMs);
+    if (latest == null || nowMs == null) return latest;
+    return latest > nowMs ? nowMs : latest;
+  }
 
   /// Пора ли класть отметку в базу.
   /// Слать ли «я жив» при таком состоянии приложения: только когда оно на

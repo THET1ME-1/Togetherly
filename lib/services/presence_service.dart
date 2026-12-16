@@ -83,12 +83,19 @@ class PresenceService with WidgetsBindingObserver {
       if (data['t'] != 'alive') return;
       final uid = (data['uid'] ?? '').toString();
       if (uid.isEmpty || uid == _uid) return;
-      final at = data['at'];
-      _beats[uid] = at is num
-          ? at.toInt()
-          : DateTime.now().millisecondsSinceEpoch;
-      if (!_pulse.isClosed) _pulse.add(uid);
+      // Миг получения — нашими часами. Поле `at` написано часами партнёра:
+      // спешат они — удар выходил «из будущего» и не считался, отстают —
+      // свежий удар выглядел старым.
+      noteAlive(uid);
     });
+  }
+
+  /// Партнёр подал признак жизни прямо сейчас: удар по каналу, новое
+  /// сообщение в открытом чате.
+  void noteAlive(String uid) {
+    if (uid.isEmpty || uid == _uid) return;
+    _beats[uid] = DateTime.now().millisecondsSinceEpoch;
+    if (!_pulse.isClosed) _pulse.add(uid);
   }
 
   void _beat() {
@@ -157,6 +164,7 @@ class PresenceService with WidgetsBindingObserver {
       final seen = PresenceLiveness.lastSeenMs(
         channelBeatMs: _beats[uid],
         storedSeenMs: storedMs,
+        nowMs: now,
       );
       if (!ctrl.isClosed) ctrl.add((online, seen));
     }

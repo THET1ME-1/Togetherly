@@ -126,7 +126,7 @@ void main() {
     final love = tester.getTopLeft(find.text('Люблю тебя'));
     expect(hello.dx < love.dx && hello.dy == love.dy, isTrue);
     // Платные эффекты: love, omw, tired, grr; бесплатные hello, ok, spoki, laugh.
-    expect(find.text('Плюс'), findsNWidgets(4));
+    expect(find.text('Togetherly+'), findsNWidgets(4));
     await shot(tester, key, 'sheet');
     await tester.tap(find.text('Люблю тебя'));
     expect(got?.id, 'love');
@@ -134,7 +134,7 @@ void main() {
 
   testWidgets('с Плюсом меток нет', (tester) async {
     await open(tester, plus: true);
-    expect(find.text('Плюс'), findsNothing);
+    expect(find.text('Togetherly+'), findsNothing);
   });
 
   testWidgets('320 точек и шрифт 1,3: без переполнений', (tester) async {

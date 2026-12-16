@@ -213,12 +213,9 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen>
             _partnerZone[member.uid] = card.zone;
             _partnerGender[member.uid] = card.gender;
           });
-          // Часы партнёра идут: перерисовываем раз в минуту.
-          if (partnerClock(card.zone) != null) {
-            _clockTick ??= Timer.periodic(const Duration(minutes: 1), (_) {
-              if (mounted) setState(() {});
-            });
-          }
+          // Часы партнёра идут: перерисовываем на смене минуты, а не раз в
+          // минуту от входа — иначе часы отстают до минуты.
+          if (partnerClock(card.zone) != null && _clockTick == null) _tickClockOnMinute();
         });
       }
       // Бейдж — разово из профиля PB.
@@ -249,6 +246,15 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen>
   }
 
   PairData get pair => widget.pairData;
+
+  void _tickClockOnMinute() {
+    _clockTick?.cancel();
+    _clockTick = Timer(untilNextMinute(DateTime.now()), () {
+      if (!mounted) return;
+      setState(() {});
+      _tickClockOnMinute();
+    });
+  }
 
   /// Код, который экран вправе показать и раздать.
   ///

@@ -167,8 +167,8 @@ const Map<String, String> chatAttachUk = {
   'st.tabStickers': 'Стікери',
   'st.all': 'Стікери Ту',
   'st.badgeNew': 'Новий',
-  'st.badgePlus': 'Плюс',
+  'st.badgePlus': 'Togetherly+',
   'st.failed': 'Стікери не завантажились. Перевірте інтернет',
   'st.retry': 'Повторити',
-  'st.tipPlain': 'Стікер пішов картинкою: ефект на весь екран — у Плюсі',
+  'st.tipPlain': 'Стікер пішов картинкою: ефект на весь екран — у Togetherly+',
 };

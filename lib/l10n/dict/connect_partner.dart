@@ -124,6 +124,17 @@ const Map<String, Map<String, String>> connectPartnerStrings = {
     'fr': 'là-bas {t}',
     'de': 'dort {t}',
   },
+  // Когда партнёр был в сети, в шапке чата (16.12.2026): голое «20:36»
+  // рядом с «у неё 21:38» читалось как часы. {t} — «20:36», {d} — «12.12».
+  'chatSeenAtF': {'ru': 'была в {t}', 'en': 'last seen {t}', 'pt': 'vista às {t}', 'it': 'vista alle {t}', 'es': 'últ. vez a las {t}', 'fr': 'vue à {t}', 'de': 'zuletzt {t}'},
+  'chatSeenAtM': {'ru': 'был в {t}', 'en': 'last seen {t}', 'pt': 'visto às {t}', 'it': 'visto alle {t}', 'es': 'últ. vez a las {t}', 'fr': 'vu à {t}', 'de': 'zuletzt {t}'},
+  'chatSeenAtX': {'ru': 'был(а) в {t}', 'en': 'last seen {t}', 'pt': 'visto(a) às {t}', 'it': 'visto/a alle {t}', 'es': 'últ. vez a las {t}', 'fr': 'vu·e à {t}', 'de': 'zuletzt {t}'},
+  'chatSeenYdayF': {'ru': 'была вчера в {t}', 'en': 'last seen yesterday {t}', 'pt': 'vista ontem às {t}', 'it': 'vista ieri alle {t}', 'es': 'últ. vez ayer a las {t}', 'fr': 'vue hier à {t}', 'de': 'zuletzt gestern {t}'},
+  'chatSeenYdayM': {'ru': 'был вчера в {t}', 'en': 'last seen yesterday {t}', 'pt': 'visto ontem às {t}', 'it': 'visto ieri alle {t}', 'es': 'últ. vez ayer a las {t}', 'fr': 'vu hier à {t}', 'de': 'zuletzt gestern {t}'},
+  'chatSeenYdayX': {'ru': 'был(а) вчера в {t}', 'en': 'last seen yesterday {t}', 'pt': 'visto(a) ontem às {t}', 'it': 'visto/a ieri alle {t}', 'es': 'últ. vez ayer a las {t}', 'fr': 'vu·e hier à {t}', 'de': 'zuletzt gestern {t}'},
+  'chatSeenOnF': {'ru': 'была {d}', 'en': 'last seen {d}', 'pt': 'vista em {d}', 'it': 'vista il {d}', 'es': 'últ. vez el {d}', 'fr': 'vue le {d}', 'de': 'zuletzt am {d}'},
+  'chatSeenOnM': {'ru': 'был {d}', 'en': 'last seen {d}', 'pt': 'visto em {d}', 'it': 'visto il {d}', 'es': 'últ. vez el {d}', 'fr': 'vu le {d}', 'de': 'zuletzt am {d}'},
+  'chatSeenOnX': {'ru': 'был(а) {d}', 'en': 'last seen {d}', 'pt': 'visto(a) em {d}', 'it': 'visto/a il {d}', 'es': 'últ. vez el {d}', 'fr': 'vu·e le {d}', 'de': 'zuletzt am {d}'},
   // «Наше время» (12.12.2026): карточка выезжает, если потянуть аватарки на
   // главной вниз, когда у пары разные пояса. «{name}: на 4 ч позже» — имя
   // без падежа, иначе «у Аня».

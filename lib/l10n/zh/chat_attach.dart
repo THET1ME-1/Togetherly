@@ -167,8 +167,8 @@ const Map<String, String> chatAttachZh = {
   'st.tabStickers': '贴纸',
   'st.all': 'Tu 贴纸',
   'st.badgeNew': '新',
-  'st.badgePlus': 'Plus',
+  'st.badgePlus': 'Togetherly+',
   'st.failed': '贴纸没有加载。请检查网络',
   'st.retry': '重试',
-  'st.tipPlain': '已作为图片发送：全屏特效属于 Plus',
+  'st.tipPlain': '已作为图片发送：全屏特效属于 Togetherly+',
 };

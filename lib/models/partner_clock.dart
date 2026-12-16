@@ -40,6 +40,30 @@ Map<String, dynamic> withZone(Map<dynamic, dynamic> data, String zone, {String? 
       if (name != null && name.isNotEmpty) kZoneNameKey: name,
     };
 
+/// Сколько ждать до начала следующей минуты (с запасом в 30 мс, чтобы
+/// таймер не сработал на последней миллисекунде прежней).
+Duration untilNextMinute(DateTime now) =>
+    Duration(milliseconds: 60000 - (now.second * 1000 + now.millisecond) + 30);
+
+/// Подпись «была в 20:36» в шапке чата (16.12.2026). Голое «20:36» рядом с
+/// «у неё 21:38» читалось как часы, а не как время визита. Сегодня — время,
+/// вчера — «вчера в 22:10», раньше — дата. Пусто, если отметки нет.
+String partnerSeenLabel(int? seenAtMs, String gender, {DateTime? now, required String Function(String key) tr}) {
+  if (seenAtMs == null || seenAtMs <= 0) return '';
+  final seen = DateTime.fromMillisecondsSinceEpoch(seenAtMs);
+  final n = now ?? DateTime.now();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hhmm = '${two(seen.hour)}:${two(seen.minute)}';
+  final g = switch (gender) { 'female' => 'F', 'male' => 'M', _ => 'X' };
+  final today = DateTime(n.year, n.month, n.day);
+  final day = DateTime(seen.year, seen.month, seen.day);
+  if (day == today) return tr('chatSeenAt$g').replaceAll('{t}', hhmm);
+  if (day == DateTime(today.year, today.month, today.day - 1)) {
+    return tr('chatSeenYday$g').replaceAll('{t}', hhmm);
+  }
+  return tr('chatSeenOn$g').replaceAll('{d}', '${two(seen.day)}.${two(seen.month)}');
+}
+
 /// Ключ подписи «у неё 02:14» по роду партнёра.
 String partnerClockKey(String gender) => switch (gender) {
       'female' => 'chatPartnerClockF',

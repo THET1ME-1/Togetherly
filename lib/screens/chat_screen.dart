@@ -432,12 +432,42 @@ class _ChatScreenState extends State<ChatScreen> {
       _partnerZone = card.zone;
       _partnerGender = card.gender;
     });
-    // Часы партнёра идут: перерисовываем шапку раз в минуту.
-    if (partnerClock(_partnerZone) != null) {
-      _clockTick ??= Timer.periodic(const Duration(minutes: 1), (_) {
-        if (mounted) setState(() {});
-      });
+    // Часы партнёра идут: шапка перерисовывается на смене минуты. Раньше —
+    // раз в минуту от входа в чат, и часы отставали до минуты (письмо
+    // 16.12.2026: у неё 21:39, в шапке 21:38).
+    if (partnerClock(_partnerZone) != null && _clockTick == null) _tickClockOnMinute();
+  }
+
+  /// Новое сообщение партнёра в открытом чате — он прямо сейчас в
+  /// приложении: шапка говорит «в сети», даже если удары по каналу не
+  /// доходят. Первый срез ленты (история) признаком не считается.
+  int _partnerNewestTs = 0;
+  bool _partnerSeeded = false;
+  void _notePartnerAlive(List<ChatMsg> messages) {
+    final uid = widget.pairData.partnerUid;
+    ChatMsg? newest;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].uid == uid) {
+        newest = messages[i];
+        break;
+      }
     }
+    if (newest == null) return;
+    // Удалённое сообщение открывает более старое — это не признак жизни,
+    // поэтому сравнивается время, а не номер.
+    final fresh = _partnerSeeded && newest.ts > _partnerNewestTs;
+    _partnerSeeded = true;
+    if (newest.ts > _partnerNewestTs) _partnerNewestTs = newest.ts;
+    if (fresh) PresenceService.instance.noteAlive(uid);
+  }
+
+  void _tickClockOnMinute() {
+    _clockTick?.cancel();
+    _clockTick = Timer(untilNextMinute(DateTime.now()), () {
+      if (!mounted) return;
+      setState(() {});
+      _tickClockOnMinute();
+    });
   }
 
   @override
@@ -3499,7 +3529,7 @@ class _ChatScreenState extends State<ChatScreen> {
           create: () => PresenceService().watchLastSeen(uid),
           keys: [uid],
           builder: (context, seenSnap) {
-            final label = withClock(_lastSeenLabel(s, seenSnap.data));
+            final label = withClock(partnerSeenLabel(seenSnap.data, _partnerGender, tr: trKey));
             if (label.isEmpty) return const SizedBox.shrink();
             return Text(
               label,
@@ -3516,23 +3546,6 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       },
     );
-  }
-
-  /// «12:33» за сегодня, «вчера 22:10» и дата дальше. Пусто, если отметки
-  /// визита нет вовсе — выдумывать «был давно» не из чего.
-  String _lastSeenLabel(AppStrings s, int? seenAtMs) {
-    if (seenAtMs == null || seenAtMs <= 0) return '';
-    final seen = DateTime.fromMillisecondsSinceEpoch(seenAtMs);
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(seen.year, seen.month, seen.day);
-    final hhmm =
-        '${seen.hour.toString().padLeft(2, '0')}:${seen.minute.toString().padLeft(2, '0')}';
-    if (day == today) return hhmm;
-    if (day == calendarDay(today, -1)) {
-      return '${s.yesterday.toLowerCase()} $hhmm';
-    }
-    return '${seen.day.toString().padLeft(2, '0')}.${seen.month.toString().padLeft(2, '0')}';
   }
 
   /// Меню шапки в круглой тональной кнопке.
@@ -3796,6 +3809,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             }
                           }
                           final messages = _lastMessages;
+                          _notePartnerAlive(messages);
                           if (messages.isNotEmpty) {
                             _lastMessageTs = messages.last.ts;
                             _lastIsMine = messages.last.uid == _myUid;

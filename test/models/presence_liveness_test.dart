@@ -60,6 +60,17 @@ void main() {
         reason: 'часы телефона могут убежать вперёд — доверять такому нельзя',
       );
     });
+
+    // Письмо 16.12.2026: оба в чате, оба «не в сети». Часы партнёра спешили
+    // на долю секунды — отметка «из будущего» отбрасывалась целиком.
+    test('часы партнёра спешат на секунду — он в сети', () {
+      expect(PresenceLiveness.isOnline(storedSeenMs: now + 1000, nowMs: now), isTrue);
+      expect(PresenceLiveness.isOnline(storedSeenMs: now + 90000, nowMs: now), isTrue);
+    });
+
+    test('спешат больше чем на две минуты — не верим', () {
+      expect(PresenceLiveness.isOnline(storedSeenMs: now + 150000, nowMs: now), isFalse);
+    });
   });
 
   group('когда видели в последний раз', () {
@@ -75,6 +86,10 @@ void main() {
 
     test('нет ни одного — нечего показывать', () {
       expect(PresenceLiveness.lastSeenMs(), isNull);
+    });
+
+    test('отметка из будущего — это «сейчас»', () {
+      expect(PresenceLiveness.lastSeenMs(storedSeenMs: now + 60000, nowMs: now), now);
     });
   });
 
