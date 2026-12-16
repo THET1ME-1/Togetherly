@@ -136,14 +136,29 @@ class StickerFxController extends ChangeNotifier {
 
   /// Скачать заранее видео Ту и описание эффекта [fx] — когда стикер с
   /// эффектом появился в ленте. Страница ещё грузится — просьба ждёт её.
+  ///
+  /// Заодно страница готовит картинки эффекта под размер этого стикера на
+  /// этом экране (`TG.warm`): туману «Злюсь» это стоит до двух секунд на
+  /// медленном телефоне, и платить их на касании нельзя.
   final Set<String> _prefetched = {};
-  void prefetch(String fx) {
+  void prefetch(String fx, {GlobalKey? sticker}) {
     if (fx.isEmpty || !_prefetched.add(fx)) return;
     ensurePages();
     unawaited(meta(fx));
     final over = _page(StickerFxRole.over);
-    unawaited(over.ready.future.then((ok) {
-      if (ok && !_disposed) return over.eval('TG.prefetch(${jsonEncode(fx)})');
+    unawaited(over.ready.future.then((ok) async {
+      if (!ok || _disposed) return;
+      await over.eval('TG.prefetch(${jsonEncode(fx)})');
+      final sr = sticker == null ? null : _rectOf(sticker);
+      final origin = over.origin();
+      if (sr == null || origin == null || playing.value != null) return;
+      await over.call('return await TG.warm(id, o);', {
+        'id': fx,
+        'o': {
+          'lang': lang,
+          'rect': {'x': sr.left - origin.dx, 'y': sr.top - origin.dy, 'w': sr.width},
+        },
+      });
     }));
   }
 
@@ -268,7 +283,10 @@ class StickerFxController extends ChangeNotifier {
     showing.value = true;
     await WidgetsBinding.instance.endOfFrame;
     if (_disposed || seq != _seq) return false;
-    final startAt = DateTime.now().millisecondsSinceEpoch + 180;
+    // Запас до начала: странице нужно посчитать качание пузырей и прогреть
+    // холсты (до 150 мс на медленном телефоне). Опоздай она — эффект начнётся
+    // не с первого кадра.
+    final startAt = DateTime.now().millisecondsSinceEpoch + 260;
     final overOrigin = over.origin() ?? Offset.zero;
     final res = await over.call('return await TG.play(o);', {'o': opts(StickerFxRole.over, overOrigin, startAt)});
     if (_disposed || seq != _seq) return false;

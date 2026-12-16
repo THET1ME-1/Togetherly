@@ -245,7 +245,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (att.fx.isEmpty || !_fxChecked.add(msg.id)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      _fx.prefetch(att.fx);
+      _fx.prefetch(att.fx, sticker: _stickerKeys[msg.id]);
       final recent = msg.ts > _openedAtMs - const Duration(days: 1).inMilliseconds;
       final tail = _lastMessages.length <= 3 || _lastMessages.sublist(_lastMessages.length - 3).any((m) => m.id == msg.id);
       if (!recent || !tail || MediaQuery.of(context).disableAnimations) return;
