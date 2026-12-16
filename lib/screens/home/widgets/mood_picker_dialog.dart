@@ -953,9 +953,14 @@ class _MoodPickerSheetState extends State<MoodPickerSheet> {
                           _ailSaving = true;
                           clear();
                         },
+                  // Тональная пара к «Готово» — подложка основного цвета, как
+                  // в макете. `secondaryContainer` у «Нового года» серо-синий
+                  // и рядом с красной кнопкой выглядел чужим.
                   style: FilledButton.styleFrom(
-                    backgroundColor: cs.secondaryContainer,
-                    foregroundColor: cs.onSecondaryContainer,
+                    backgroundColor: cs.primaryContainer,
+                    foregroundColor: cs.onPrimaryContainer,
+                    disabledBackgroundColor: cs.onSurface.withValues(alpha: 0.12),
+                    disabledForegroundColor: cs.onSurface.withValues(alpha: 0.38),
                     shape: const StadiumBorder(),
                     textStyle: text,
                   ),
