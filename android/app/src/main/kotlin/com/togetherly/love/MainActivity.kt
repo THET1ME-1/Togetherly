@@ -189,6 +189,12 @@ class MainActivity : FlutterActivity() {
             SoundClipChannel.CHANNEL
         ).setMethodCallHandler(SoundClipChannel())
 
+        // Вибрация стикеров Ту с силой (FxHaptics.kt).
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            FxHaptics.CHANNEL
+        ).setMethodCallHandler(FxHaptics(applicationContext))
+
         // Возраст из Google Play (AgeSignalsBridge.kt): окну Play нужна живая
         // активность, поэтому канал живёт здесь, а не в фоновом движке.
         MethodChannel(

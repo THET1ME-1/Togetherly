@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/chat_attachment.dart';
@@ -9,16 +12,53 @@ import '../storage_image.dart';
 /// Стикер в ленте чата (16.12.2026): без пузыря, как крупные эмодзи, —
 /// картинка 150 точек. Наш — `still.png` набора с сервера, свой — своя
 /// картинка из хранилища пары. Эффект на весь экран играет поверх ленты
-/// (`StickerFxOverlay`), пузырь его только запускает касанием.
-class ChatStickerBubble extends StatelessWidget {
-  const ChatStickerBubble({super.key, required this.att, this.size = kChatStickerSize, this.onTap});
+/// (`StickerFxLayer`); пока он идёт, картинка спрятана — на её месте Ту
+/// рисует страница. Стикер без эффекта (ушёл картинкой) на касание
+/// покачивается.
+class ChatStickerBubble extends StatefulWidget {
+  const ChatStickerBubble({
+    super.key,
+    required this.att,
+    this.size = kChatStickerSize,
+    this.onTap,
+    this.imageKey,
+    this.playing,
+    this.messageId = '',
+  });
 
   final ChatAttachment att;
   final double size;
   final VoidCallback? onTap;
 
+  /// Ключ самой картинки: по нему эффект ставит Ту точно на стикер.
+  final GlobalKey? imageKey;
+
+  /// Какое сообщение сейчас играет эффект.
+  final ValueListenable<String?>? playing;
+  final String messageId;
+
+  @override
+  State<ChatStickerBubble> createState() => _ChatStickerBubbleState();
+}
+
+class _ChatStickerBubbleState extends State<ChatStickerBubble> with SingleTickerProviderStateMixin {
+  late final AnimationController _wig = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
+
+  @override
+  void dispose() {
+    _wig.dispose();
+    super.dispose();
+  }
+
+  void _tap() {
+    // Без эффекта — мягкое покачивание, как в макете.
+    if (widget.att.fx.isEmpty && !MediaQuery.of(context).disableAnimations) _wig.forward(from: 0);
+    widget.onTap?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final att = widget.att;
     final Widget img;
     if (att.sid.isNotEmpty) {
       final info = StickerCatalog.instance.byId(att.sid);
@@ -40,10 +80,30 @@ class ChatStickerBubble extends StatelessWidget {
         fadeInDuration: Duration.zero,
       );
     }
+    Widget body = SizedBox.square(key: widget.imageKey, dimension: widget.size, child: img);
+    final playing = widget.playing;
+    if (playing != null) {
+      body = ValueListenableBuilder<String?>(
+        valueListenable: playing,
+        child: body,
+        builder: (context, id, child) =>
+            Opacity(opacity: id != null && id == widget.messageId ? 0 : 1, child: child),
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox.square(dimension: size, child: img),
+      onTap: _tap,
+      child: AnimatedBuilder(
+        animation: _wig,
+        child: body,
+        builder: (context, child) {
+          final u = _wig.value;
+          if (u == 0 || u == 1) return child!;
+          // Затухающее покачивание: два с половиной колебания, плавно в ноль.
+          final a = 0.09 * (1 - u) * (1 - u) * math.sin(u * 5 * math.pi);
+          return Transform.rotate(angle: a, alignment: Alignment.bottomCenter, child: child);
+        },
+      ),
     );
   }
 }

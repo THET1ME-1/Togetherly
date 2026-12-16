@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreHaptics
 import CoreLocation
 #if canImport(DeclaredAgeRange)
 // Фреймворк есть только с iOS 26, приложение — с 15: в проекте он подключён
@@ -78,6 +79,7 @@ import WidgetKit
     setupScreenAwakeChannel(engineBridge.pluginRegistry)
     setupAdCoverChannel(engineBridge.pluginRegistry)
     setupAgeSignalsChannel(engineBridge.pluginRegistry)
+    setupFxHapticsChannel(engineBridge.pluginRegistry)
     setupTimeZoneChannel(engineBridge.pluginRegistry)
     setupChatFileChannel(engineBridge.pluginRegistry)
     // Уведомления «А»: категории кнопок и досылка ответов из шторки.
@@ -1677,5 +1679,92 @@ final class LocationWake: NSObject, CLLocationManagerDelegate, FlutterStreamHand
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     sink = nil
     return nil
+  }
+}
+
+// MARK: - Вибрация стикеров Ту с силой (16.12.2026)
+
+/// Dart присылает волну: отрезки в миллисекундах и сила каждого 0…255
+/// (та же, что для Android, FxHaptics.kt). Короткий отрезок — щелчок
+/// (transient), длинный — ровная дрожь (continuous) с той же силой.
+final class FxHapticsPlayer {
+  static let shared = FxHapticsPlayer()
+  private var engine: CHHapticEngine?
+  private var player: CHHapticPatternPlayer?
+
+  private func ready() -> CHHapticEngine? {
+    guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return nil }
+    if let engine { return engine }
+    do {
+      let e = try CHHapticEngine()
+      e.isAutoShutdownEnabled = true
+      e.resetHandler = { [weak self] in try? self?.engine?.start() }
+      try e.start()
+      engine = e
+      return e
+    } catch {
+      return nil
+    }
+  }
+
+  func play(timings: [Int], amps: [Int]) -> Bool {
+    guard timings.count == amps.count, !timings.isEmpty, let engine = ready() else { return false }
+    var events: [CHHapticEvent] = []
+    var at = 0.0
+    for (i, ms) in timings.enumerated() {
+      let amp = Float(max(0, min(255, amps[i]))) / 255
+      let dur = Double(ms) / 1000
+      if amp > 0 {
+        let intensity = CHHapticEventParameter(parameterID: .hapticIntensity, value: amp)
+        // Сильный удар — резче, мягкая волна — глуше.
+        let sharpness = CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.25 + 0.5 * amp)
+        if ms <= 25 {
+          events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [intensity, sharpness], relativeTime: at))
+        } else {
+          events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [intensity, sharpness], relativeTime: at, duration: dur))
+        }
+      }
+      at += dur
+    }
+    if events.isEmpty { return false }
+    do {
+      try? player?.stop(atTime: CHHapticTimeImmediate)
+      try engine.start()
+      let p = try engine.makePlayer(with: CHHapticPattern(events: events, parameters: []))
+      try p.start(atTime: CHHapticTimeImmediate)
+      player = p
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  func stop() {
+    try? player?.stop(atTime: CHHapticTimeImmediate)
+    player = nil
+  }
+}
+
+extension AppDelegate {
+  func setupFxHapticsChannel(_ registry: FlutterPluginRegistry) {
+    guard let messenger = registry
+      .registrar(forPlugin: "TogetherlyFxHaptics")?
+      .messenger()
+    else { return }
+    let channel = FlutterMethodChannel(name: "love_app/fx_haptics", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "play":
+        let args = call.arguments as? [String: Any] ?? [:]
+        let timings = (args["timings"] as? [NSNumber] ?? []).map { $0.intValue }
+        let amps = (args["amps"] as? [NSNumber] ?? []).map { $0.intValue }
+        result(FxHapticsPlayer.shared.play(timings: timings, amps: amps))
+      case "stop":
+        FxHapticsPlayer.shared.stop()
+        result(true)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

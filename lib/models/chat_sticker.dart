@@ -79,6 +79,18 @@ List<ChatStickerInfo> parseStickerIndex(String body) {
   }
 }
 
+/// Версия проигрывателя эффектов из `index.json` (`player`): по ней
+/// приложение открывает `player/player.html?v=…` и кэш WebView берёт новое.
+String parsePlayerVersion(String body) {
+  try {
+    final v = jsonDecode(body);
+    final p = v is Map ? v['player'] : null;
+    return p is String && RegExp(r'^[a-z0-9]{1,24}$').hasMatch(p) ? p : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 /// Набор стикеров: из памяти телефона сразу, с сервера — по открытию листа,
 /// не чаще раза в полчаса.
 class StickerCatalog {
@@ -91,6 +103,9 @@ class StickerCatalog {
   /// Последняя попытка с сервера не удалась, а списка нет — лист показывает
   /// «Не загрузилось» с повтором вместо вечного круга.
   final ValueNotifier<bool> failed = ValueNotifier(false);
+
+  /// Версия проигрывателя эффектов; пусто — список ещё не пришёл.
+  String playerVersion = '';
   DateTime _fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _loadedSaved = false;
 
@@ -108,7 +123,10 @@ class StickerCatalog {
       _loadedSaved = true;
       final p = await SharedPreferences.getInstance();
       final saved = p.getString(_prefsKey);
-      if (saved != null && stickers.value.isEmpty) stickers.value = parseStickerIndex(saved);
+      if (saved != null && stickers.value.isEmpty) {
+        stickers.value = parseStickerIndex(saved);
+        playerVersion = parsePlayerVersion(saved);
+      }
     }
     if (!force && DateTime.now().difference(_fetchedAt) < const Duration(minutes: 30)) return;
     _fetchedAt = DateTime.now();
@@ -120,6 +138,7 @@ class StickerCatalog {
       final list = r.statusCode == 200 ? parseStickerIndex(utf8.decode(r.bodyBytes)) : const <ChatStickerInfo>[];
       if (list.isNotEmpty) {
         ok = true;
+        playerVersion = parsePlayerVersion(utf8.decode(r.bodyBytes));
         stickers.value = list;
         final p = await SharedPreferences.getInstance();
         await p.setString(_prefsKey, utf8.decode(r.bodyBytes));

@@ -55,6 +55,7 @@ import '../models/chat_attachment.dart';
 import '../models/chat_sticker.dart';
 import 'plus_screen.dart';
 import '../widgets/chat/sticker_bubble.dart';
+import '../widgets/chat/sticker_fx/sticker_fx.dart';
 import '../services/chat/chat_attach_flow.dart';
 import '../services/chat/chat_limits.dart';
 import '../services/chat/picked_media.dart';
@@ -213,6 +214,46 @@ class _ChatScreenState extends State<ChatScreen> {
   final ChatService _chat = ChatService.instance;
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
+  // ── Эффекты стикеров Ту (16.12.2026) ────────────────────────────────────
+  late final StickerFxController _fx = StickerFxController(lang: LocaleService.instance.language.code);
+  final GlobalKey _feedKey = GlobalKey(debugLabel: 'chat-feed');
+  final GlobalKey _wallKey = GlobalKey(debugLabel: 'chat-wall');
+  final Map<String, GlobalKey> _stickerKeys = {};
+  double? _fxScrollFrom;
+
+  /// Открыт ли чат прямо сейчас — от этого мига стикеры с эффектом играют
+  /// сами при первом показе.
+  final int _openedAtMs = DateTime.now().millisecondsSinceEpoch;
+
+  /// Сыграть эффект стикера сообщения [msg].
+  Future<void> _playSticker(ChatMsg msg, ChatAttachment att) async {
+    if (att.fx.isEmpty) return;
+    final key = _stickerKeys[msg.id];
+    if (key == null) return;
+    _fxScrollFrom = _scrollController.hasClients ? _scrollController.position.pixels : null;
+    unawaited(_fx.markPlayed([msg.id]));
+    await _fx.play(msgId: msg.id, fx: att.fx, sticker: key, feed: _feedKey, wall: _wallKey);
+  }
+
+  /// Стикер с эффектом в ленте: страницы проигрывателя заводятся заранее,
+  /// а свежий, ещё не сыгранный — играет сам (один раз на этом телефоне).
+  /// Свежий — пришёл не раньше чем за сутки до входа в чат и стоит среди
+  /// последних трёх сообщений: открыл чат через день — сыграет последний.
+  final Set<String> _fxChecked = {};
+  void _maybeAutoPlay(ChatMsg msg, ChatAttachment att) {
+    if (att.fx.isEmpty || !_fxChecked.add(msg.id)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      _fx.prefetch(att.fx);
+      final recent = msg.ts > _openedAtMs - const Duration(days: 1).inMilliseconds;
+      final tail = _lastMessages.length <= 3 || _lastMessages.sublist(_lastMessages.length - 3).any((m) => m.id == msg.id);
+      if (!recent || !tail || MediaQuery.of(context).disableAnimations) return;
+      if (await _fx.wasPlayed(msg.id) || !mounted) return;
+      if (_fx.playing.value != null) return;
+      await _playSticker(msg, att);
+    });
+  }
   final FocusNode _focusNode = FocusNode();
 
   String get _groupId => widget.pairData.pairId;
@@ -615,6 +656,7 @@ class _ChatScreenState extends State<ChatScreen> {
     VoicePlayerService.instance.stop();
     _controller.dispose();
     _scrollController.dispose();
+    _fx.dispose();
     _focusNode.dispose();
     if (_lastMessageTs > 0) _chat.markRead(_groupId, _lastMessageTs);
     super.dispose();
@@ -625,6 +667,8 @@ class _ChatScreenState extends State<ChatScreen> {
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     final pos = _scrollController.position;
+    // Эффект стикера едет за лентой.
+    if (_fxScrollFrom != null) _fx.scrolled(pos.pixels - _fxScrollFrom!);
     // Кнопка «вниз» — когда заметно отлистали от низа.
     final show = (pos.maxScrollExtent - pos.pixels) > 320;
     if (show != _showScrollDown) setState(() => _showScrollDown = show);
@@ -3703,7 +3747,15 @@ class _ChatScreenState extends State<ChatScreen> {
     final s = LocaleService.current;
     return StickerBoilScope(
       active: _look == ChatLook.sticker,
-      child: Scaffold(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Экран дрожит по кривой стикера («Офигеть», «Злюсь»).
+          ValueListenableBuilder<Offset>(
+            valueListenable: _fx.shake,
+            // Transform стоит всегда: смена вида обёртки пересоздала бы экран.
+            builder: (context, off, child) => Transform.translate(offset: off, child: child),
+            child: Scaffold(
       backgroundColor: _t.bgGradient.last,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(70),
@@ -3717,41 +3769,48 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Stack(
         children: [
-          // Узор — нижний слой. Рисуется кодом от ролей схемы, поэтому следует
-          // за темой пары и не требует ни одного файла в ассетах.
-          if (_sharedBgUrl.isEmpty && _bgPath == null)
-            Positioned.fill(
-              child: ChatBackgroundView(
-                background: _bgPattern,
-                scheme: ProfileTheme.themeFor(_t).colorScheme,
+          // Фон чата одним слоем: его снимок берут стикеры, которые рвут или
+          // гонят сам чат («Привет!», «Еду!»).
+          Positioned.fill(
+            child: RepaintBoundary(
+              key: _wallKey,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(color: _t.bgGradient.last),
+                  // Узор — нижний слой. Рисуется кодом от ролей схемы, поэтому следует
+                  // за темой пары и не требует ни одного файла в ассетах.
+                  if (_sharedBgUrl.isEmpty && _bgPath == null)
+                    ChatBackgroundView(
+                      background: _bgPattern,
+                      scheme: ProfileTheme.themeFor(_t).colorScheme,
+                    ),
+                  // Общий фон пары — поверх него локальный не нужен: если пара
+                  // выбрала картинку вместе, она и должна быть у обоих.
+                  if (_sharedBgUrl.isNotEmpty)
+                    // Ссылка вида pb://media/…: файл защищённый и открывается
+                    // только с файловым токеном. Image.network её не понимал, и
+                    // после «Фон поставлен» экран оставался чёрным.
+                    StorageImage(
+                      imageUrl: _sharedBgUrl,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => const SizedBox.shrink(),
+                    )
+                  else if (_bgPath != null)
+                    Image.file(
+                      File(_bgPath!),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  // Лёгкая вуаль для читаемости пузырей поверх любого фото.
+                  if (_sharedBgUrl.isNotEmpty || _bgPath != null)
+                    Container(color: Colors.black.withOpacity(0.06)),
+                ],
               ),
             ),
-          // Общий фон пары — поверх него локальный не нужен: если пара
-          // выбрала картинку вместе, она и должна быть у обоих.
-          if (_sharedBgUrl.isNotEmpty)
-            Positioned.fill(
-              // Ссылка вида pb://media/…: файл защищённый и открывается
-              // только с файловым токеном. Image.network её не понимал, и
-              // после «Фон поставлен» экран оставался чёрным.
-              child: StorageImage(
-                imageUrl: _sharedBgUrl,
-                fit: BoxFit.cover,
-                errorWidget: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            )
-          else if (_bgPath != null)
-            Positioned.fill(
-              child: Image.file(
-                File(_bgPath!),
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            ),
-          // Лёгкая вуаль для читаемости пузырей поверх любого фото.
-          if (_sharedBgUrl.isNotEmpty || _bgPath != null)
-            Positioned.fill(
-              child: Container(color: Colors.black.withOpacity(0.06)),
-            ),
+          ),
+          // Нижний слой эффекта стикера: над фоном, под пузырями.
+          Positioned.fill(child: StickerFxLayer(controller: _fx, role: StickerFxRole.under)),
           Column(
             children: [
               // Мини-плеер песни из скрепки: виден, пока она играет.
@@ -3858,6 +3917,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 child: _buildPinnedBar(),
                               ),
                               Expanded(
+                                key: _feedKey,
                                 child: _stick.wrap(
                                   ListView.builder(
                                     // Запас прогрева: без него ряд за краем экрана начинал готовиться
@@ -3947,6 +4007,11 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
     ),
+          ),
+          // Верхний слой эффекта стикера — поверх всего экрана, без касаний.
+          Positioned.fill(child: StickerFxLayer(controller: _fx, role: StickerFxRole.over)),
+        ],
+      ),
     );
   }
 
@@ -4322,7 +4387,16 @@ class _ChatScreenState extends State<ChatScreen> {
               constraints: const BoxConstraints(maxWidth: 240),
               child: _buildReplyQuote(msg, false, fg),
             ),
-          ChatStickerBubble(att: stickerAtt),
+          Builder(builder: (_) {
+            _maybeAutoPlay(msg, stickerAtt);
+            return ChatStickerBubble(
+              att: stickerAtt,
+              messageId: msg.id,
+              imageKey: _stickerKeys.putIfAbsent(msg.id, () => GlobalKey(debugLabel: 'stk-${msg.id}')),
+              playing: _fx.playing,
+              onTap: () => _playSticker(msg, stickerAtt),
+            );
+          }),
           _metaRow(msg, isMine, meta),
         ],
       );
@@ -4474,15 +4548,18 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // Реакции — сбоку (со стороны центра).
     final chips = hasReactions ? _buildReactionChips(msg, isMine) : null;
+    // Пузырь качается по эффекту стикера (волны «Скучаю», половины чата
+    // «Привет!») и даёт эффекту свой прямоугольник.
+    final swayed = StickerFxSway(controller: _fx, messageId: msg.id, child: tilted);
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: isMine
           ? [
               if (chips != null) ...[chips, const SizedBox(width: 6)],
-              Flexible(child: tilted),
+              Flexible(child: swayed),
             ]
           : [
-              Flexible(child: tilted),
+              Flexible(child: swayed),
               if (chips != null) ...[const SizedBox(width: 6), chips],
             ],
     );
