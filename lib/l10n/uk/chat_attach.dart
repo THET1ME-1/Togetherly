@@ -165,9 +165,10 @@ const Map<String, String> chatAttachUk = {
   'ca.fbSticker': 'Стікер',
   'st.tabAttach': 'Вкладення',
   'st.tabStickers': 'Стікери',
-  'st.new': 'Нові',
   'st.all': 'Стікери Ту',
   'st.badgeNew': 'Новий',
   'st.badgePlus': 'Плюс',
+  'st.failed': 'Стікери не завантажились. Перевірте інтернет',
+  'st.retry': 'Повторити',
   'st.tipPlain': 'Стікер пішов картинкою: ефект на весь екран — у Плюсі',
 };

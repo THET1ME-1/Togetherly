@@ -1,226 +1,154 @@
-// Лист «Наклейки»: ряд наборов как в выборе настроения и сетка картинок.
-// Касание по картинке отдаёт наклейку, а набор запоминается на следующий раз.
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:love_app/models/custom_mood.dart';
-import 'package:love_app/models/own_mood_pack.dart';
+import 'package:love_app/models/chat_sticker.dart';
 import 'package:love_app/services/locale_service.dart';
-import 'package:love_app/services/plus_access.dart';
-import 'package:love_app/theme/app_palettes.dart';
+import 'package:love_app/theme/app_theme.dart';
 import 'package:love_app/theme/profile_theme.dart';
-import 'package:love_app/theme/theme_scope.dart';
-import 'package:love_app/widgets/memory/sticker_picker_sheet.dart';
+import 'package:love_app/widgets/chat/attach/attach_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../helpers/fake_custom_mood_store.dart';
+/// Вкладка «Стикеры» листа скрепки (16.12.2026, макет
+/// https://claude.ai/artifact/FnZMxV61mcPeBoaiwmqu5N): плитки по три,
+/// «Новые» отдельным разделом, метка «Плюс», без сети — «Повторить».
+/// Снимок для сверки с макетом — `SHOT=1 flutter test
+/// test/widgets/sticker_picker_test.dart` → `build/stickers/`. Картинки
+/// берёт из мастерской, если она рядом.
+const _workshop = '../togetherly-badges-hand/out_app_stickers';
 
-class _Picked {
-  StickerChoice? choice;
-  bool done = false;
-}
-
-const _emo = 'assets/images/new emodji';
-
-/// Свои настроения пары: фото, эмодзи и настроение партнёра.
-List<CustomMood> _own() => [
-      ownMood('pug', label: 'Под пледом', image: '$_emo/Смущен.webp'),
-      ownMood('boom', label: 'Взрыв мозга', emoji: '🤯', image: '$_emo/Удивление.webp'),
-      ownMood('bear', label: 'Злюка до кофе', author: 'partner', image: '$_emo/Злость.webp'),
+List<ChatStickerInfo> _demo() => [
+      const ChatStickerInfo(id: 'hello', names: {'ru': 'Привет!'}, isNew: true),
+      const ChatStickerInfo(id: 'love', names: {'ru': 'Люблю тебя'}),
+      const ChatStickerInfo(id: 'omw', names: {'ru': 'Еду!'}),
+      const ChatStickerInfo(id: 'ok', names: {'ru': 'Ок, договорились'}),
+      const ChatStickerInfo(id: 'tired', names: {'ru': 'Устал'}),
+      const ChatStickerInfo(id: 'spoki', names: {'ru': 'Споки ноки'}),
+      const ChatStickerInfo(id: 'laugh', names: {'ru': 'Хохочу'}),
+      const ChatStickerInfo(id: 'grr', names: {'ru': 'Злюсь, но в шутку'}),
     ];
 
-Future<_Picked> _open(
-  WidgetTester tester, {
-  Brightness b = Brightness.light,
-  double width = 360,
-  double scale = 1,
-  String groupId = '',
-  FakeCustomMoodStore? store,
-  PlusGate gate = PlusGate.open,
-}) async {
-  tester.view.physicalSize = Size(width * 3, 800 * 3);
-  tester.view.devicePixelRatio = 3;
-  addTearDown(tester.view.reset);
-  final theme = buildAppTheme(kPalettes[21], b);
-  final cs = ProfileTheme.schemeFor(theme);
-  final picked = _Picked();
-  await tester.pumpWidget(ThemeScope(
-    theme: theme,
-    child: MaterialApp(
+Widget _art(ChatStickerInfo s) {
+  final f = File('$_workshop/${s.id}/still.png');
+  return f.existsSync() ? Image.file(f, fit: BoxFit.contain) : const ColoredBox(color: Color(0x22000000));
+}
+
+Future<void> _loadFont(String family, String path) async {
+  final file = File(path);
+  if (!file.existsSync()) return;
+  final loader = FontLoader(family)..addFont(file.readAsBytes().then(ByteData.sublistView));
+  await loader.load();
+}
+
+void main() {
+  final cs = ProfileTheme.schemeFor(AppThemes.pink);
+
+  setUpAll(() async {
+    await _loadFont('Onest', 'assets/fonts/Onest.ttf');
+    await _loadFont('MaterialIcons', '${Platform.environment['HOME']}/snap/flutter/common/flutter/bin/cache'
+        '/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  });
+
+  setUp(() {
+    LocaleService.instance.setLanguage(AppLanguage.ru);
+    SharedPreferences.setMockInitialValues({});
+    StickerCatalog.instance.failed.value = false;
+    StickerCatalog.instance.stickers.value = _demo();
+  });
+
+  Future<GlobalKey> open(WidgetTester tester, {Size size = const Size(390, 844), double scale = 1, ValueChanged<ChatStickerInfo>? onPick, bool plus = false}) async {
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = size * 3;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
       theme: ProfileTheme.data(cs),
-      home: Builder(
-        builder: (context) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(scale)),
-          child: Scaffold(
-            body: Builder(
-              builder: (ctx) => Center(
-                child: TextButton(
-                  onPressed: () async {
-                    picked.choice = await showStickerPicker(
-                      ctx,
-                      groupId: groupId,
-                      store: store,
-                      plusGate: gate,
-                    );
-                    picked.done = true;
-                  },
-                  child: const Text('открыть'),
+      home: MediaQuery(
+        data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale), disableAnimations: true),
+        child: Scaffold(
+          backgroundColor: const Color(0x99000000),
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: RepaintBoundary(
+              key: key,
+              child: Material(
+                color: cs.surfaceContainerHigh,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 18, bottom: 24),
+                  child: AttachSheetTabs(
+                    scheme: cs,
+                    plus: plus,
+                    attach: AttachSheetBody(scheme: cs, onPick: (_) {}),
+                    onSticker: onPick ?? (_) {},
+                    initialTab: 1,
+                    debugStickerArt: _art,
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  ));
-  await tester.tap(find.text('открыть'));
-  await tester.pumpAndSettle();
-  return picked;
-}
-
-void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({'app_language': 'ru'}));
-
-  testWidgets('наборы рядом, касание по картинке отдаёт наклейку',
-      (tester) async {
-    await LocaleService.instance.setLanguage(AppLanguage.ru);
-    final picked = await _open(tester);
-    expect(find.text('Наклейки'), findsOneWidget);
-    expect(find.byKey(const Key('sticker-pack-classic')), findsOneWidget);
-    // Ряд наборов прокручивается вбок: «Зайка» может стоять за краем.
-    final bunny = find.byKey(const Key('sticker-pack-bunny'), skipOffstage: false);
-    expect(bunny, findsOneWidget);
-    await tester.ensureVisible(bunny);
-    await tester.pumpAndSettle();
-
-    await tester.tap(bunny);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('sticker-bunny-love')));
-    await tester.pumpAndSettle();
-
-    expect(picked.done, isTrue);
-    expect(picked.choice?.image, 'assets/images/mood_packs/bunny/love.webp');
-    expect(picked.choice?.pack, 'bunny');
-    expect(picked.choice?.mood, 'love');
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(kStickerLastPackKey), 'bunny');
-  });
-
-  testWidgets('прошлый набор открывается сам', (tester) async {
-    SharedPreferences.setMockInitialValues(
-        {'app_language': 'ru', kStickerLastPackKey: 'pink'});
-    await _open(tester);
-    expect(find.byKey(const Key('sticker-pack-pink')), findsOneWidget);
-    expect(
-        find.byWidgetPredicate((w) =>
-            w.key is ValueKey<String> &&
-            (w.key as ValueKey<String>).value.startsWith('sticker-pink-')),
-        findsWidgets);
-  });
-
-  group('«Свои» настроения пары', () {
-    final ownChip = find.byKey(const Key('sticker-pack-own'));
-
-    testWidgets('стоят первыми, касание отдаёт своё настроение наклейкой',
-        (tester) async {
-      await LocaleService.instance.setLanguage(AppLanguage.ru);
-      final picked = await _open(tester,
-          groupId: 'g1', store: FakeCustomMoodStore(_own()));
-      expect(ownChip, findsOneWidget);
-      expect(
-        tester.getTopLeft(ownChip).dx,
-        lessThan(tester.getTopLeft(find.byKey(const Key('sticker-pack-classic'))).dx),
-      );
-
-      await tester.tap(ownChip);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('sticker-own-custom_boom')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('sticker-own-custom_pug')));
-      await tester.pumpAndSettle();
-
-      expect(picked.done, isTrue);
-      expect(picked.choice?.image, '$_emo/Смущен.webp');
-      expect(picked.choice?.pack, kOwnMoodPackId);
-      expect(picked.choice?.mood, 'custom_pug');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kStickerLastPackKey), kOwnMoodPackId);
-    });
-
-    testWidgets('настроения партнёра клеятся и без своего Плюса',
-        (tester) async {
-      final picked = await _open(tester,
-          groupId: 'g1', store: FakeCustomMoodStore(_own()), gate: PlusGate.locked);
-      await tester.tap(ownChip);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('sticker-own-custom_bear')));
-      await tester.pumpAndSettle();
-      expect(picked.choice?.mood, 'custom_bear');
-    });
-
-    testWidgets('прошлый набор «Свои» открывается сам', (tester) async {
-      SharedPreferences.setMockInitialValues(
-          {'app_language': 'ru', kStickerLastPackKey: kOwnMoodPackId});
-      await _open(tester, groupId: 'g1', store: FakeCustomMoodStore(_own()));
-      expect(find.byKey(const Key('sticker-own-custom_pug')), findsOneWidget);
-    });
-
-    testWidgets('без пары таблетки нет', (tester) async {
-      await _open(tester, store: FakeCustomMoodStore(_own()));
-      expect(ownChip, findsNothing);
-    });
-
-    testWidgets('на iPhone без Плюса таблетки нет', (tester) async {
-      await _open(tester,
-          groupId: 'g1', store: FakeCustomMoodStore(_own()), gate: PlusGate.hidden);
-      expect(ownChip, findsNothing);
-    });
-
-    testWidgets('без Плюса и без своих — пример и вход в Плюс', (tester) async {
-      await _open(tester,
-          groupId: 'g1', store: FakeCustomMoodStore(), gate: PlusGate.locked);
-      await tester.tap(ownChip);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('sticker-own-unlock')), findsOneWidget);
-      expect(find.byKey(const Key('own-moods-create')), findsNothing);
-    });
-
-    testWidgets('с Плюсом и без своих — «Создать настроение»', (tester) async {
-      await _open(tester, groupId: 'g1', store: FakeCustomMoodStore());
-      await tester.tap(ownChip);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('own-moods-create')), findsOneWidget);
-      expect(find.byKey(const Key('sticker-own-unlock')), findsNothing);
-    });
-  });
-
-  for (final b in Brightness.values) {
-    for (final lang in [AppLanguage.ru, AppLanguage.de]) {
-      testWidgets('320 точек, шрифт 1.3, ${lang.name}, ${b.name}',
-          (tester) async {
-        await LocaleService.instance.setLanguage(lang);
-        addTearDown(() => LocaleService.instance.setLanguage(AppLanguage.ru));
-        await _open(tester, b: b, width: 320, scale: 1.3);
-        expect(tester.takeException(), isNull);
-      });
-
-      for (final empty in [false, true]) {
-        final what = empty ? 'пример «Своих»' : '«Свои»';
-        testWidgets('$what на 320 точках, шрифт 1.3, ${lang.name}, ${b.name}',
-            (tester) async {
-          await LocaleService.instance.setLanguage(lang);
-          addTearDown(() => LocaleService.instance.setLanguage(AppLanguage.ru));
-          await _open(tester,
-              b: b,
-              width: 320,
-              scale: 1.3,
-              groupId: 'g1',
-              store: FakeCustomMoodStore(empty ? [] : _own()),
-              gate: empty ? PlusGate.locked : PlusGate.open);
-          await tester.tap(find.byKey(const Key('sticker-pack-own')));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-        });
-      }
+    ));
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 300));
     }
+    return key;
   }
+
+  Future<void> shot(WidgetTester tester, GlobalKey key, String name) async {
+    if (Platform.environment['SHOT'] != '1') return;
+    await tester.runAsync(() async {
+      final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final png = await (await b.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+      Directory('build/stickers').createSync(recursive: true);
+      File('build/stickers/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+    });
+  }
+
+  testWidgets('новый первым в общей сетке, метка «Плюс» у платного эффекта, касание отдаёт стикер', (tester) async {
+    ChatStickerInfo? got;
+    StickerCatalog.instance.stickers.value = [..._demo().skip(1), _demo().first];
+    final key = await open(tester, onPick: (s) => got = s);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Новые'), findsNothing);
+    expect(find.text('Стикеры Ту'), findsOneWidget);
+    expect(find.text('Новый'), findsOneWidget);
+    // «Привет!» в списке последний, а в сетке — первый.
+    final hello = tester.getTopLeft(find.text('Привет!'));
+    final love = tester.getTopLeft(find.text('Люблю тебя'));
+    expect(hello.dx < love.dx && hello.dy == love.dy, isTrue);
+    // Платные эффекты: love, omw, tired, grr; бесплатные hello, ok, spoki, laugh.
+    expect(find.text('Плюс'), findsNWidgets(4));
+    await shot(tester, key, 'sheet');
+    await tester.tap(find.text('Люблю тебя'));
+    expect(got?.id, 'love');
+  });
+
+  testWidgets('с Плюсом меток нет', (tester) async {
+    await open(tester, plus: true);
+    expect(find.text('Плюс'), findsNothing);
+  });
+
+  testWidgets('320 точек и шрифт 1,3: без переполнений', (tester) async {
+    final key = await open(tester, size: const Size(320, 640), scale: 1.3);
+    expect(tester.takeException(), isNull);
+    await shot(tester, key, 'sheet_320');
+  });
+
+  testWidgets('без сети и без списка — строка и «Повторить»', (tester) async {
+    StickerCatalog.instance.stickers.value = const [];
+    StickerCatalog.instance.failed.value = true;
+    await open(tester);
+    expect(find.text('Стикеры не загрузились. Проверьте интернет'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sticker-retry')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
 }

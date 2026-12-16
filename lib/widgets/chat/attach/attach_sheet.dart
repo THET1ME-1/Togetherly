@@ -43,7 +43,7 @@ Future<AttachChoice?> showAttachSheet(
                   color: cs.onSurfaceVariant,
                 ),
               ),
-        child: _AttachTabs(
+        child: AttachSheetTabs(
           scheme: cs,
           plus: plus,
           attach: AttachSheetBody(
@@ -67,22 +67,34 @@ Future<AttachChoice?> showAttachSheet(
 
 /// Вкладки листа скрепки: «Вложения» и «Стикеры» (16.12.2026). Последняя
 /// открытая вкладка запоминается на время работы приложения.
-class _AttachTabs extends StatefulWidget {
-  const _AttachTabs({required this.scheme, required this.plus, required this.attach, this.onSticker});
+class AttachSheetTabs extends StatefulWidget {
+  const AttachSheetTabs({
+    super.key,
+    required this.scheme,
+    required this.plus,
+    required this.attach,
+    this.onSticker,
+    this.initialTab,
+    this.debugStickerArt,
+  });
 
   final ColorScheme scheme;
   final bool plus;
   final Widget attach;
   final ValueChanged<ChatStickerInfo>? onSticker;
 
+  /// Только для снимков: какая вкладка открыта и картинки плиток с диска.
+  final int? initialTab;
+  final Widget Function(ChatStickerInfo s)? debugStickerArt;
+
   static int lastTab = 0;
 
   @override
-  State<_AttachTabs> createState() => _AttachTabsState();
+  State<AttachSheetTabs> createState() => _AttachTabsState();
 }
 
-class _AttachTabsState extends State<_AttachTabs> {
-  late int _tab = widget.onSticker == null ? 0 : _AttachTabs.lastTab;
+class _AttachTabsState extends State<AttachSheetTabs> {
+  late int _tab = widget.onSticker == null ? 0 : (widget.initialTab ?? AttachSheetTabs.lastTab);
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +108,7 @@ class _AttachTabsState extends State<_AttachTabs> {
           onTap: () {
             if (_tab == i) return;
             ChatHaptics.tap();
-            setState(() => _tab = _AttachTabs.lastTab = i);
+            setState(() => _tab = AttachSheetTabs.lastTab = i);
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 240),
@@ -151,7 +163,12 @@ class _AttachTabsState extends State<_AttachTabs> {
           alignment: Alignment.topCenter,
           child: _tab == 0
               ? widget.attach
-              : StickerPickerBody(scheme: cs, plus: widget.plus, onPick: widget.onSticker!),
+              : StickerPickerBody(
+                  scheme: cs,
+                  plus: widget.plus,
+                  onPick: widget.onSticker!,
+                  debugArt: widget.debugStickerArt,
+                ),
         ),
       ],
     );

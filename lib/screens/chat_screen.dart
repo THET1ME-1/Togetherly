@@ -53,6 +53,7 @@ import '../services/offline/media_view_cache.dart' show ChatMediaCacheManager;
 import '../services/pb_media_service.dart';
 import '../models/chat_attachment.dart';
 import '../models/chat_sticker.dart';
+import 'plus_screen.dart';
 import '../widgets/chat/sticker_bubble.dart';
 import '../services/chat/chat_attach_flow.dart';
 import '../services/chat/chat_limits.dart';
@@ -474,6 +475,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _loadQuickReaction();
     _loadNoteMode();
     _loadChatBackground();
+    // Список стикеров Ту: стикеры в ленте берут из него свежие адреса.
+    StickerCatalog.instance.refresh();
     _noteFinishedSub =
         NotePlayerService.instance.finished.listen(_onNoteFinished);
     _voiceFinishedSub =
@@ -1784,8 +1787,28 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     _jumpToBottom();
-    if (!plays) _toast(trKey('st.tipPlain'));
+    // Подсказка про Плюс — один раз за вход в чат, как в макете: строка и
+    // кнопка «Плюс». На каждую отправку она стала бы надоедать.
+    if (!plays && !_stickerTipShown) {
+      _stickerTipShown = true;
+      final cs = ProfileTheme.themeFor(_t).colorScheme;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(trKey('st.tipPlain')),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: trKey('st.badgePlus'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => PlusScreen(scheme: cs)),
+            ),
+          ),
+        ),
+      );
+    }
   }
+
+  bool _stickerTipShown = false;
 
   /// Описать выбранное системным окном и отсеять видео длиннее предела.
   Future<List<PickedMedia>> _describe(List<XFile> files) async {
@@ -2877,11 +2900,13 @@ class _ChatScreenState extends State<ChatScreen> {
             if (msg.uid == _myUid) ...[
               // Пока вложения грузятся, править нечего: в сообщении ещё пути
               // с телефона, сервер такую правку не примет.
-              // У места и живого места подписи в пузыре нет — править нечего.
+              // У места, живого места и стикера подписи в пузыре нет — править
+              // нечего.
               if (!msg.attachments.any((a) =>
                   (a.url.isNotEmpty && !a.isUploaded) ||
                   a.kind == ChatAttachKind.place ||
-                  a.kind == ChatAttachKind.live))
+                  a.kind == ChatAttachKind.live ||
+                  a.kind == ChatAttachKind.sticker))
               ListTile(
                 leading: Icon(Icons.edit_rounded, color: _t.primary),
                 title: Text(s.chatEditMessage),
@@ -4276,8 +4301,13 @@ class _ChatScreenState extends State<ChatScreen> {
         crossAxisAlignment: isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Пузыря нет, поэтому цитата — в цветах чужого пузыря: роли схемы
+          // читаются на любом фоне чата, цвет текста своего пузыря — нет.
           if (msg.replyToId != null)
-            Padding(padding: const EdgeInsets.only(bottom: 4), child: _buildReplyQuote(msg, isMine, fg)),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: _buildReplyQuote(msg, false, fg),
+            ),
           ChatStickerBubble(att: stickerAtt),
           _metaRow(msg, isMine, meta),
         ],

@@ -13,16 +13,14 @@ import '../chat_haptics.dart';
 /// подпись. Сверху «Новые», ниже все. Метка «Плюс» — у стикеров с платным
 /// эффектом, когда Плюса нет: картинкой они уходят всё равно.
 class StickerPickerBody extends StatefulWidget {
-  const StickerPickerBody({
-    super.key,
-    required this.scheme,
-    required this.plus,
-    required this.onPick,
-  });
+  const StickerPickerBody({super.key, required this.scheme, required this.plus, required this.onPick, this.debugArt});
 
   final ColorScheme scheme;
   final bool plus;
   final ValueChanged<ChatStickerInfo> onPick;
+
+  /// Только для снимков в тестах: картинка плитки с диска вместо сети.
+  final Widget Function(ChatStickerInfo s)? debugArt;
 
   @override
   State<StickerPickerBody> createState() => _StickerPickerBodyState();
@@ -39,65 +37,95 @@ class _StickerPickerBodyState extends State<StickerPickerBody> {
   Widget build(BuildContext context) {
     final cs = widget.scheme;
     final still = MediaQuery.of(context).disableAnimations;
-    return ValueListenableBuilder<List<ChatStickerInfo>>(
-      valueListenable: StickerCatalog.instance.stickers,
-      builder: (context, list, _) {
-        if (list.isEmpty) {
+    final catalog = StickerCatalog.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([catalog.stickers, catalog.failed]),
+      builder: (context, _) {
+        final list = catalog.stickers.value;
+        if (list.isEmpty && catalog.failed.value) {
+          // Нет сети и нет сохранённого списка: строка и «Повторить».
           return SizedBox(
             height: 220,
-            child: Center(
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: cs.primary),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.cloud_off_rounded, size: 32, color: cs.onSurfaceVariant),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    trKey('st.failed'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontFamily: ProfileTheme.bodyFont, fontSize: 14, color: cs.onSurfaceVariant),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.tonal(
+                  key: const ValueKey('sticker-retry'),
+                  onPressed: () => catalog.refresh(force: true),
+                  child: Text(trKey('st.retry')),
+                ),
+              ],
             ),
           );
         }
-        final fresh = [for (final s in list) if (s.isNew) s];
-        final rest = [for (final s in list) if (!s.isNew) s];
+        if (list.isEmpty) {
+          return SizedBox(
+            height: 220,
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2.4, color: cs.primary)),
+          );
+        }
+        // Новые — первыми в общей сетке с пометкой «Новый», как в макете.
+        final ordered = [
+          for (final s in list)
+            if (s.isNew) s,
+          for (final s in list)
+            if (!s.isNew) s,
+        ];
         Widget section(String title, List<ChatStickerInfo> items) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontFamily: ProfileTheme.bodyFont,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+            GridView.count(
+              crossAxisCount: 3,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontFamily: ProfileTheme.bodyFont,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurfaceVariant,
-                    ),
+                for (final s in items)
+                  _StickerTile(
+                    info: s,
+                    scheme: cs,
+                    locked: !widget.plus && stickerFxNeedsPlus(s.id),
+                    still: still,
+                    debugArt: widget.debugArt,
+                    onTap: () {
+                      ChatHaptics.tap();
+                      widget.onPick(s);
+                    },
                   ),
-                ),
-                GridView.count(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    for (final s in items)
-                      _StickerTile(
-                        info: s,
-                        scheme: cs,
-                        locked: !widget.plus && stickerFxNeedsPlus(s.id),
-                        still: still,
-                        onTap: () {
-                          ChatHaptics.tap();
-                          widget.onPick(s);
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
               ],
-            );
+            ),
+            const SizedBox(height: 16),
+          ],
+        );
         return SizedBox(
           height: MediaQuery.of(context).size.height * 0.56,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            children: [
-              if (fresh.isNotEmpty) section(trKey('st.new'), fresh),
-              section(trKey('st.all'), rest),
-            ],
+            children: [section(trKey('st.all'), ordered)],
           ),
         );
       },
@@ -112,6 +140,7 @@ class _StickerTile extends StatefulWidget {
     required this.locked,
     required this.still,
     required this.onTap,
+    this.debugArt,
   });
 
   final ChatStickerInfo info;
@@ -119,6 +148,7 @@ class _StickerTile extends StatefulWidget {
   final bool locked;
   final bool still;
   final VoidCallback onTap;
+  final Widget Function(ChatStickerInfo s)? debugArt;
 
   @override
   State<_StickerTile> createState() => _StickerTileState();
@@ -132,8 +162,12 @@ class _StickerTileState extends State<_StickerTile> {
     final cs = widget.scheme;
     final s = widget.info;
     final name = s.nameFor(LocaleService.instance.language.code);
-    final still = Image.network(s.stillUrl, fit: BoxFit.contain, gaplessPlayback: true,
-        errorBuilder: (_, _, _) => const SizedBox.shrink());
+    final still = Image.network(
+      s.stillUrl,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    );
     return Semantics(
       button: true,
       label: name,
@@ -147,20 +181,20 @@ class _StickerTileState extends State<_StickerTile> {
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
           child: Container(
-            decoration: BoxDecoration(
-              color: cs.surfaceContainer,
-              borderRadius: BorderRadius.circular(24),
-            ),
+            decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(24)),
             clipBehavior: Clip.antiAlias,
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
             child: Stack(
+              fit: StackFit.expand,
               children: [
                 Column(
                   children: [
                     Expanded(
                       // Живой Ту — видео стикера без эффектов. При «меньше
                       // движения» — картинка.
-                      child: widget.still
+                      child: widget.debugArt != null
+                          ? widget.debugArt!(s)
+                          : widget.still
                           ? still
                           : AmbientNetworkImage(
                               s.previewUrl,
@@ -171,16 +205,21 @@ class _StickerTileState extends State<_StickerTile> {
                             ),
                     ),
                     const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontFamily: ProfileTheme.bodyFont,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: cs.onSurface,
+                    // Плитка квадратная: подпись растёт с шрифтом телефона не
+                    // больше чем в 1,15 раза, иначе съедает Ту.
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.15,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontFamily: ProfileTheme.bodyFont,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: cs.onSurface,
+                          ),
                         ),
                       ),
                     ),
@@ -196,7 +235,12 @@ class _StickerTileState extends State<_StickerTile> {
                   Positioned(
                     top: 0,
                     right: 0,
-                    child: _Pill(text: trKey('st.badgePlus'), bg: cs.primary, fg: cs.onPrimary, icon: Icons.star_rounded),
+                    child: _Pill(
+                      text: trKey('st.badgePlus'),
+                      bg: cs.primary,
+                      fg: cs.onPrimary,
+                      icon: Icons.star_rounded,
+                    ),
                   ),
               ],
             ),
@@ -215,19 +259,23 @@ class _Pill extends StatelessWidget {
   final Color fg;
   final IconData? icon;
 
+  // Метка постоянного размера, как значок M3: крупный шрифт телефона
+  // раздувал её на пол-плитки поверх Ту.
   @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.fromLTRB(icon == null ? 7 : 4, 1, 7, 1),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) Icon(icon, size: 12, color: fg),
-            Text(
-              text,
-              style: TextStyle(fontFamily: ProfileTheme.bodyFont, fontSize: 10, fontWeight: FontWeight.w700, color: fg),
-            ),
-          ],
+  Widget build(BuildContext context) => MediaQuery.withNoTextScaling(child: _pill());
+
+  Widget _pill() => Container(
+    padding: EdgeInsets.fromLTRB(icon == null ? 7 : 4, 1, 7, 1),
+    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) Icon(icon, size: 12, color: fg),
+        Text(
+          text,
+          style: TextStyle(fontFamily: ProfileTheme.bodyFont, fontSize: 10, fontWeight: FontWeight.w700, color: fg),
         ),
-      );
+      ],
+    ),
+  );
 }

@@ -165,9 +165,10 @@ const Map<String, String> chatAttachZh = {
   'ca.fbSticker': '贴纸',
   'st.tabAttach': '附件',
   'st.tabStickers': '贴纸',
-  'st.new': '新的',
   'st.all': 'Tu 贴纸',
   'st.badgeNew': '新',
   'st.badgePlus': 'Plus',
+  'st.failed': '贴纸没有加载。请检查网络',
+  'st.retry': '重试',
   'st.tipPlain': '已作为图片发送：全屏特效属于 Plus',
 };

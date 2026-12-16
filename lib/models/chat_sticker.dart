@@ -87,6 +87,10 @@ class StickerCatalog {
 
   static const _prefsKey = 'chat_stickers_index_v1';
   final ValueNotifier<List<ChatStickerInfo>> stickers = ValueNotifier(const []);
+
+  /// Последняя попытка с сервера не удалась, а списка нет — лист показывает
+  /// «Не загрузилось» с повтором вместо вечного круга.
+  final ValueNotifier<bool> failed = ValueNotifier(false);
   DateTime _fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _loadedSaved = false;
 
@@ -97,26 +101,36 @@ class StickerCatalog {
     return null;
   }
 
-  Future<void> refresh({http.Client? client}) async {
+  /// Зовут вход в чат (стикеры в ленте узнают свежие адреса) и лист.
+  /// [force] — кнопка «Повторить»: без паузы в полчаса.
+  Future<void> refresh({http.Client? client, bool force = false}) async {
     if (!_loadedSaved) {
       _loadedSaved = true;
       final p = await SharedPreferences.getInstance();
       final saved = p.getString(_prefsKey);
       if (saved != null && stickers.value.isEmpty) stickers.value = parseStickerIndex(saved);
     }
-    if (DateTime.now().difference(_fetchedAt) < const Duration(minutes: 30)) return;
+    if (!force && DateTime.now().difference(_fetchedAt) < const Duration(minutes: 30)) return;
     _fetchedAt = DateTime.now();
+    failed.value = false;
+    var ok = false;
     try {
       final c = client ?? http.Client();
       final r = await c.get(Uri.parse('${kStickerBase}index.json')).timeout(const Duration(seconds: 12));
-      if (r.statusCode != 200) return;
-      final list = parseStickerIndex(utf8.decode(r.bodyBytes));
-      if (list.isEmpty) return;
-      stickers.value = list;
-      final p = await SharedPreferences.getInstance();
-      await p.setString(_prefsKey, utf8.decode(r.bodyBytes));
+      final list = r.statusCode == 200 ? parseStickerIndex(utf8.decode(r.bodyBytes)) : const <ChatStickerInfo>[];
+      if (list.isNotEmpty) {
+        ok = true;
+        stickers.value = list;
+        final p = await SharedPreferences.getInstance();
+        await p.setString(_prefsKey, utf8.decode(r.bodyBytes));
+      }
     } catch (_) {
       // Нет сети — остаётся то, что было.
+    }
+    if (!ok) {
+      // Следующая попытка — сразу при следующем открытии листа.
+      _fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
+      failed.value = stickers.value.isEmpty;
     }
   }
 }
