@@ -9,8 +9,8 @@ import 'package:exif/exif.dart';
 import 'package:flutter/material.dart';
 import '../widgets/common/ad_result.dart';
 import '../widgets/common/ambient_clock.dart';
-import '../widgets/common/ailment_icon.dart';
 import '../widgets/common/email_typo_prompt.dart';
+import '../widgets/home/partner_ailment_banner.dart';
 import '../widgets/common/tab_fade.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/physics.dart';
@@ -3404,8 +3404,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Баннер под шапкой: показывается, когда партнёру нездоровится
-  /// (он выбрал «болячку» в пикере «Самочувствие»).
+  /// Плашка под шапкой: партнёру нездоровится (он отметил состояния в листе
+  /// «Самочувствие»). Вид — [PartnerAilmentBanner].
   Widget _buildPartnerAilmentBanner() {
     if (!_pairData.isPaired) return const SizedBox.shrink();
     for (final p in _pairData.partners) {
@@ -3413,33 +3413,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (a.isNotEmpty) {
         final name = p.name.isNotEmpty ? p.name : LocaleService.current.partner;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: _t.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _t.primary.withValues(alpha: 0.18)),
-            ),
-            child: Row(
-              children: [
-                AilmentIcon(id: a.id, emoji: a.emoji, size: 28),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    LocaleService.current.partnerAilmentBanner(name, a.label),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: _t.primary,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          child: PartnerAilmentBanner(
+            name: name,
+            gender: _widgetService.partnerDataOf(p.uid)?.gender ?? '',
+            entries: a.entries,
+            updatedAt: a.updatedAt,
           ),
         );
       }

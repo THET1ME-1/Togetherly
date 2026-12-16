@@ -75,9 +75,6 @@ class _ZhStrings extends _EnStrings {
   @override
   String moodPackAuthor(String name) => '画师：$name';
   @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name 不太舒服：$label';
-  @override
   String moodDateLabel(String dateLabel) => '心情 · $dateLabel';
   @override
   String achProgressOf(int value, int target) => '$value/$target';

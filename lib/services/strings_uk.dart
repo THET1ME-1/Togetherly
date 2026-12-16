@@ -121,9 +121,6 @@ class _UkStrings extends _EnStrings {
   @override
   String moodPackAuthor(String name) => 'Малюнки — $name';
   @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name нездужає: $label';
-  @override
   String moodDateLabel(String dateLabel) => 'Настрій — $dateLabel';
   @override
   String achProgressOf(int value, int target) => '$value з $target';

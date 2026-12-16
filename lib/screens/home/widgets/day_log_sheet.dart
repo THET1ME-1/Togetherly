@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../models/ailment.dart' show ailmentsLine;
 import '../../../models/mood_entry.dart' show MoodEntry, MoodGenders;
 import '../../../widgets/mood/day_mood_lanes.dart';
 import '../../../models/cycle_entry.dart';
@@ -184,7 +185,7 @@ class _DayLogSheetState extends State<_DayLogSheet> {
   String get _ailmentValue {
     if (!_isToday) return _s.dayLogTodayOnly;
     final a = widget.pairData.myAilment;
-    return a.isNotEmpty ? a.label : _s.dayLogNotMarked;
+    return a.isNotEmpty ? ailmentsLine(a.entries) : _s.dayLogNotMarked;
   }
 
   String get _cycleValue {
@@ -225,6 +226,7 @@ class _DayLogSheetState extends State<_DayLogSheet> {
       context: host,
       pairData: widget.pairData,
       primary: widget.theme.primary,
+      myGender: widget.userData?.gender?.name ?? '',
     );
   }
 

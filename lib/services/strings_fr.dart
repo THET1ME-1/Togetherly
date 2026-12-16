@@ -302,10 +302,6 @@ class _FrStrings extends _EnStrings {
   String moodPackAuthor(String name) => 'Dessins de $name';
 
   @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name ne va pas fort : $label';
-
-  @override
   String moodNotifTitle(String name) => '$name a changé d’humeur';
 
   @override

@@ -5,6 +5,7 @@ import '../services/offline/local_store.dart';
 import '../services/offline/outbox_service.dart';
 import '../services/pb_data_service.dart';
 import '../utils/date_only.dart';
+import 'ailment.dart';
 import '../services/pb_realtime_service.dart';
 import '../services/pocketbase_service.dart';
 import 'invite_code_state.dart';
@@ -107,12 +108,24 @@ class MemberAilment {
   final String emoji;
   final DateTime? updatedAt;
 
+  /// Все отмеченные состояния (с 16.12.2026 их можно выбрать несколько).
+  /// Пусто у записей прежних сборок — тогда набор из одного [id].
+  final List<AilmentEntry> items;
+
   const MemberAilment({
     this.id = '',
     this.label = '',
     this.emoji = '',
     this.updatedAt,
+    this.items = const [],
   });
+
+  /// Состояния для показа: весь набор, а у записи прежней сборки — одно.
+  List<AilmentEntry> get entries {
+    if (items.isNotEmpty) return items;
+    if (id.isEmpty) return const [];
+    return [AilmentEntry(id: id, label: label, emoji: emoji)];
+  }
 
   static const Duration _freshness = Duration(days: 7);
 
@@ -126,11 +139,26 @@ class MemberAilment {
 
   factory MemberAilment.fromJson(Map<String, dynamic> json) {
     final ts = json['updatedAt'];
+    final raw = json['items'];
+    final items = <AilmentEntry>[];
+    if (raw is List) {
+      for (final v in raw) {
+        if (v is! Map) continue;
+        final id = (v['id'] ?? '').toString();
+        if (id.isEmpty) continue;
+        items.add(AilmentEntry(
+          id: id,
+          label: (v['label'] ?? '').toString(),
+          emoji: (v['emoji'] ?? '').toString(),
+        ));
+      }
+    }
     return MemberAilment(
       id: json['id'] ?? '',
       label: json['label'] ?? '',
       emoji: json['emoji'] ?? '',
-      updatedAt: ts is DateTime ? ts : null,
+      updatedAt: ts is DateTime ? ts : (ts is String ? DateTime.tryParse(ts) : null),
+      items: items,
     );
   }
 }
@@ -411,23 +439,17 @@ class Connection {
     return const MemberAilment();
   }
 
-  /// Поставить своё самочувствие.
-  Future<void> setAilment(String id, String label, String emoji) async {
+  /// Поставить своё самочувствие — набор из одного или нескольких состояний.
+  /// Пустой набор снимает самочувствие («Я здоров(а)»).
+  Future<void> setAilments(List<Ailment> picked) async {
     if (pairId.isEmpty) return;
+    final list = orderAilments(picked.map((a) => a.id));
+    if (list.isEmpty) return clearAilment();
     final myUid = _uid;
-    memberAilments[myUid] = MemberAilment(
-      id: id,
-      label: label,
-      emoji: emoji,
-      updatedAt: DateTime.now(),
-    );
+    final now = DateTime.now();
+    final ailment = ailmentRecord(list, now);
+    memberAilments[myUid] = MemberAilment.fromJson({...ailment, 'updatedAt': now});
     onChanged?.call();
-    final ailment = {
-      'id': id,
-      'label': label,
-      'emoji': emoji,
-      'updatedAt': DateTime.now().toIso8601String(),
-    };
     await LocalStore.instance.patchRecordMapEntry(
         'groups', pairId, 'member_ailments', myUid, ailment);
     await OutboxService.instance.enqueue('groupSetMemberAilment',

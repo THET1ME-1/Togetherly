@@ -471,7 +471,6 @@ abstract class AppStrings {
   String get ailmentTabLabel;
   String get ailmentPickerSubtitle;
   String get clearAilment;
-  String partnerAilmentBanner(String name, String label);
   String get relationshipStatus;
   String get chooseHowToConnect;
   String get inLoveStatus;
@@ -2637,9 +2636,6 @@ class _RuStrings extends DictStrings {
   @override
   String moodPackAuthor(String name) => 'Рисунки — $name';
   @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name приболел(а): $label';
-  @override
   String moodDateLabel(String dateLabel) => 'Настроение — $dateLabel';
   @override
   String achProgressOf(int value, int target) => '$value из $target';
@@ -3532,9 +3528,6 @@ class _EnStrings extends DictStrings {
   String partnerIsMood(String name, String mood) => '$name is $mood';
   @override
   String moodPackAuthor(String name) => 'Art by $name';
-  @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name is unwell: $label';
   @override
   String moodDateLabel(String dateLabel) => 'Mood — $dateLabel';
   @override

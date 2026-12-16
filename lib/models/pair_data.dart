@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'connections_manager.dart';
+import 'ailment.dart';
 import 'connection.dart';
 import 'invite_code_state.dart';
 import '../services/nickname_service.dart';
@@ -8,6 +9,7 @@ import '../services/nickname_service.dart';
 // Re-export for convenience
 export 'connection.dart'
     show RelationshipType, GroupMember, MemberMood, MemberAilment;
+export 'ailment.dart' show AilmentEntry;
 export 'invite_code_state.dart' show InviteCodeState;
 
 /// Wrapper around ConnectionsManager for backward compatibility
@@ -126,9 +128,10 @@ class PairData extends ChangeNotifier {
   MemberAilment ailmentOf(String uid) =>
       _active?.ailmentOf(uid) ?? const MemberAilment();
 
-  Future<void> setAilment(String id, String label, String emoji) async {
+  /// Своё самочувствие набором; пустой набор снимает его.
+  Future<void> setAilments(List<Ailment> picked) async {
     if (_active == null) return;
-    await _active!.setAilment(id, label, emoji);
+    await _active!.setAilments(picked);
     notifyListeners();
   }
 

@@ -306,10 +306,6 @@ class _PtStrings extends _EnStrings {
   String moodPackAuthor(String name) => 'Desenhos de $name';
 
   @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name não está bem: $label';
-
-  @override
   String moodNotifTitle(String name) => '$name mudou de humor';
 
   @override

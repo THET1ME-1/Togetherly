@@ -41,6 +41,7 @@ import 'giant_tree.dart';
 import 'evening_reminder.dart';
 import 'chat_pins.dart';
 import 'gift_shelf.dart';
+import 'ailment_multi.dart';
 import 'chat_attach.dart';
 import 'where_places.dart';
 import 'avatar.dart';
@@ -48,6 +49,7 @@ import 'avatar.dart';
 const Map<String, String> kUkStrings = {
   ...dateHelpersUk,
   ...giftShelfUk,
+  ...ailmentMultiUk,
   ...chatAttachUk,
   ...wherePlacesUk,
   ...hourRanksUk,

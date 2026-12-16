@@ -24,6 +24,9 @@ import '../../../services/plus_service.dart';
 import '../../../services/pocketbase_service.dart';
 import '../../../services/widget_service.dart';
 import '../../../widgets/app_sheet.dart';
+import '../../../widgets/common/balanced_chips.dart';
+import '../../../widgets/common/fit_text.dart';
+import '../../../theme/app_theme.dart';
 import '../../../screens/plus_screen.dart';
 import '../../../widgets/common/m3_loading.dart';
 import '../../../widgets/memory_save/floating_note.dart';
@@ -96,10 +99,11 @@ void showMoodPicker({
             : null,
         // ── Вкладка «Самочувствие» (болячки) ──
         showAilmentTab: true,
-        currentAilmentId: pairData.myAilment.id,
-        onSelectAilment: (a) {
+        myGender: user?.gender?.name ?? '',
+        currentAilmentIds: [for (final e in pairData.myAilment.entries) e.id],
+        onSaveAilments: (list) async {
           Navigator.pop(ctx);
-          pairData.setAilment(a.id, a.localizedLabel, a.emoji);
+          await pairData.setAilments(list);
         },
         onClearAilment: pairData.myAilment.isNotEmpty
             ? () async {
@@ -186,11 +190,13 @@ void showMoodPickerForDate({
             : null,
         // Самочувствие — текущий статус, не история: вкладка только для сегодня.
         showAilmentTab: withAilmentTab && isToday,
-        currentAilmentId: isToday ? pairData.myAilment.id : '',
-        onSelectAilment: isToday
-            ? (a) {
+        myGender: user?.gender?.name ?? '',
+        currentAilmentIds:
+            isToday ? [for (final e in pairData.myAilment.entries) e.id] : const [],
+        onSaveAilments: isToday
+            ? (list) async {
                 Navigator.pop(ctx);
-                pairData.setAilment(a.id, a.localizedLabel, a.emoji);
+                await pairData.setAilments(list);
               }
             : null,
         onClearAilment: (isToday && pairData.myAilment.isNotEmpty)
@@ -212,6 +218,7 @@ void showAilmentPicker({
   required BuildContext context,
   required PairData pairData,
   required Color primary,
+  String myGender = '',
 }) {
   showModalSheet(
     context: context,
@@ -232,10 +239,11 @@ void showAilmentPicker({
         onSelect: (_) {},
         onClear: null,
         ailmentOnly: true,
-        currentAilmentId: pairData.myAilment.id,
-        onSelectAilment: (a) {
+        myGender: myGender,
+        currentAilmentIds: [for (final e in pairData.myAilment.entries) e.id],
+        onSaveAilments: (list) async {
           Navigator.pop(ctx);
-          pairData.setAilment(a.id, a.localizedLabel, a.emoji);
+          await pairData.setAilments(list);
         },
         onClearAilment: pairData.myAilment.isNotEmpty
             ? () async {
@@ -282,9 +290,17 @@ class MoodPickerSheet extends StatefulWidget {
   /// Имя партнёра: удержание чужого своего настроения говорит, кто может его
   /// изменить. Пусто — фраза обходится без имени.
   final String partnerName;
-  final String currentAilmentId;
-  final void Function(Ailment)? onSelectAilment;
+
+  /// Отмеченные сейчас состояния: с ними лист открывается.
+  final List<String> currentAilmentIds;
+
+  /// «Готово»: весь набор разом. Пустой набор снимает самочувствие. Касание по
+  /// чипу лист не закрывает — отметить можно несколько (16.12.2026).
+  final Future<void> Function(List<Ailment>)? onSaveAilments;
   final Future<void> Function()? onClearAilment;
+
+  /// Свой пол — для «Я здорова» / «Я здоров».
+  final String myGender;
 
   /// Набор своих настроений. По умолчанию [CustomMoodService]; тесты кладут
   /// набор в памяти.
@@ -311,9 +327,10 @@ class MoodPickerSheet extends StatefulWidget {
     this.partnerName = '',
     this.showAilmentTab = false,
     this.ailmentOnly = false,
-    this.currentAilmentId = '',
-    this.onSelectAilment,
+    this.currentAilmentIds = const [],
+    this.onSaveAilments,
     this.onClearAilment,
+    this.myGender = '',
     this.store,
     this.plusGate,
     this.myUid,
@@ -325,6 +342,16 @@ class MoodPickerSheet extends StatefulWidget {
 
 class _MoodPickerSheetState extends State<MoodPickerSheet> {
   int _tab = 0; // 0 — настроение, 1 — самочувствие
+
+  /// Отмеченные в листе состояния, ещё не сохранённые.
+  late final Set<String> _ailPicked = {...widget.currentAilmentIds};
+
+  /// «Готово» уже нажато: второе касание не шлёт набор ещё раз.
+  bool _ailSaving = false;
+
+  bool get _ailChanged =>
+      _ailPicked.length != widget.currentAilmentIds.length ||
+      !_ailPicked.containsAll(widget.currentAilmentIds);
 
   /// Закрытый набор, который человек сейчас разглядывает. Экран тот же, просто
   /// эмоции показываются от чужого пака, выбрать их нельзя, а кнопка внизу
@@ -482,7 +509,7 @@ class _MoodPickerSheetState extends State<MoodPickerSheet> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  onAilment ? s.ailmentPickerSubtitle : widget.subtitle,
+                  onAilment ? trKey('ail.pickHint') : widget.subtitle,
                   style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
                 ),
               ],
@@ -835,29 +862,51 @@ class _MoodPickerSheetState extends State<MoodPickerSheet> {
     );
   }
 
-  /// Болячки — это подпись с эмодзи, поэтому чипы-строки, а не сетка квадратов
-  /// с обрезанными названиями.
+  /// Болячки — это подпись с рисунком, поэтому чипы-строки, а не сетка
+  /// квадратов с обрезанными названиями. Ряды — по правилу Kadr: во всю
+  /// ширину, по длине подписей. Касание отмечает и снимает, лист не
+  /// закрывается: сохраняет набор «Готово».
   Widget _ailmentList(ColorScheme cs) {
     return SingleChildScrollView(
       controller: widget.scrollController,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final a in kAilments)
-            _AilmentChip(
-              ailment: a,
-              isSelected: widget.currentAilmentId == a.id,
-              scheme: cs,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                widget.onSelectAilment?.call(a);
-              },
-            ),
-        ],
+      child: BalancedChips(
+        count: kAilments.length,
+        label: (i) => kAilments[i].localizedLabel,
+        extra: (_) => _AilmentChip.extraWidth,
+        style: _AilmentChip.labelStyle,
+        chip: (i, label) {
+          final a = kAilments[i];
+          final on = _ailPicked.contains(a.id);
+          return _AilmentChip(
+            key: Key('ailment-chip-${a.id}'),
+            ailment: a,
+            label: label,
+            isSelected: on,
+            scheme: cs,
+            onTap: widget.onSaveAilments == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    setState(() => on ? _ailPicked.remove(a.id) : _ailPicked.add(a.id));
+                  },
+          );
+        },
       ),
     );
+  }
+
+  /// «Готово»: набор уходит целиком, пустой снимает самочувствие.
+  Future<void> _saveAilments() async {
+    final save = widget.onSaveAilments;
+    if (save == null || _ailSaving) return;
+    _ailSaving = true;
+    HapticFeedback.lightImpact();
+    if (_ailPicked.isEmpty) {
+      await (widget.onClearAilment ?? () => save(const []))();
+      return;
+    }
+    await save(orderAilments(_ailPicked));
   }
 
   /// Купить набор, который человек сейчас смотрит.
@@ -877,7 +926,76 @@ class _MoodPickerSheetState extends State<MoodPickerSheet> {
     );
   }
 
+  /// Низ листа самочувствия: «Я здоров(а)» и «Готово · N» поровну на всю
+  /// ширину. «Готово» живо, только когда набор отличается от сохранённого;
+  /// «Я здоров(а)» — когда сохранено хоть что-то.
+  Widget _ailmentButtons(ColorScheme cs) {
+    final t = context.appTheme;
+    final n = _ailPicked.length;
+    const text = TextStyle(fontFamily: 'Onest', fontSize: 15, fontWeight: FontWeight.w600);
+    final canSave = widget.onSaveAilments != null && _ailChanged && !_ailSaving;
+    final clear = widget.onClearAilment;
+    if (widget.onSaveAilments == null && clear == null) return const SizedBox(height: 16);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 56,
+                child: FilledButton(
+                  key: const Key('ailment-healthy'),
+                  onPressed: clear == null || _ailSaving
+                      ? null
+                      : () {
+                          _ailSaving = true;
+                          clear();
+                        },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: cs.secondaryContainer,
+                    foregroundColor: cs.onSecondaryContainer,
+                    shape: const StadiumBorder(),
+                    textStyle: text,
+                  ),
+                  child: FitText(ailmentHealthyLabel(widget.myGender), style: text),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SizedBox(
+                height: 56,
+                child: FilledButton(
+                  key: const Key('ailment-done'),
+                  onPressed: canSave ? _saveAilments : null,
+                  // Заливка и надпись — как у основной кнопки листа
+                  // (MoodSheetButton): у светлых палитр белый по `primary` не
+                  // читается, цвет надписи подбирает тема.
+                  style: FilledButton.styleFrom(
+                    backgroundColor: t.fillColor,
+                    foregroundColor: AppThemes.onColor(t.fillColor, mode: t.brightness),
+                    disabledBackgroundColor: cs.onSurface.withValues(alpha: 0.12),
+                    disabledForegroundColor: cs.onSurface.withValues(alpha: 0.38),
+                    shape: const StadiumBorder(),
+                    textStyle: text,
+                  ),
+                  child: FitText(
+                    n > 0 ? '${trKey('ail.done')} · $n' : trKey('ail.done'),
+                    style: text,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _clearButton(AppStrings s, ColorScheme cs, bool onAilment) {
+    if (onAilment) return _ailmentButtons(cs);
     // «Свои» без Плюса показаны примером — внизу вход в Плюс, как у закрытого
     // платного набора.
     if (_previewOwn && !onAilment) {
@@ -1197,12 +1315,24 @@ class _MoodTile extends StatelessWidget {
 
 class _AilmentChip extends StatelessWidget {
   final Ailment ailment;
+
+  /// Подпись, уже ужатая по ширине ряда ([BalancedChips]).
+  final Widget label;
   final bool isSelected;
   final ColorScheme scheme;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+
+  /// Ширина чипа сверх подписи: поле слева, рисунок, зазор, поле справа.
+  static const double extraWidth = 4 + 38 + 4 + 14;
+
+  /// Начертание одно у отмеченного и нет: жирный при отметке менял бы ширину,
+  /// и ряды перестраивались бы под пальцем.
+  static const TextStyle labelStyle = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
 
   const _AilmentChip({
+    super.key,
     required this.ailment,
+    required this.label,
     required this.isSelected,
     required this.scheme,
     required this.onTap,
@@ -1210,43 +1340,79 @@ class _AilmentChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.appTheme;
     // Цвет говорит, насколько плохо: жёлтый — мешает, красный — свалило.
-    // Обводка не сообщала ничего, все шестнадцать чипов были на одно лицо.
     // Тон приглушён тем же приёмом, что клетки календаря: цвет ложится на
-    // поверхность, а не заливается в полную силу.
+    // поверхность, а не заливается в полную силу. Отмеченный — гуще и с
+    // галочкой на рисунке: одного цвета мало, его не различит дальтоник.
     final tone = ailment.severity.color;
     final fill = Color.alphaBlend(
       tone.withValues(alpha: isSelected ? 0.55 : 0.20),
       scheme.surfaceContainerHighest,
     );
     final fg = isSelected ? scheme.onSurface : scheme.onSurfaceVariant;
+    final mark = t.fillColor;
 
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        height: 44,
-        padding: const EdgeInsets.only(left: 4, right: 16),
-        decoration: BoxDecoration(
-          color: fill,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AilmentIcon(id: ailment.id, emoji: ailment.emoji, size: 38),
-            const SizedBox(width: 4),
-            Text(
-              ailment.localizedLabel,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: fg,
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          height: 44,
+          padding: const EdgeInsets.only(left: 4, right: 14),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox.square(
+                dimension: 38,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AilmentIcon(id: ailment.id, emoji: ailment.emoji, size: 38),
+                    Positioned(
+                      right: -2,
+                      bottom: -1,
+                      child: AnimatedScale(
+                        scale: isSelected ? 1 : 0,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: Container(
+                          key: isSelected ? Key('ailment-check-${ailment.id}') : null,
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: mark,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: t.cardSurface, width: 2),
+                          ),
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 12,
+                            color: AppThemes.onColor(mark, mode: t.brightness),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 4),
+              Flexible(
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: fg),
+                  child: label,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

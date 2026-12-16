@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../dict_strings.dart';
+import 'gender_text.dart';
 
 /// Насколько человеку плохо.
 ///
@@ -65,4 +66,82 @@ Ailment? ailmentById(String id) {
     if (a.id == id) return a;
   }
   return null;
+}
+
+/// Отмеченные состояния в порядке показа: сперва тяжёлые, внутри уровня —
+/// порядок каталога. Незнакомые сборке id отбрасываются.
+///
+/// Первое уходит в `id` записи, а его видят выпущенные сборки (по 1.46.2 они
+/// читают одно состояние), поэтому первым стоит самое тяжёлое.
+List<Ailment> orderAilments(Iterable<String> ids) {
+  final want = ids.toSet();
+  final picked = [for (final a in kAilments) if (want.contains(a.id)) a];
+  int rank(Ailment a) => switch (a.severity) {
+        AilmentSeverity.hard => 0,
+        AilmentSeverity.medium => 1,
+        AilmentSeverity.light => 2,
+      };
+  final place = {for (var i = 0; i < kAilments.length; i++) kAilments[i].id: i};
+  picked.sort((a, b) {
+    final byRank = rank(a).compareTo(rank(b));
+    return byRank != 0 ? byRank : place[a.id]!.compareTo(place[b.id]!);
+  });
+  return picked;
+}
+
+/// Одно состояние из набора самочувствия. Подпись и знак лежат в записи на
+/// случай, если сборка не знает этот id (состояние завели позже).
+class AilmentEntry {
+  final String id;
+  final String label;
+  final String emoji;
+
+  const AilmentEntry({required this.id, this.label = '', this.emoji = ''});
+
+  /// Подпись на языке смотрящего: из словаря сборки, а незнакомое состояние —
+  /// подписью из записи (её писал телефон партнёра на своём языке).
+  String get shownLabel => ailmentById(id)?.localizedLabel ?? label;
+
+  /// Уровень тяжести; у незнакомого сборке состояния — средний.
+  AilmentSeverity get severity => ailmentById(id)?.severity ?? AilmentSeverity.medium;
+}
+
+/// Заголовок плашки партнёра: «Аня приболела» — род по полу из профиля
+/// (`users.gender` через [plainGender]); пол не указан или свой — «приболел(а)».
+String ailmentBannerTitle(String name, String gender) {
+  final key = switch (plainGender(gender)) {
+    'female' => 'ail.titleF',
+    'male' => 'ail.titleM',
+    _ => 'ail.titleX',
+  };
+  return trKey(key).replaceAll('{name}', name);
+}
+
+/// Кнопка «Я здоров(а)» в листе выбора — по своему полу.
+String ailmentHealthyLabel(String gender) => switch (plainGender(gender)) {
+      'female' => trKey('ail.healthyF'),
+      'male' => trKey('ail.healthyM'),
+      _ => trKey('clearAilment'),
+    };
+
+/// Строка листа дня и подобных мест: все состояния через запятую.
+String ailmentsLine(List<AilmentEntry> entries) =>
+    entries.map((e) => e.shownLabel).join(', ');
+
+/// Запись самочувствия для `groups.member_ailments[uid]`.
+///
+/// Прежние поля (`id`, `label`, `emoji`) остаются: выпущенные сборки читают
+/// только их и покажут первое состояние с подписью из всех. Весь набор лежит
+/// в `items` — сервер карту не разбирает и кладёт как есть.
+Map<String, dynamic> ailmentRecord(List<Ailment> list, DateTime now) {
+  final first = list.first;
+  return {
+    'id': first.id,
+    'label': list.map((a) => a.localizedLabel).join(', '),
+    'emoji': first.emoji,
+    'updatedAt': now.toIso8601String(),
+    'items': [
+      for (final a in list) {'id': a.id, 'label': a.localizedLabel, 'emoji': a.emoji},
+    ],
+  };
 }

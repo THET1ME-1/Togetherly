@@ -301,10 +301,6 @@ class _DeStrings extends _EnStrings {
   String moodPackAuthor(String name) => 'Bilder von $name';
 
   @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name geht es nicht gut: $label';
-
-  @override
   String moodNotifTitle(String name) => '$name hat die Stimmung geändert';
 
   @override

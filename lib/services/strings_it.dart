@@ -311,10 +311,6 @@ class _ItStrings extends _EnStrings {
   String moodPackAuthor(String name) => 'Disegni di $name';
 
   @override
-  String partnerAilmentBanner(String name, String label) =>
-      '$name non sta bene: $label';
-
-  @override
   String moodNotifTitle(String name) => '$name ha cambiato umore';
 
   @override
