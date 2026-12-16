@@ -23,7 +23,7 @@ void main() {
     expect(rec['id'], 'fever');
     expect(rec['emoji'], ailmentById('fever')!.emoji);
     expect(rec['label'], 'Температура, Голова болит');
-    expect(rec['updatedAt'], now.toIso8601String());
+    expect(rec['updatedAt'], '2026-12-16T09:00:00.000Z');
     expect((rec['items'] as List).map((e) => (e as Map)['id']), ['fever', 'headache']);
   });
 
@@ -45,6 +45,16 @@ void main() {
       'updatedAt': DateTime.now(),
     });
     expect(a.entries.map((e) => e.id), ['fatigue']);
+  });
+
+  test('время уходит в UTC и читается тем же мгновением в любом поясе', () {
+    // Отметка партнёра в UTC+5 в 14:00 по его часам = 09:00 UTC.
+    final local = DateTime.utc(2026, 12, 16, 9);
+    final rec = ailmentRecord(orderAilments(['cold']), local);
+    final read = DateTime.tryParse(rec['updatedAt'] as String)!;
+    expect(read.isUtc, isTrue);
+    // Смотрящий через два часа после отметки видит «2 ч», где бы он ни был.
+    expect(DateTime.utc(2026, 12, 16, 11).difference(read), const Duration(hours: 2));
   });
 
   test('время строкой тоже читается', () {

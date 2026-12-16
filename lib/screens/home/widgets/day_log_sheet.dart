@@ -608,8 +608,12 @@ class _LogCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 3),
+                // Самочувствие с 16.12.2026 — набор через запятую: без предела
+                // шестнадцать состояний растянули бы карточку на пол-листа.
                 Text(
                   value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: 'Onest',
                     fontSize: 13.5,

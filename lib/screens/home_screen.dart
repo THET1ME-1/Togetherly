@@ -3418,7 +3418,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             name: name,
             gender: _widgetService.partnerDataOf(p.uid)?.gender ?? '',
             entries: a.entries,
-            updatedAt: a.updatedAt,
+            // Записи прежних сборок (без `items`) хранят время без пояса — у
+            // пары в разных поясах подпись «N ч. назад» по ним врала бы.
+            updatedAt: a.items.isNotEmpty ? a.updatedAt : null,
           ),
         );
       }

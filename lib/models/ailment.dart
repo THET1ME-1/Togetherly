@@ -139,7 +139,10 @@ Map<String, dynamic> ailmentRecord(List<Ailment> list, DateTime now) {
     'id': first.id,
     'label': list.map((a) => a.localizedLabel).join(', '),
     'emoji': first.emoji,
-    'updatedAt': now.toIso8601String(),
+    // В UTC с «Z»: плашка партнёра пишет «2 ч. назад», а время без пояса
+    // телефон в другом поясе прочитал бы как своё местное и сдвинул бы
+    // подпись на разницу часов. `DateTime.tryParse` всех сборок «Z» понимает.
+    'updatedAt': now.toUtc().toIso8601String(),
     'items': [
       for (final a in list) {'id': a.id, 'label': a.localizedLabel, 'emoji': a.emoji},
     ],
