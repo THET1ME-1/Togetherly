@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -11,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../models/chat_sticker.dart';
 import '../../../services/chat/sticker_haptics.dart';
+import '../../../debug/perf_ablate.dart';
 import '../../../services/network/server_route.dart';
 
 /// Эффект стикера Ту на весь экран чата (16.12.2026).
@@ -90,8 +92,16 @@ class StickerFxController extends ChangeNotifier {
   /// на экране: невидимой странице браузер не даёт кадров.
   final ValueNotifier<bool> showing = ValueNotifier(true);
 
+  /// Нижний слой — отдельно: он есть только у части эффектов («Люблю тебя»,
+  /// «Привет!», «Еду!», «Скучаю»), а пустая страница поверх фона чата всё
+  /// равно стоит видеокарте наложения во весь экран на каждом кадре.
+  final ValueNotifier<bool> showingUnder = ValueNotifier(true);
+
   void _pageReady() {
-    if (playing.value == null && _pages.values.every((p) => p.ready.isCompleted)) showing.value = false;
+    if (playing.value == null && _pages.values.every((p) => p.ready.isCompleted)) {
+      showing.value = false;
+      showingUnder.value = false;
+    }
   }
 
   /// Кадр эффекта (60 в секунду), −1 — тишина. По нему качаются пузыри.
@@ -174,22 +184,32 @@ class StickerFxController extends ChangeNotifier {
   }
 
   /// Сдвиг пузыря [msgId] в этом кадре: (сдвиг, градусы, масштаб).
+  /// Дорожка идёт отметками [_swayFps] раз в секунду, экран — 60–120 кадров:
+  /// между соседними отметками — по прямой.
   (Offset, double, double)? swayOf(String msgId) {
-    final f = frame.value;
     final s = _sway;
-    if (f < 0 || s == null || s.isEmpty) return null;
+    if (frame.value < 0 || s == null || s.isEmpty) return null;
     final i = _swayIds.indexOf(msgId);
     if (i < 0) return null;
-    final row = s[f.clamp(0, s.length - 1)];
+    final pos = (_t * _swayFps).clamp(0.0, (s.length - 1).toDouble());
+    final a = _swayAt(s[pos.floor()], i) ?? _swayAt(s[pos.ceil()], i);
+    final b = _swayAt(s[pos.ceil()], i) ?? a;
+    if (a == null || b == null) return null;
+    final k = pos - pos.floor();
+    double mix(int j) => a[j] + (b[j] - a[j]) * k;
+    return (Offset(mix(0), mix(1)), mix(2), mix(3));
+  }
+
+  static List<double>? _swayAt(Object? row, int i) {
     if (row is! List || i >= row.length) return null;
     final v = row[i];
     if (v is! List || v.length < 4) return null;
-    return (
-      Offset((v[0] as num).toDouble(), (v[1] as num).toDouble()),
-      (v[2] as num).toDouble(),
-      (v[3] as num).toDouble(),
-    );
+    return [for (var j = 0; j < 4; j++) (v[j] as num).toDouble()];
   }
+
+  double _t = 0;
+  double _swayFps = 60;
+  final Map<String, bool> _needsUnder = {};
 
   Future<StickerFxMeta?> meta(String id) => _metas
       .putIfAbsent(id, () async {
@@ -283,27 +303,46 @@ class StickerFxController extends ChangeNotifier {
     showing.value = true;
     await WidgetsBinding.instance.endOfFrame;
     if (_disposed || seq != _seq) return false;
-    // Запас до начала: странице нужно посчитать качание пузырей и прогреть
-    // холсты (до 150 мс на медленном телефоне). Опоздай она — эффект начнётся
-    // не с первого кадра.
-    final startAt = DateTime.now().millisecondsSinceEpoch + 260;
+    // Два шага. Сначала обе страницы параллельно готовятся (качание пузырей,
+    // прогрев холстов) — на медленном телефоне это сотни миллисекунд. Потом
+    // общий миг начала обеим сразу: эффект идёт с первого кадра, и нижний
+    // слой не отстаёт от верхнего (на эмуляторе 17.12.2026 он опаздывал на
+    // секунду, пока верхняя страница считала).
     final overOrigin = over.origin() ?? Offset.zero;
-    final res = await over.call('return await TG.play(o);', {'o': opts(StickerFxRole.over, overOrigin, startAt)});
+    // Нижняя страница — только эффектам с нижним слоем. Пока не знаем
+    // (первый показ этого эффекта), готовим и её, а покажем по ответу.
+    final underOk = underOrigin != null && under.ready.isCompleted && _needsUnder[fx] != false;
+    final results = await Future.wait([
+      over.call('return await TG.play(o);', {'o': opts(StickerFxRole.over, overOrigin, 0)}),
+      if (underOk)
+        under.call('return await TG.play(o);', {
+          'o': opts(StickerFxRole.under, underOrigin, 0, wallData: wallData),
+        }),
+    ]);
     if (_disposed || seq != _seq) return false;
+    final res = results.first;
     if (res is! Map) {
       _pageReady();
       return false;
     }
-    if (underOrigin != null && await under.ready.future.timeout(const Duration(seconds: 1), onTimeout: () => false)) {
-      unawaited(
-        under.call('return await TG.play(o);', {
-          'o': opts(StickerFxRole.under, underOrigin, startAt, wallData: wallData),
-        }),
-      );
+    // Старая страница поля `under` не знает — тогда нижний слой показываем.
+    final needsUnder = res['under'] != false;
+    _needsUnder[fx] = needsUnder;
+    final withUnder = underOk && needsUnder;
+    if (withUnder) {
+      showingUnder.value = true;
+      await WidgetsBinding.instance.endOfFrame;
+      if (_disposed || seq != _seq) return false;
+    } else if (underOk) {
+      unawaited(under.eval('TG.stop()'));
     }
+    final startAt = DateTime.now().millisecondsSinceEpoch + 40;
+    unawaited(over.eval('TG.start($startAt)'));
+    if (withUnder) unawaited(under.eval('TG.start($startAt)'));
 
     _swayIds = ids;
     _sway = res['sway'] is List ? res['sway'] as List : null;
+    _swayFps = (res['swayFps'] as num?)?.toDouble() ?? 60;
     _meta = m;
     _u = sr.width / m.sticker[2];
     _startAt = startAt;
@@ -324,7 +363,10 @@ class StickerFxController extends ChangeNotifier {
       stop();
       return;
     }
-    final f = t < 0 ? 0 : (t * 60).floor();
+    // Кадр — по обновлению экрана (до 120 в секунду), качание досчитывается
+    // между отметками дорожки.
+    _t = t < 0 ? 0 : t;
+    final f = (_t * 240).floor();
     if (frame.value != f) frame.value = f;
     if (m.screen.isNotEmpty) {
       final i = (t.clamp(0, m.len) * m.fps).round().clamp(0, m.screen.length - 1);
@@ -417,6 +459,7 @@ class StickerFxController extends ChangeNotifier {
     _ticker?.dispose();
     playing.dispose();
     showing.dispose();
+    showingUnder.dispose();
     frame.dispose();
     shake.dispose();
     super.dispose();
@@ -500,6 +543,14 @@ class _StickerFxLayerState extends State<StickerFxLayer> {
             // Движок браузеров на Android один на все окна: его гибель
             // не должна уносить приложение (как у ленты роликов).
             useOnRenderProcessGone: true,
+            // Android: окно рисуется в текстуру, а не гибридной композицией.
+            // Замер 17.12.2026 (эмулятор на видеокарте, «Привет!»): текстура —
+            // 47 кадров в секунду и 14 пауз длиннее 34 мс, гибридная — 37 и
+            // 27; прозрачность у текстуры сохраняется. `fxhc` в perf_ablate
+            // возвращает гибридную для сравнения.
+            useHybridComposition: PerfAblate.off('fxhc'),
+            // Отладка страницы через DevTools — только в сборке для замеров.
+            isInspectable: kProfileMode || kDebugMode,
           ),
           onWebViewCreated: (w) {
             page.web = w;
@@ -523,12 +574,13 @@ class _StickerFxLayerState extends State<StickerFxLayer> {
             if (!mounted) return;
             c.stop();
             c.showing.value = true;
+            c.showingUnder.value = true;
             setState(page.reset);
           },
         );
         return IgnorePointer(
           child: ValueListenableBuilder<bool>(
-            valueListenable: c.showing,
+            valueListenable: widget.role == StickerFxRole.under ? c.showingUnder : c.showing,
             child: KeyedSubtree(key: page.key, child: web),
             builder: (context, show, child) => Offstage(offstage: !show, child: child),
           ),
@@ -562,7 +614,10 @@ class _StickerFxSwayState extends State<StickerFxSway> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     if (c == null) return widget.child;
-    final inner = KeyedSubtree(key: c.keyFor(widget.messageId), child: widget.child);
+    // Пузырь — своим слоем: при качании сдвигается готовая картинка, а не
+    // рисуется заново на каждом кадре (замер 17.12.2026 на эмуляторе: с
+    // эффектом лента теряла до трети кадров).
+    final inner = KeyedSubtree(key: c.keyFor(widget.messageId), child: RepaintBoundary(child: widget.child));
     return ValueListenableBuilder<int>(
       valueListenable: c.frame,
       child: inner,

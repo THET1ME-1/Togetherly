@@ -43,6 +43,7 @@ class ChatStickerBubble extends StatefulWidget {
 
 class _ChatStickerBubbleState extends State<ChatStickerBubble> with SingleTickerProviderStateMixin {
   late final AnimationController _wig = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
+  int _retry = 0;
 
   @override
   void dispose() {
@@ -62,14 +63,28 @@ class _ChatStickerBubbleState extends State<ChatStickerBubble> with SingleTicker
     final Widget img;
     if (att.sid.isNotEmpty) {
       final info = StickerCatalog.instance.byId(att.sid);
+      final url = info?.stillUrl ?? '$kStickerBase${att.sid}/still.png';
       img = CachedNetworkImage(
-        imageUrl: info?.stillUrl ?? '$kStickerBase${att.sid}/still.png',
+        key: ValueKey('$url#$_retry'),
+        imageUrl: url,
         cacheManager: OfflineImageCacheManager.instance,
         fit: BoxFit.contain,
         memCacheWidth: 360,
         fadeInDuration: Duration.zero,
         placeholder: (_, _) => const SizedBox.shrink(),
-        errorWidget: (_, _, _) => const Icon(Icons.image_not_supported_outlined),
+        errorWidget: (_, _, _) {
+          // Битый файл в кэше (приложение убили посреди загрузки — на диске
+          // остался пустой файл, кэш считает его скачанным): выкинуть и
+          // скачать заново, один раз.
+          if (_retry == 0) {
+            _retry = 1;
+            OfflineImageCacheManager.instance.removeFile(url).whenComplete(() {
+              if (mounted) setState(() {});
+            });
+            return const SizedBox.shrink();
+          }
+          return const Icon(Icons.image_not_supported_outlined);
+        },
       );
     } else {
       img = StorageImage(
