@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../dict_strings.dart' show trKey;
 import '../../../theme/profile_theme.dart';
+import '../../../models/chat_sticker.dart';
 import '../../app_sheet.dart';
 import '../chat_haptics.dart';
+import 'sticker_picker.dart';
 
 /// Что выбрали в листе скрепки.
 enum AttachChoice { photos, camera, file, place, song, memory }
@@ -19,6 +21,8 @@ Future<AttachChoice?> showAttachSheet(
   BuildContext context, {
   String partnerName = '',
   ColorScheme? scheme,
+  ValueChanged<ChatStickerInfo>? onSticker,
+  bool plus = false,
 }) {
   final cs = scheme ?? Theme.of(context).colorScheme;
   ChatHaptics.open();
@@ -39,16 +43,119 @@ Future<AttachChoice?> showAttachSheet(
                   color: cs.onSurfaceVariant,
                 ),
               ),
-        child: AttachSheetBody(
+        child: _AttachTabs(
           scheme: cs,
-          onPick: (c) {
-            ChatHaptics.tap();
-            Navigator.of(ctx).pop(c);
-          },
+          plus: plus,
+          attach: AttachSheetBody(
+            scheme: cs,
+            onPick: (c) {
+              ChatHaptics.tap();
+              Navigator.of(ctx).pop(c);
+            },
+          ),
+          onSticker: onSticker == null
+              ? null
+              : (s) {
+                  Navigator.of(ctx).pop();
+                  onSticker(s);
+                },
         ),
       ),
     ),
   );
+}
+
+/// Вкладки листа скрепки: «Вложения» и «Стикеры» (16.12.2026). Последняя
+/// открытая вкладка запоминается на время работы приложения.
+class _AttachTabs extends StatefulWidget {
+  const _AttachTabs({required this.scheme, required this.plus, required this.attach, this.onSticker});
+
+  final ColorScheme scheme;
+  final bool plus;
+  final Widget attach;
+  final ValueChanged<ChatStickerInfo>? onSticker;
+
+  static int lastTab = 0;
+
+  @override
+  State<_AttachTabs> createState() => _AttachTabsState();
+}
+
+class _AttachTabsState extends State<_AttachTabs> {
+  late int _tab = widget.onSticker == null ? 0 : _AttachTabs.lastTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = widget.scheme;
+    if (widget.onSticker == null) return widget.attach;
+    Widget tab(int i, IconData icon, String label) {
+      final on = _tab == i;
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (_tab == i) return;
+            ChatHaptics.tap();
+            setState(() => _tab = _AttachTabs.lastTab = i);
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            height: 40,
+            decoration: BoxDecoration(
+              color: on ? cs.surface : Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 19, color: on ? cs.primary : cs.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: ProfileTheme.bodyFont,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: on ? cs.primary : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(24)),
+          child: Row(children: [
+            tab(0, Icons.attach_file_rounded, trKey('st.tabAttach')),
+            tab(1, Icons.sentiment_satisfied_rounded, trKey('st.tabStickers')),
+          ]),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _tab == 0
+              ? widget.attach
+              : StickerPickerBody(scheme: cs, plus: widget.plus, onPick: widget.onSticker!),
+        ),
+      ],
+    );
+  }
 }
 
 class AttachSheetBody extends StatefulWidget {

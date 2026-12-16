@@ -100,5 +100,32 @@ from chat_attachments import ВКЛАДКИ, media_stats_json, tab_kinds  # noqa
 проверить("виды вкладки", tab_kinds("visual") == ["photo", "video"] and tab_kinds("нет") == [])
 проверить("вкладок пять", list(ВКЛАДКИ) == ["visual", "file", "music", "voice", "places"])
 
+# ── стикер (16.12.2026) ──
+from chat_attachments import strip_paid_fx
+
+НАШ = {"kind": "sticker", "sid": "love", "fx": "love"}
+СВОЙ = {"kind": "sticker", "url": "pb://media/abc123def456ghn/s.webp", "w": 512, "h": 512,
+        "mime": "image/webp", "fx": "hello"}
+проверить("наш стикер проходит", valid_attachments({"items": [НАШ]}) == {"items": [НАШ]})
+проверить("свой стикер проходит", valid_attachments({"items": [СВОЙ]}) == {"items": [СВОЙ]})
+проверить("стикер без имени и картинки — отказ",
+          valid_attachments({"items": [{"kind": "sticker", "fx": "love"}]}) is None)
+проверить("чужая картинка стикера — отказ",
+          valid_attachments({"items": [{"kind": "sticker", "url": "https://x/y.webp"}]}) is None)
+проверить("имя стикера не латиницей — отказ",
+          valid_attachments({"items": [{"kind": "sticker", "sid": "Люблю"}]}) is None)
+проверить("стикер с соседом — отказ", valid_attachments({"items": [НАШ, ФОТО]}) is None)
+проверить("два стикера — отказ", valid_attachments({"items": [НАШ, НАШ]}) is None)
+проверить("у фото поля стикера отбрасываются",
+          valid_attachments({"items": [{**ФОТО, "sid": "love", "fx": "love"}]}) == {"items": [ФОТО]})
+v = strip_paid_fx(valid_attachments({"items": [dict(НАШ)]}), False)
+проверить("платный эффект без Плюса снят", v["items"][0] == {"kind": "sticker", "sid": "love"}, str(v))
+v = strip_paid_fx(valid_attachments({"items": [dict(НАШ)]}), True)
+проверить("с Плюсом эффект остаётся", v["items"][0].get("fx") == "love", str(v))
+v = strip_paid_fx(valid_attachments({"items": [dict(СВОЙ)]}), False)
+проверить("бесплатный эффект без Плюса остаётся", v["items"][0].get("fx") == "hello", str(v))
+проверить("пуш стикера", attachments_push_text({"items": [НАШ]}, "ru") == "Стикер"
+          and attachments_push_text({"items": [НАШ]}, "pt") == "Figurinha")
+
 print(f"итог: провалов {len(провалы)}" + (f" — {провалы}" if провалы else ""))
 raise SystemExit(1 if провалы else 0)

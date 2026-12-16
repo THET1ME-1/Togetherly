@@ -217,6 +217,7 @@ class ChatMediaSender {
           case ChatAttachKind.song:
           case ChatAttachKind.place:
           case ChatAttachKind.live:
+          case ChatAttachKind.sticker:
             done[i] = ChatAttachment.fromJson(item['att']);
             if (done[i] == null) dropped[i] = true;
         }

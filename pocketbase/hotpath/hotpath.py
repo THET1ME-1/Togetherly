@@ -66,11 +66,11 @@ import push_cover
 import restore_keys
 from push_texts import пуш
 from chunk_upload import CHUNK, ChunkStore, UploadError
-from chat_attachments import (ВКЛАДКИ, СЧЁТ_ВИДОВ, СЧЁТ_ГОЛОСОВЫХ, СЧЁТ_МЕСЯЦЕВ,
+from chat_attachments import (БЕСПЛАТНЫЕ_ЭФФЕКТЫ, ВКЛАДКИ, СЧЁТ_ВИДОВ, СЧЁТ_ГОЛОСОВЫХ, СЧЁТ_МЕСЯЦЕВ,
                               ФАЙЛЫ_В_ВОСПОМИНАНИЯХ, ФАЙЛ_В_ЧАТЕ,
                               attachments_cover_photo, attachments_media_ids,
-                              attachments_push_text, media_stats_json, tab_kinds,
-                              valid_attachments)
+                              attachments_push_text, media_stats_json, strip_paid_fx,
+                              tab_kinds, valid_attachments)
 from fastapi.responses import (ORJSONResponse, JSONResponse, Response,
                                FileResponse)
 from sqlite_read import FieldsCache, ReadyCache, build_get, build_list, meta_first, serialize
@@ -644,6 +644,16 @@ def _user_has_plus(uid: str) -> bool:
         return bool(row[0]) or float(row[1] or 0) > _now_ms()
     except sqlite3.Error:
         return False
+
+
+async def _платный_эффект_стикера(проверенные: dict, uid: str) -> None:
+    """Стикер с платным эффектом от человека без Плюса уходит картинкой.
+    Плюс спрашиваем, только когда в сообщении есть такой эффект."""
+    платный = any(
+        a.get("kind") == "sticker" and a.get("fx") and a["fx"] not in БЕСПЛАТНЫЕ_ЭФФЕКТЫ
+        for a in проверенные.get("items") or [])
+    if платный:
+        strip_paid_fx(проверенные, await asyncio.to_thread(_user_has_plus, uid))
 
 
 def _lite_user(uid: str) -> tuple[str, frozenset] | None:
@@ -5895,6 +5905,7 @@ async def create_record(col: str, request: Request):
         проверенные = valid_attachments(body["attachments"])
         if проверенные is None:
             return _err(400, "Failed to create record.")
+        await _платный_эффект_стикера(проверенные, uid)
         body["attachments"] = проверенные if проверенные["items"] else None
 
     scope = meta.get("scope", "group")
@@ -6108,6 +6119,7 @@ async def update_record(col: str, rid: str, request: Request):
             проверенные = valid_attachments(body["attachments"])
             if проверенные is None:
                 return _err(400, "Failed to update record.")
+            await _платный_эффект_стикера(проверенные, uid)
             body["attachments"] = проверенные if проверенные["items"] else None
 
     # Страж желаний (перенос wishes_guard.pb.js): не-автор только ставит

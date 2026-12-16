@@ -52,6 +52,8 @@ import '../services/offline/media_file_fetch.dart';
 import '../services/offline/media_view_cache.dart' show ChatMediaCacheManager;
 import '../services/pb_media_service.dart';
 import '../models/chat_attachment.dart';
+import '../models/chat_sticker.dart';
+import '../widgets/chat/sticker_bubble.dart';
 import '../services/chat/chat_attach_flow.dart';
 import '../services/chat/chat_limits.dart';
 import '../services/chat/picked_media.dart';
@@ -1736,6 +1738,8 @@ class _ChatScreenState extends State<ChatScreen> {
       context,
       partnerName: widget.pairData.partnerDisplayName,
       scheme: cs,
+      plus: PlusService.instance.active,
+      onSticker: (s) => _sendSticker(s),
     );
     if (!mounted) return;
     setState(() => _attachOpen = false);
@@ -1755,6 +1759,32 @@ class _ChatScreenState extends State<ChatScreen> {
       case null:
         break;
     }
+  }
+
+  /// Стикер Ту (16.12.2026): эффект на весь экран — с Плюсом или у
+  /// бесплатных; без Плюса платный уходит картинкой, одна строка подсказки.
+  /// Сервер снимает платный эффект сам, решение здесь — только для
+  /// подсказки и для показа у отправителя.
+  Future<void> _sendSticker(ChatStickerInfo s) async {
+    final plays = PlusService.instance.active || !stickerFxNeedsPlus(s.id);
+    final att = ChatAttachment(kind: ChatAttachKind.sticker, sid: s.id, fx: plays ? s.id : '');
+    final reply = _replyingTo;
+    setState(() => _replyingTo = null);
+    final id = await _chat.sendAttachments(
+      groupId: _groupId,
+      senderName: widget.myDisplayName,
+      items: [PendingAttachment(kind: att.kind, att: att)],
+      replyToId: reply?.id,
+      replyToName: reply?.name,
+      replyToText: reply == null ? null : _replyQuoteText(reply),
+    );
+    if (!mounted) return;
+    if (id == null) {
+      _toast(LocaleService.current.chatSendFailed);
+      return;
+    }
+    _jumpToBottom();
+    if (!plays) _toast(trKey('st.tipPlain'));
   }
 
   /// Описать выбранное системным окном и отсеять видео длиннее предела.
@@ -4133,6 +4163,10 @@ class _ChatScreenState extends State<ChatScreen> {
         : msg.attachments
             .where((a) => a.kind == ChatAttachKind.place || a.kind == ChatAttachKind.live)
             .firstOrNull;
+    // Стикер — без пузыря, как крупные эмодзи.
+    final stickerAtt = msg.deleted
+        ? null
+        : msg.attachments.where((a) => a.kind == ChatAttachKind.sticker).firstOrNull;
     // Файл, песня или аудиофайл — своя карточка.
     final fileAtt = msg.deleted
         ? null
@@ -4236,6 +4270,18 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ],
       );
+    } else if (stickerAtt != null) {
+      final meta = _t.textMuted;
+      content = Column(
+        crossAxisAlignment: isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (msg.replyToId != null)
+            Padding(padding: const EdgeInsets.only(bottom: 4), child: _buildReplyQuote(msg, isMine, fg)),
+          ChatStickerBubble(att: stickerAtt),
+          _metaRow(msg, isMine, meta),
+        ],
+      );
     } else if (media.isNotEmpty) {
       content = _buildMediaContent(msg, media, isMine, fg, metaColor);
     } else if (fileAtt != null) {
@@ -4320,7 +4366,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final hasReactions = msg.reactions.isNotEmpty;
 
     final Widget tilted;
-    if (bigEmoji != null) {
+    if (bigEmoji != null || stickerAtt != null) {
       // Крупные эмодзи без пузыря: тот же тап-таргет (двойной тап — реакция,
       // долгий — меню), но без фона/хвоста/наклона.
       tilted = GestureDetector(

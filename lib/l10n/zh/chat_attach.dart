@@ -162,4 +162,12 @@ const Map<String, String> chatAttachZh = {
   'ca.fbPlace': '位置：{title}',
   'ca.fbPlaceBare': '位置',
   'ca.fbLive': '正在共享我的位置',
+  'ca.fbSticker': '贴纸',
+  'st.tabAttach': '附件',
+  'st.tabStickers': '贴纸',
+  'st.new': '新的',
+  'st.all': 'Tu 贴纸',
+  'st.badgeNew': '新',
+  'st.badgePlus': 'Plus',
+  'st.tipPlain': '已作为图片发送：全屏特效属于 Plus',
 };

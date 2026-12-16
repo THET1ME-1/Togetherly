@@ -14,7 +14,13 @@ import re
 
 from push_texts import пуш
 
-ВИДЫ = {"photo", "video", "file", "audio", "song", "place", "live"}
+ВИДЫ = {"photo", "video", "file", "audio", "song", "place", "live", "sticker"}
+# Стикер (16.12.2026): одно вложение на сообщение. `sid` — наш стикер
+# (`love`, `hello`…), у своего пусто и есть `url` картинки; `fx` — эффект на
+# весь экран, с которым ушёл. Эффект без Плюса — только бесплатные
+# (`strip_paid_fx`), телефону не верим.
+БЕСПЛАТНЫЕ_ЭФФЕКТЫ = {"laugh", "hello", "ok", "spoki"}
+_ИМЯ_СТИКЕРА = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 ПЛИТКИ = {"photo", "video"}
 ПЛИТОК_МАКС = 10
 ВСЕГО_МАКС = 20
@@ -24,7 +30,7 @@ from push_texts import пуш
     "kind": "s", "url": "s", "thumb": "s", "blur": "s", "w": "i", "h": "i",
     "ms": "i", "size": "i", "name": "s", "mime": "s", "title": "s", "artist": "s",
     "cover": "s", "link": "s", "preview": "s", "lat": "f", "lng": "f", "addr": "s",
-    "until": "i",
+    "until": "i", "sid": "s", "fx": "s",
 }
 СТРОКА_МАКС = 2000
 РАЗМЫТОЕ_МАКС = 4096
@@ -66,6 +72,17 @@ def _вложение(сырое) -> dict | None:
         for поле in _ФАЙЛОВЫЕ:
             if поле in out and not _НАШ.match(out[поле]):
                 return None
+    if вид == "sticker":
+        # Наш стикер — по имени, свой — по своей картинке; имена — только
+        # латиница: они идут в ключи каталога и в проигрыватель эффекта.
+        for поле in ("sid", "fx"):
+            if поле in out and not _ИМЯ_СТИКЕРА.match(out[поле]):
+                return None
+        if not out.get("sid") and not out.get("url"):
+            return None
+    else:
+        out.pop("sid", None)
+        out.pop("fx", None)
     return out
 
 
@@ -97,6 +114,9 @@ def valid_attachments(сырое) -> dict | None:
         items.append(a)
     if плиток > ПЛИТОК_МАКС or len(items) > ВСЕГО_МАКС:
         return None
+    # Стикер — всегда один и без соседей.
+    if any(a["kind"] == "sticker" for a in items) and len(items) != 1:
+        return None
     out: dict = {"items": items}
     if сырое.get("auto") is True and items:
         out["auto"] = True
@@ -104,6 +124,20 @@ def valid_attachments(сырое) -> dict | None:
     if сырое.get("spoiler") is True and плиток:
         out["spoiler"] = True
     return out
+
+
+def strip_paid_fx(проверенные: dict, есть_плюс: bool) -> dict:
+    """Платный эффект стикера без Плюса снимается: стикер уходит картинкой.
+
+    Бесплатные (`БЕСПЛАТНЫЕ_ЭФФЕКТЫ`) остаются у всех. Правит на месте и
+    отдаёт то же.
+    """
+    if есть_плюс:
+        return проверенные
+    for a in проверенные.get("items") or []:
+        if a.get("kind") == "sticker" and a.get("fx") and a["fx"] not in БЕСПЛАТНЫЕ_ЭФФЕКТЫ:
+            a.pop("fx", None)
+    return проверенные
 
 
 def _список(вложения) -> list:
@@ -146,6 +180,8 @@ def attachments_push_text(вложения, язык: str = "") -> str:
         return пуш("att_place_bare", язык)
     if вид == "live":
         return пуш("att_live", язык)
+    if вид == "sticker":
+        return пуш("att_sticker", язык)
     return ""
 
 

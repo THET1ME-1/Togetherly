@@ -82,6 +82,12 @@ English»). Теперь приложение кладёт код языка в 
         "it": "Condivido dove sono", "pt": "Compartilhando onde estou",
         "zh": "正在共享我的位置", "uk": "Ділюся, де я",
     },
+    # Стикер в чате (16.12.2026).
+    "att_sticker": {
+        "ru": "Стикер", "en": "Sticker", "de": "Sticker", "fr": "Sticker",
+        "es": "Sticker", "it": "Sticker", "pt": "Figurinha", "zh": "贴纸",
+        "uk": "Стікер",
+    },
     # Новое воспоминание: заголовок — имя автора.
     "memory_added": {
         "ru": "Добавил воспоминание", "en": "Added a memory",

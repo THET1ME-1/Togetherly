@@ -178,4 +178,13 @@ const Map<String, Map<String, String>> chatAttachStrings = {
   'ca.fbPlace': {'ru': 'Место: {title}', 'en': 'Place: {title}', 'pt': 'Local: {title}', 'it': 'Luogo: {title}', 'es': 'Lugar: {title}', 'fr': 'Lieu : {title}', 'de': 'Ort: {title}'},
   'ca.fbPlaceBare': {'ru': 'Место', 'en': 'Place', 'pt': 'Local', 'it': 'Luogo', 'es': 'Lugar', 'fr': 'Lieu', 'de': 'Ort'},
   'ca.fbLive': {'ru': 'Делюсь, где я', 'en': 'Sharing where I am', 'pt': 'Compartilhando onde estou', 'it': 'Condivido dove sono', 'es': 'Comparto dónde estoy', 'fr': 'Je partage où je suis', 'de': 'Teile, wo ich bin'},
+  'ca.fbSticker': {'ru': 'Стикер', 'en': 'Sticker', 'pt': 'Figurinha', 'it': 'Sticker', 'es': 'Sticker', 'fr': 'Sticker', 'de': 'Sticker'},
+  // Стикеры Ту (16.12.2026): вкладка листа скрепки.
+  'st.tabAttach': {'ru': 'Вложения', 'en': 'Attachments', 'pt': 'Anexos', 'it': 'Allegati', 'es': 'Adjuntos', 'fr': 'Pièces jointes', 'de': 'Anhänge'},
+  'st.tabStickers': {'ru': 'Стикеры', 'en': 'Stickers', 'pt': 'Figurinhas', 'it': 'Sticker', 'es': 'Stickers', 'fr': 'Stickers', 'de': 'Sticker'},
+  'st.new': {'ru': 'Новые', 'en': 'New', 'pt': 'Novas', 'it': 'Nuovi', 'es': 'Nuevos', 'fr': 'Nouveaux', 'de': 'Neu'},
+  'st.all': {'ru': 'Стикеры Ту', 'en': 'Tu stickers', 'pt': 'Figurinhas do Tu', 'it': 'Sticker di Tu', 'es': 'Stickers de Tu', 'fr': 'Stickers de Tu', 'de': 'Tu-Sticker'},
+  'st.badgeNew': {'ru': 'Новый', 'en': 'New', 'pt': 'Nova', 'it': 'Nuovo', 'es': 'Nuevo', 'fr': 'Nouveau', 'de': 'Neu'},
+  'st.badgePlus': {'ru': 'Плюс', 'en': 'Plus', 'pt': 'Plus', 'it': 'Plus', 'es': 'Plus', 'fr': 'Plus', 'de': 'Plus'},
+  'st.tipPlain': {'ru': 'Стикер ушёл картинкой: эффект на весь экран — в Плюсе', 'en': 'Sent as a picture: the full-screen effect is in Plus', 'pt': 'Foi como imagem: o efeito em tela cheia é do Plus', 'it': 'Inviato come immagine: l’effetto a schermo intero è in Plus', 'es': 'Se envió como imagen: el efecto a pantalla completa es de Plus', 'fr': 'Envoyé en image : l’effet plein écran est dans Plus', 'de': 'Als Bild gesendet: der Vollbild-Effekt gehört zu Plus'},
 };

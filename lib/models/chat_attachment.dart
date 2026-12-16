@@ -7,7 +7,7 @@ import '../dict_strings.dart' show trKey;
 /// Все вложения сообщения лежат в колонке `chat_messages.attachments`
 /// объектом `{items: [...], auto: bool}`. Альбом — одно сообщение со списком,
 /// поэтому на него работают ответ, реакции, закрепление и «к утру».
-enum ChatAttachKind { photo, video, file, audio, song, place, live }
+enum ChatAttachKind { photo, video, file, audio, song, place, live, sticker }
 
 /// Видов, которые встают в альбом плитками.
 const Set<ChatAttachKind> kVisualKinds = {ChatAttachKind.photo, ChatAttachKind.video};
@@ -36,6 +36,8 @@ class ChatAttachment {
     this.lng = 0,
     this.addr = '',
     this.until = 0,
+    this.sid = '',
+    this.fx = '',
   });
 
   final ChatAttachKind kind;
@@ -85,6 +87,14 @@ class ChatAttachment {
   /// Живое место: до какого момента (epoch-ms) делится.
   final int until;
 
+  /// Стикер (16.12.2026): наш стикер по имени (`love`, `hello`…); у своего
+  /// пусто, картинка — в [url].
+  final String sid;
+
+  /// Стикер: эффект на весь экран, с которым ушёл (пусто — картинкой).
+  /// Платный без Плюса сервер снимает сам.
+  final String fx;
+
   bool get isVisual => kVisualKinds.contains(kind);
 
   /// Ширина к высоте; без размеров — квадрат.
@@ -113,6 +123,8 @@ class ChatAttachment {
         lng: lng,
         addr: addr,
         until: until ?? this.until,
+        sid: sid,
+        fx: fx,
       );
 
   /// Пустые поля не пишем: сообщение уходит в пуш и в канал пары, лишние
@@ -137,6 +149,8 @@ class ChatAttachment {
         if (lng != 0) 'lng': lng,
         if (addr.isNotEmpty) 'addr': addr,
         if (until > 0) 'until': until,
+        if (sid.isNotEmpty) 'sid': sid,
+        if (fx.isNotEmpty) 'fx': fx,
       };
 
   /// null — вид незнакомый (запись от будущей сборки) или мусор.
@@ -169,6 +183,8 @@ class ChatAttachment {
       lng: d('lng'),
       addr: s('addr'),
       until: i('until'),
+      sid: s('sid'),
+      fx: s('fx'),
     );
   }
 }
@@ -270,5 +286,7 @@ String attachmentsFallbackText(List<ChatAttachment> items) {
           : trKey('ca.fbPlace').replaceAll('{title}', a.title);
     case ChatAttachKind.live:
       return trKey('ca.fbLive');
+    case ChatAttachKind.sticker:
+      return trKey('ca.fbSticker');
   }
 }
