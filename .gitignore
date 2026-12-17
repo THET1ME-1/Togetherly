@@ -116,3 +116,6 @@ scratchpad/
 # Собранные бинари кастомной сборки PocketBase: 34 МБ на каждую, в репозиторий
 # им нельзя. Сборка описана в pocketbase/pb-cgo/README.md.
 pocketbase/pb-cgo/pocketbase-cgo*
+
+# Снимок цен Play на время распродажи
+tools/plus_sale_snapshot*.json

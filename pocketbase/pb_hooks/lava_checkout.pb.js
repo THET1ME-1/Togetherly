@@ -498,17 +498,33 @@ routerAdd("GET", "/api/lava/gift", (e) => {
     }
   }
 
+  // Распродажа правкой цены основного тарифа: тогда скидку получает и тот, кто
+  // платит по ссылке на витрину. Прежняя цена после правки нигде у lava не
+  // видна, поэтому её называет окружение: `LAVA_PLUS_LIST_PRICES` =
+  // {"RUB":900,"EUR":10,"USD":10}. Пусто — распродажи нет.
+  let listPrice = 0;
+  try {
+    const listed = JSON.parse($os.getenv("LAVA_PLUS_LIST_PRICES") || "{}");
+    listPrice = Number((listed && listed[currency]) || 0);
+  } catch (err) {
+    $app.logger().warn("lava/gift: LAVA_PLUS_LIST_PRICES не разобрать", "err", String(err));
+  }
+  const full = listPrice > base ? listPrice : base;
+
   // Скидка считается по ценам тарифов, а при промокоде берётся из окружения:
   // сколько снимет код, до создания счёта не знает никто.
   const discountOf = (special, promoCode, percentEnv) => {
-    if (special && base && special < base) {
-      return { price: special, percent: Math.round((1 - special / base) * 100) };
+    if (special && full && special < full) {
+      return { price: special, percent: Math.round((1 - special / full) * 100) };
     }
     if (promoCode) {
       const p = Math.round(Number($os.getenv(percentEnv) || 0));
       if (p > 0 && p < 100 && base) {
         return { price: Math.round(base * (100 - p)) / 100, percent: p };
       }
+    }
+    if (base && full > base) {
+      return { price: base, percent: Math.round((1 - base / full) * 100) };
     }
     return { price: base, percent: 0 };
   };
@@ -525,13 +541,13 @@ routerAdd("GET", "/api/lava/gift", (e) => {
     currency: currency,
     // Подарок.
     price: price,
-    basePrice: base,
+    basePrice: full,
     discount: discount > 0 && discount < 100 ? discount : 0,
     // Обычная покупка Togetherly+ в той же валюте. Отсюда витрина берёт сумму
     // на кнопку «Купить»: в сборках с сайта магазина нет, и до этого цену
     // человек узнавал только на странице оплаты.
     plusPrice: saleDeal.price,
-    plusBasePrice: base,
+    plusBasePrice: full,
     plusDiscount: saleDeal.percent > 0 && saleDeal.percent < 100
       ? saleDeal.percent : 0,
   });
