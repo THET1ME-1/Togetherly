@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/THET1ME-1/togetherly?style=for-the-badge&label=release&color=E75480)](https://github.com/THET1ME-1/togetherly/releases/latest)
 [![Users](https://img.shields.io/endpoint?url=https%3A%2F%2Ftogetherly-badge.badzoff.workers.dev%2Fbadge&style=for-the-badge)](https://github.com/THET1ME-1/togetherly/releases/latest)
-[![License](https://img.shields.io/github/license/THET1ME-1/togetherly?style=for-the-badge&color=8E4657)](LICENSE)
+[![License](https://img.shields.io/badge/license-all%20rights%20reserved-8E4657?style=for-the-badge)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/THET1ME-1/togetherly?style=for-the-badge&color=E75480)](https://github.com/THET1ME-1/togetherly/stargazers)
 [![Platform](https://img.shields.io/badge/Android_·_iOS-1F1B24?style=for-the-badge)](https://github.com/THET1ME-1/togetherly/releases/latest)
 
@@ -65,20 +65,13 @@ Signing fingerprint (SHA-256) to verify the APK:
 ### Built with
 Flutter (Material 3) · Dart · self-hosted **PocketBase** (auth / data / media) · **Centrifugo** (realtime) · offline-first sync · Android & iOS.
 
-### Build from source
-```bash
-flutter pub get
-# runs against the author's backend by default; point it at your own:
-flutter run \
-  --dart-define=PB_URL=https://your-pocketbase.example.com \
-  --dart-define=CENTRIFUGO_WS=wss://your-pocketbase.example.com:8443/connection/websocket
-```
-No project keys ship in the repo — config files are `*.example` templates you fill in.
-Full guide: **[CONTRIBUTING.md](CONTRIBUTING.md)**. Security issues → **[SECURITY.md](SECURITY.md)**.
+Security issues → **[SECURITY.md](SECURITY.md)**.
 
 ### License
-[GPL-3.0](LICENSE) — free software with copyleft: any fork/derivative, when distributed,
-must stay open under the same license. The app is free to use; source © THET1ME-1.
+© THET1ME-1, all rights reserved. The source is published for reference only: copying,
+building, redistributing or connecting your own builds to the Togetherly servers requires
+written permission. Versions published before 17 December 2026 stay under GPL-3.0.
+Full text: **[LICENSE](LICENSE)**. The app itself is free to use.
 
 ---
 
@@ -117,20 +110,13 @@ One-tap: `obtainium://add/https://github.com/THET1ME-1/togetherly`
 ### На чём сделано
 Flutter (Material 3) · Dart · самохост **PocketBase** (авторизация / данные / медиа) · **Centrifugo** (realtime) · offline-first синхронизация · Android и iOS.
 
-### Сборка из исходников
-```bash
-flutter pub get
-# по умолчанию цепляется к бэкенду автора; наведи на свой:
-flutter run \
-  --dart-define=PB_URL=https://твой-pocketbase.example.com \
-  --dart-define=CENTRIFUGO_WS=wss://твой-pocketbase.example.com:8443/connection/websocket
-```
-Ключей проекта в репозитории нет — конфиги идут `*.example`-шаблонами, подставь свои.
-Полный гайд: **[CONTRIBUTING.md](CONTRIBUTING.md)**. Про уязвимости — **[SECURITY.md](SECURITY.md)**.
+Про уязвимости — **[SECURITY.md](SECURITY.md)**.
 
 ### Лицензия
-[GPL-3.0](LICENSE) — свободное ПО с копилефтом: любой форк/производная при распространении
-остаётся открытым под той же лицензией. Приложение бесплатное; исходники © THET1ME-1.
+© THET1ME-1, все права защищены. Код открыт только для ознакомления: копировать,
+собирать, распространять и подключать свои сборки к серверам Togetherly можно только с
+письменного разрешения. Версии, опубликованные до 17 декабря 2026 года, остаются под GPL-3.0.
+Полный текст — **[LICENSE](LICENSE)**. Само приложение бесплатное.
 
 ---
 
