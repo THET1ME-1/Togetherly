@@ -43,6 +43,8 @@ routerAdd("POST", "/api/restore-key/login-options", (e) => {
 });
 
 routerAdd("POST", "/api/restore-key/login", (e) => {
+  // Подпись входа: запрет без подписи (auth_sign.js).
+  require(`${__hooks}/auth_sign.js`).gate(e);
   const rk = require(`${__hooks}/restore_key.js`);
   const body = e.requestInfo().body || {};
   const r = rk.call("login-finish", { response: String(body.response || "") });

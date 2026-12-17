@@ -130,6 +130,11 @@ object NotifNet {
             conn.setRequestProperty("User-Agent", "Togetherly-Android-Notif")
             if (token != null) conn.setRequestProperty("Authorization", token)
             val bytes = json?.toString()?.toByteArray(Charsets.UTF_8)
+            // Подпись входа (AuthSign): вход ключом восстановления идёт отсюда.
+            AuthSign.headers(
+                com.togetherly.love.BuildConfig.TG_SIGN_KEY, method, URL(url).path, bytes ?: ByteArray(0), token ?: "",
+                "${com.togetherly.love.BuildConfig.VERSION_NAME}+${com.togetherly.love.BuildConfig.VERSION_CODE} native",
+            ).forEach { (k, v) -> conn.setRequestProperty(k, v) }
             if (bytes != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")

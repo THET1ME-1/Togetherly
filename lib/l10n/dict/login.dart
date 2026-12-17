@@ -268,6 +268,16 @@ const Map<String, Map<String, String>> loginStrings = {
     'fr': 'Pas d’internet. Vérifie ta connexion.',
     'de': 'Kein Internet. Prüfe deine Verbindung.',
   },
+  // Сервер не принял вход без подписи сборки (426, auth_sign.js).
+  'authUpdateRequired': {
+    'ru': 'Обновите Togetherly, чтобы войти',
+    'en': 'Update Togetherly to sign in',
+    'pt': 'Atualize o Togetherly para entrar',
+    'it': 'Aggiorna Togetherly per accedere',
+    'es': 'Actualiza Togetherly para iniciar sesión',
+    'fr': 'Mettez à jour Togetherly pour vous connecter',
+    'de': 'Aktualisiere Togetherly, um dich anzumelden',
+  },
   'serverSlowRetry': {
     'ru': 'Сервер не успел ответить. Попробуйте ещё раз.',
     'en': "The server didn't answer in time. Try again.",

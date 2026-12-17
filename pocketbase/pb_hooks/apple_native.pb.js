@@ -20,6 +20,8 @@
 /// значит те, кто раньше входил через веб, попадают в свои прежние аккаунты, а
 /// не заводят вторые.
 routerAdd("POST", "/api/apple/native", (e) => {
+  // Подпись входа: запрет без подписи — до создания учётки (auth_sign.js).
+  require(`${__hooks}/auth_sign.js`).gate(e);
   const body = e.requestInfo().body || {};
   const idToken = String(body.identityToken || "").trim();
   const nonce = String(body.nonce || "");

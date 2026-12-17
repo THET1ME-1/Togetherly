@@ -236,6 +236,7 @@ class _SetupScreenState extends State<SetupScreen>
       AuthFailure.serverDown => trKey('serverSlowRetry'),
       AuthFailure.tooManyAttempts => s.tooManyAttempts,
       AuthFailure.providerPageFailed => s.providerPageFailed,
+      AuthFailure.updateRequired => trKey('authUpdateRequired'),
       _ => s.googleLoginError(e.toString()),
     };
   }
@@ -380,6 +381,8 @@ class _SetupScreenState extends State<SetupScreen>
             _showError(s.providerPageFailed);
           case AuthFailure.providerUnreachable:
             _showError(s.providerUnreachable);
+          case AuthFailure.updateRequired:
+            _showError(trKey('authUpdateRequired'));
           case AuthFailure.unknown:
             _showError(s.registrationError(e.toString()));
         }

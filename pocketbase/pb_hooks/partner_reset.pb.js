@@ -344,6 +344,8 @@ routerAdd("POST", "/api/auth/partner-reset/verify", (e) => {
 
 /// Новый пароль по пропуску. Ответ — как у входа: токен и запись.
 routerAdd("POST", "/api/auth/partner-reset/complete", (e) => {
+  // Подпись входа: этот маршрут выдаёт сессию без входа (auth_sign.js).
+  require(`${__hooks}/auth_sign.js`).gate(e);
   const rule = require(`${__hooks}/partner_reset.js`);
   const store = $app.store();
   let body = {};

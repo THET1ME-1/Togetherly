@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -14,6 +15,20 @@ val keyProperties = Properties()
 if (keyPropertiesFile.exists()) {
     keyProperties.load(FileInputStream(keyPropertiesFile))
 }
+
+// --dart-define сборки (Flutter передаёт их списком base64 «ИМЯ=значение»):
+// ключ подписи входа нужен и нативному коду (AuthSign.kt, вход ключом
+// восстановления без Flutter). Без ключа — пустая строка, подписи нет.
+val dartDefines: Map<String, String> = (project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.mapNotNull { runCatching { String(Base64.getDecoder().decode(it)) }.getOrNull() }
+    ?.mapNotNull { s ->
+        val eq = s.indexOf('=')
+        if (eq > 0) s.substring(0, eq) to s.substring(eq + 1) else null
+    }
+    ?.toMap()
+    ?: emptyMap()
+val tgSignKey = (dartDefines["TG_SIGN_KEY"] ?: "").filter { it.isLetterOrDigit() }
 
 android {
     namespace = "com.togetherly.love"
@@ -69,6 +84,11 @@ android {
         versionName = flutter.versionName
         // Тесты натива на эмуляторе CI (android-sound-clip.yml)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "TG_SIGN_KEY", "\"$tgSignKey\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

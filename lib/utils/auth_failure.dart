@@ -50,6 +50,10 @@ enum AuthFailure {
   /// (жалоба 18.08.2026).
   providerUnreachable,
 
+  /// Сервер не принял вход без подписи сборки (426, подпись входа шаг 2,
+  /// `pocketbase/pb_hooks/auth_sign.js`): сборка старая или не наша.
+  updateRequired,
+
   /// Причина не опознана — только в этом случае показываем подробности.
   unknown;
 
@@ -74,6 +78,7 @@ enum AuthFailure {
 
       final code = error.statusCode;
       if (code == 429) return tooManyAttempts;
+      if (code == 426) return updateRequired;
       if (code >= 500) return serverDown;
       if (code == 400 || code == 403) {
         if (_saysEmailTaken(error)) return emailTaken;

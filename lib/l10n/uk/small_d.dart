@@ -118,6 +118,7 @@ const Map<String, String> smallDUk = {
   'serverBlockedChip': 'Мережа не пускає до сервера · увімкніть VPN',
   'noInternet': 'Немає інтернету. Перевірте підключення.',
   'serverSlowRetry': 'Сервер не встиг відповісти. Спробуйте ще раз.',
+  'authUpdateRequired': 'Оновіть Togetherly, щоб увійти',
   'googleNotResponding': 'Google не відповідає. Перевірте інтернет.',
 
   // moods

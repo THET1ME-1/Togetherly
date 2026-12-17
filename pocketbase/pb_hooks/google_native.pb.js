@@ -18,6 +18,8 @@
 /// тот же `sub` (веб-клиент один проект), значит прежние аккаунты находятся.
 /// Связки нет — по почте: Google отдаёт её только подтверждённой.
 routerAdd("POST", "/api/google/native", (e) => {
+  // Подпись входа: запрет без подписи — до создания учётки (auth_sign.js).
+  require(`${__hooks}/auth_sign.js`).gate(e);
   const body = e.requestInfo().body || {};
   const idToken = String(body.idToken || "").trim();
 

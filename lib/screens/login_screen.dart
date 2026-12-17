@@ -309,6 +309,7 @@ class _LoginScreenState extends State<LoginScreen> {
       AuthFailure.providerPageFailed => s.providerPageFailed,
       AuthFailure.providerUnreachable => s.providerUnreachable,
       AuthFailure.badCredentials || AuthFailure.emailTaken => s.wrongPassword,
+      AuthFailure.updateRequired => trKey('authUpdateRequired'),
       AuthFailure.unknown => s.loginError(e.toString()),
     };
   }

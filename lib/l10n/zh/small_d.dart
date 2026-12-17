@@ -110,6 +110,7 @@ const Map<String, String> smallDZh = {
   'serverBlockedChip': '网络屏蔽了服务器 · 请打开 VPN',
   'noInternet': '没有网络，请检查连接。',
   'serverSlowRetry': '服务器没有及时响应，请再试一次。',
+  'authUpdateRequired': '请更新 Togetherly 后登录',
   'googleNotResponding': 'Google 没有响应，请检查网络。',
 
   // moods
