@@ -142,7 +142,8 @@ jobs:
         # IconData собирается на ходу. Flutter такое дерево иконок урезать не
         # умеет и падает «Avoid non-constant invocations of IconData». Расплата —
         # полный MaterialIcons в сборке, +1,5 МБ.
-        run: flutter build apk --release --split-per-abi --no-tree-shake-icons --dart-define=STORE=github
+        # TG_SIGN_KEY — ключ подписи входа (lib/services/network/auth_signer.dart).
+        run: flutter build apk --release --split-per-abi --no-tree-shake-icons --dart-define=STORE=github --dart-define=TG_SIGN_KEY=${{ secrets.TG_SIGN_KEY }}
 
       # Карта R8 — в закрытый артефакт прогона (не в релиз): по ней считается
       # доля переименованных классов (Play требует больше 25%, TOG-118) и
@@ -376,7 +377,7 @@ jobs:
 
       - name: Build AAB
         # См. комментарий у сборки APK: динамический IconData ломает tree-shaking.
-        run: flutter build appbundle --release --no-tree-shake-icons
+        run: flutter build appbundle --release --no-tree-shake-icons --dart-define=TG_SIGN_KEY=${{ secrets.TG_SIGN_KEY }}
 
       - name: Publish to Google Play (production)
         uses: r0adkll/upload-google-play@v1
@@ -493,7 +494,7 @@ jobs:
           echo "code=${LINE##*+}" >> "$GITHUB_OUTPUT"
 
       - name: Build RuStore APK
-        run: flutter build apk --release --no-tree-shake-icons --dart-define=STORE=rustore
+        run: flutter build apk --release --no-tree-shake-icons --dart-define=STORE=rustore --dart-define=TG_SIGN_KEY=${{ secrets.TG_SIGN_KEY }}
 
       - name: Stage APK
         id: stage
@@ -694,6 +695,7 @@ jobs:
           flutter build ipa --release \
             --no-tree-shake-icons \
             --dart-define=STORE=github \
+            --dart-define=TG_SIGN_KEY=${{ secrets.TG_SIGN_KEY }} \
             --build-number="$NEW" \
             --export-options-plist="$HOME/export_options.plist"
 

@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pocketbase/pocketbase.dart';
+import 'network/auth_signer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'centrifugo_service.dart';
@@ -67,9 +72,36 @@ class PocketBaseService {
     // каждый начинает с TLS-рукопожатия — при запуске их десятки, и они
     // занимали главный поток Android, а с ним сигнал кадра (29.11.2026).
     // Клиент живёт всё время работы приложения, `close()` не нужен.
-    _pb = PocketBase(baseUrl, authStore: authStore, reuseHTTPClient: true);
+    //
+    // Входы подписываются ключом сборки (шаг 1 подписи входа, 17.12.2026):
+    // сервер пока только считает, кто входит без подписи.
+    final signer = kAuthSignKey.isEmpty ? null : AuthSigner(kAuthSignKey);
+    final build = await _buildLabel();
+    _pb = PocketBase(
+      baseUrl,
+      authStore: authStore,
+      reuseHTTPClient: true,
+      httpClientFactory: () => SignedHttpClient(
+        http.Client(),
+        signer,
+        build: build,
+        platform: !kIsWeb && Platform.isIOS ? 'ios' : 'android',
+      ),
+    );
     _initialized = true;
     debugPrint('PocketBaseService: init, авторизован=$isLoggedIn');
+  }
+
+  /// «1.46.3+291 github» для заголовка X-TG-Build: сервер видит, сколько
+  /// людей уже на подписывающей сборке.
+  static Future<String> _buildLabel() async {
+    const store = String.fromEnvironment('STORE', defaultValue: 'play');
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return '${info.version}+${info.buildNumber} $store';
+    } catch (_) {
+      return '? $store';
+    }
   }
 
   /// Подставить клиент в тесте: сервер отвечает заглушкой.

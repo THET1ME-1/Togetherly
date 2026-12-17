@@ -87,7 +87,7 @@ jobs:
         # Flutter такое дерево иконок урезать не умеет и падает «Avoid
         # non-constant invocations of IconData» — сборка Android на этом уже
         # споткнулась 29 июля.
-        run: flutter build ios --release --no-codesign --no-tree-shake-icons --dart-define=STORE=github
+        run: flutter build ios --release --no-codesign --no-tree-shake-icons --dart-define=STORE=github --dart-define=TG_SIGN_KEY=${{ secrets.TG_SIGN_KEY }}
 
       - name: Package unsigned IPA
         run: |
