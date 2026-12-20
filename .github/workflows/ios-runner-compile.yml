@@ -16,6 +16,7 @@ on:
       - 'ios/TogetherlyNotificationContent/**'
       - 'ios/Runner.xcodeproj/**'
       - 'tool/notif_cover_check/**'
+      - 'tool/widget_refresh_check/**'
       - 'test/fixtures/push_cover_cases.json'
       - 'ios/Podfile'
       # Своя копия плагина браузера: её Swift тоже собирается только здесь
@@ -173,3 +174,12 @@ jobs:
           set -euo pipefail
           swiftc ios/TogetherlyNotificationService/Cover.swift tool/notif_cover_check/main.swift -o /tmp/cover_check
           /tmp/cover_check test/fixtures/push_cover_cases.json
+
+      - name: План таймлайна виджетов (полночи заранее)
+        run: |
+          set -euo pipefail
+          sed -n '/MARK: refresh-plan begin/,/MARK: refresh-plan end/p' ios/TogetherlyWidget/TogetherlyWidgetBundle.swift > /tmp/refresh_plan.swift
+          printf 'import Foundation\n' | cat - /tmp/refresh_plan.swift > /tmp/refresh_plan_f.swift
+          grep -q 'func widgetRefreshPlan' /tmp/refresh_plan_f.swift
+          swiftc /tmp/refresh_plan_f.swift tool/widget_refresh_check/main.swift -o /tmp/refresh_check
+          /tmp/refresh_check

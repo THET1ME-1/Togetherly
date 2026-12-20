@@ -132,25 +132,39 @@ struct RefreshProvider: TimelineProvider {
         if !context.isPreview {
             WidgetPresence.mark()
         }
-        let now = Date()
-        var entries: [SimpleEntry] = []
-        // Обновляемся каждые 15 минут в течение часа, затем система запросит ещё.
-        for offset in stride(from: 0, through: 45, by: 15) {
-            if let d = Calendar.current.date(byAdding: .minute, value: offset, to: now) {
-                entries.append(SimpleEntry(date: d))
-            }
-        }
-        // Полночь внутри этого часа получает свою запись: счётчики дней должны
-        // сменить число ровно в 00:00, а не на следующей четверти часа.
-        let cal = Calendar.current
-        if let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)),
-           let last = entries.last?.date, midnight > now, midnight < last {
-            entries.append(SimpleEntry(date: midnight))
-            entries.sort { $0.date < $1.date }
-        }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        let plan = widgetRefreshPlan(now: Date(), calendar: Calendar.current)
+        let entries = plan.dates.map { SimpleEntry(date: $0) }
+        completion(Timeline(entries: entries, policy: .after(plan.reloadAt)))
     }
 }
+
+// MARK: refresh-plan begin
+/// Точки таймлайна всех виджетов и время, когда просить новый.
+///
+/// Четыре точки ближайшего часа держат свежими часы и минуты. Полночи на три
+/// дня вперёд заложены сразу: новый таймлайн iPhone просит, когда захочет сам,
+/// и, экономя заряд, тянет часами. Пока таймлайн кончался через час, число
+/// «дней вместе» оставалось вчерашним до открытия приложения (письмо
+/// 20.12.2026, iPhone, 1.46.1). Просим новый, как и раньше, через 45 минут.
+func widgetRefreshPlan(now: Date, calendar: Calendar) -> (dates: [Date], reloadAt: Date) {
+    var dates: [Date] = []
+    for offset in stride(from: 0, through: 45, by: 15) {
+        if let d = calendar.date(byAdding: .minute, value: offset, to: now) {
+            dates.append(d)
+        }
+    }
+    let reloadAt = dates.last ?? now
+    let today = calendar.startOfDay(for: now)
+    for day in 1...3 {
+        if let midnight = calendar.date(byAdding: .day, value: day, to: today),
+           !dates.contains(midnight) {
+            dates.append(midnight)
+        }
+    }
+    dates.sort()
+    return (dates, reloadAt)
+}
+// MARK: refresh-plan end
 
 // MARK: - Фон карточки (совместимо с iOS 14–17+)
 
