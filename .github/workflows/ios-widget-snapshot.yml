@@ -108,8 +108,10 @@ jobs:
           mkdir -p /tmp/out
           cp "$DATA/Documents/"*.png /tmp/out/ 2>/dev/null || echo "снимков НЕТ"
           cp /tmp/harness.log /tmp/fixtures/* /tmp/out/
+          # Итог читаем из файла: консоль симулятора теряет последние строки.
+          cp "$DATA/Documents/result.log" /tmp/out/ && cat /tmp/out/result.log
           ls -la /tmp/out
-          grep -q "ИТОГ: ВСЁ ВЕРНО" /tmp/harness.log
+          grep -q "ИТОГ: ВСЁ ВЕРНО" /tmp/out/result.log
 
       - name: Снимки
         if: always()

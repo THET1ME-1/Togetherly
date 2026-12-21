@@ -16,6 +16,17 @@ import ImageIO
 //              обязан стоять первый кадр (красный), а не синее фото.
 // Итог печатается строками «ИТОГ: …», код выхода 0 только если оба верны.
 
+
+/// Строка отчёта: в консоль и в файл. Консоль симулятора теряет хвост, когда
+/// программа выходит сразу после печати (22.12.2026: пропали итоги закрытого
+/// замка), поэтому решает файл.
+func say(_ line: String) {
+    print(line)
+    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("result.log")
+    let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+}
+
 @main
 struct SnapshotHarness: App {
     init() {
@@ -52,12 +63,12 @@ struct SnapshotHarness: App {
         let r = ImageRenderer(content: view)
         r.scale = 3
         guard let img = r.uiImage, let png = img.pngData() else {
-            print("ИТОГ: \(name) — ImageRenderer не дал картинку")
+            say("ИТОГ: \(name) — ImageRenderer не дал картинку")
             return nil
         }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try? png.write(to: docs.appendingPathComponent("\(name).png"))
-        print("записан \(name).png \(Int(img.size.width))×\(Int(img.size.height))")
+        say("записан \(name).png \(Int(img.size.width))×\(Int(img.size.height))")
         return img
     }
 
@@ -95,7 +106,7 @@ struct SnapshotHarness: App {
             let p = ImageRenderer(content: view).uiImage.flatMap { color($0, 0.04, 0.04) }
             let shown = p.map { $0.1 > 150 && $0.0 < 110 && $0.2 < 130 } ?? false
             let right = shown != closed
-            print("ИТОГ: \(name) — \(shown ? "содержимое" : "заставка") \(right ? "верно" : "НЕВЕРНО") \(String(describing: p))")
+            say("ИТОГ: \(name) — \(shown ? "содержимое" : "заставка") \(right ? "верно" : "НЕВЕРНО") \(String(describing: p))")
             ok = ok && right
         }
         // Снимки для глаз: три размера, светлая тема «Новый год» и цвета по умолчанию
@@ -129,9 +140,9 @@ struct SnapshotHarness: App {
         let control = render("control")
         // точка моей половины в стороне от подписей и аватарки: у левого края
         let c0 = control.flatMap { color($0, 0.06, 0.6) }
-        print("control: точка моей половины \(String(describing: c0))")
+        say("control: точка моей половины \(String(describing: c0))")
         let blue = c0.map { $0.2 > 120 && $0.0 < 120 } ?? false
-        print("ИТОГ: control — \(blue ? "синее фото на месте" : "фото НЕ видно")")
+        say("ИТОГ: control — \(blue ? "синее фото на месте" : "фото НЕ видно")")
         ok = ok && blue
 
         // ── живое фото: первый кадр поверх фото ──
@@ -141,20 +152,20 @@ struct SnapshotHarness: App {
         AppGroup.defaults?.set(manifest, forKey: LiveSheet.keyManifest)
 
         let frame = LiveSheet.firstFrame(Store())
-        print("первый кадр: \(frame.map { "\(Int($0.size.width))×\(Int($0.size.height))" } ?? "НЕ прочитан (WebP?)")")
+        say("первый кадр: \(frame.map { "\(Int($0.size.width))×\(Int($0.size.height))" } ?? "НЕ прочитан (WebP?)")")
         let f0 = frame.flatMap { color($0, 0.5, 0.8) }
-        print("первый кадр, цвет: \(String(describing: f0))")
+        say("первый кадр, цвет: \(String(describing: f0))")
 
         let live = render("live")
         let l0 = live.flatMap { color($0, 0.06, 0.6) }
-        print("live: точка моей половины \(String(describing: l0))")
+        say("live: точка моей половины \(String(describing: l0))")
         let red = l0.map { $0.0 > 150 && $0.2 < 110 } ?? false
-        print("ИТОГ: live — \(red ? "первый кадр на месте" : "первого кадра НЕТ")")
+        say("ИТОГ: live — \(red ? "первый кадр на месте" : "первого кадра НЕТ")")
         ok = ok && red && frame != nil
 
         ok = locks() && ok
 
-        print("ИТОГ: \(ok ? "ВСЁ ВЕРНО" : "ЕСТЬ ОШИБКИ")")
+        say("ИТОГ: \(ok ? "ВСЁ ВЕРНО" : "ЕСТЬ ОШИБКИ")")
         exit(ok ? 0 : 1)
     }
 }
