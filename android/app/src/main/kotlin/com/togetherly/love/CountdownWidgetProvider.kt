@@ -4,11 +4,9 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Bundle
 import android.util.TypedValue
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
-import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
  * Виджет «До встречи» — обратный отсчёт до ближайшего события пары.
@@ -22,31 +20,13 @@ import es.antonborri.home_widget.HomeWidgetProvider
  * `lib/models/countdown_widget.dart`. Пока приходили готовые числа, их писал
  * только экран «Виджеты», и виджет застывал (обращение 197).
  */
-open class CountdownWidgetProvider : HomeWidgetProvider() {
+open class CountdownWidgetProvider : PlusWidgetProvider() {
 
     protected open val forcedLayout: Int? = null
 
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { id -> render(context, appWidgetManager, id, widgetData) }
-    }
+    override fun lockTitle(context: Context) = WidgetText.get(context, "lock_countdown", "До встречи")
 
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle,
-    ) {
-        val data = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
-        render(context, appWidgetManager, appWidgetId, data)
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-    }
-
-    private fun render(
+    override fun render(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,

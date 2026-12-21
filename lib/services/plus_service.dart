@@ -99,6 +99,20 @@ class PlusService extends ChangeNotifier {
     return uid.isNotEmpty && uid == _knownUid;
   }
 
+  /// Сказал ли это сам сервер в нынешнем запуске, а не копия на диске.
+  ///
+  /// Копия отстаёт от покупки на сайте, поэтому то, что закрывает уже
+  /// открытое (платные виджеты на рабочем столе, `WidgetPlusGate`), ждёт
+  /// именно ответа сервера: заплативший без сети остаётся при своём.
+  bool get confirmed => known && _confirmedUid == _knownUid;
+  String _confirmedUid = '';
+
+  void _confirm(String uid) {
+    if (_confirmedUid == uid) return;
+    _confirmedUid = uid;
+    notifyListeners();
+  }
+
   /// Покупка идёт через биллинг магазина, а не по ссылке на lava.top.
   ///
   /// Google Play — товар `togetherly_plus` со способом покупки `lifetime`
@@ -216,12 +230,18 @@ class PlusService extends ChangeNotifier {
             .timeout(const Duration(seconds: 8));
         final fresh = rec.data['plus'];
         final trial = rec.data['plus_trial_until'];
-        setTrialUntil(trial is num ? trial.toInt() : 0);
+        // Сперва покупка, потом срок недели: иначе купивший в последний день
+        // недели на миг оказался бы закрыт.
         _setActive(fresh == true || fresh == 1);
+        setTrialUntil(trial is num ? trial.toInt() : 0);
+        _confirm(uid);
         return;
       } catch (e) {
         debugPrint('PlusService.refresh: сервер недоступен ($e), берём кэш');
       }
+      // Ответ для этого аккаунта уже есть — копия профиля старее его: по ней
+      // купивший на сайте без сети терял бы Togetherly+.
+      if (known) return;
       final profile = PbAuthService().currentProfile();
       final value = profile?['plus'];
       _setActive(value == true || value == 1);

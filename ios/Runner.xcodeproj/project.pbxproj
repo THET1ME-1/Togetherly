@@ -33,6 +33,7 @@
 		FE000000000000000000D013 /* MissWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE000000000000000000A013 /* MissWidget.swift */; };
 		FE000000000000000000D014 /* MoodTilesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE000000000000000000A014 /* MoodTilesWidget.swift */; };
 		FE000000000000000000D015 /* CountdownWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE000000000000000000A015 /* CountdownWidget.swift */; };
+		FE000000000000000000D030 /* PlusLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE000000000000000000A030 /* PlusLock.swift */; };
 		FE000000000000000000D016 /* YearWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE000000000000000000A016 /* YearWidgets.swift */; };
 		FE0000000000000000009001 /* MascotWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0000000000000000008001 /* MascotWidget.swift */; };
 		FE0000000000000000009002 /* CanvasWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0000000000000000008002 /* CanvasWidget.swift */; };
@@ -154,6 +155,7 @@
 		FE000000000000000000A013 /* MissWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MissWidget.swift; sourceTree = "<group>"; };
 		FE000000000000000000A014 /* MoodTilesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoodTilesWidget.swift; sourceTree = "<group>"; };
 		FE000000000000000000A015 /* CountdownWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownWidget.swift; sourceTree = "<group>"; };
+		FE000000000000000000A030 /* PlusLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlusLock.swift; sourceTree = "<group>"; };
 		FE000000000000000000A016 /* YearWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearWidgets.swift; sourceTree = "<group>"; };
 		FE0000000000000000008001 /* MascotWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MascotWidget.swift; sourceTree = "<group>"; };
 		FE0000000000000000008002 /* CanvasWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasWidget.swift; sourceTree = "<group>"; };
@@ -334,6 +336,7 @@
 				FE000000000000000000A013 /* MissWidget.swift */,
 				FE000000000000000000A014 /* MoodTilesWidget.swift */,
 				FE000000000000000000A015 /* CountdownWidget.swift */,
+				FE000000000000000000A030 /* PlusLock.swift */,
 				FE000000000000000000A016 /* YearWidgets.swift */,
 				FE0000000000000000008001 /* MascotWidget.swift */,
 				FE0000000000000000008002 /* CanvasWidget.swift */,
@@ -706,6 +709,7 @@
 				FE000000000000000000D013 /* MissWidget.swift in Sources */,
 				FE000000000000000000D014 /* MoodTilesWidget.swift in Sources */,
 				FE000000000000000000D015 /* CountdownWidget.swift in Sources */,
+				FE000000000000000000D030 /* PlusLock.swift in Sources */,
 				FE000000000000000000D016 /* YearWidgets.swift in Sources */,
 				FE0000000000000000009001 /* MascotWidget.swift in Sources */,
 				FE0000000000000000009002 /* CanvasWidget.swift in Sources */,

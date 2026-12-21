@@ -146,7 +146,7 @@ private struct CountdownView: View {
 struct CountdownWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "CountdownWidget2x2Provider", provider: RefreshProvider()) { entry in
-            CountdownView(now: entry.date).unredacted()
+            CountdownView(now: entry.date).unredacted().plusLocked("lock_countdown", "До встречи")
         }
         .configurationDisplayName("Обратный отсчёт")
         .description("Сколько осталось до вашего события.")

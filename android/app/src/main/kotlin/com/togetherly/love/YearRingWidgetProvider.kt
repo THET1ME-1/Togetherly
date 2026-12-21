@@ -4,12 +4,10 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
-import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
  * Виджет «Кольцо года» — обратный отсчёт до следующей годовщины.
@@ -27,42 +25,19 @@ import es.antonborri.home_widget.HomeWidgetProvider
  * контраст 1,4 и сливался с фоном. Данные кладёт Flutter (`home_widget`)
  * ключами `ring_<gid>_*`.
  */
-open class YearRingWidgetProvider : HomeWidgetProvider() {
+open class YearRingWidgetProvider : PlusWidgetProvider() {
 
     /** Раскладка, закреплённая за провайдером; null — выбирать по размеру. */
     protected open val forcedLayout: Int? = null
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { widgetId ->
-            render(context, appWidgetManager, widgetId, widgetData)
-        }
-    }
-
-    /** Пользователь потянул виджет за край — перерисовываем под новый размер. */
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle,
-    ) {
-        val data = context.getSharedPreferences(
-            "HomeWidgetPreferences", Context.MODE_PRIVATE,
-        )
-        render(context, appWidgetManager, appWidgetId, data)
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-    }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         WidgetGroupHelper.clearBindings(context, "year_ring", appWidgetIds)
     }
 
-    private fun render(
+    override fun lockTitle(context: Context) = WidgetText.get(context, "lock_ring", "Кольцо года")
+
+    override fun render(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,

@@ -4,12 +4,10 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
-import es.antonborri.home_widget.HomeWidgetProvider
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -23,37 +21,14 @@ import kotlin.math.roundToInt
  *
  * Данные кладёт Flutter (`home_widget`) ключами `together_<groupId>_*`.
  */
-open class TogetherWidgetProvider : HomeWidgetProvider() {
+open class TogetherWidgetProvider : PlusWidgetProvider() {
 
     /** Раскладка, закреплённая за провайдером; null — выбирать по размеру. */
     protected open val forcedLayout: Int? = null
 
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { widgetId ->
-            render(context, appWidgetManager, widgetId, widgetData)
-        }
-    }
+    override fun lockTitle(context: Context) = WidgetText.get(context, "lock_together", "Вместе")
 
-    /** Пользователь потянул виджет за край — перерисовываем под новый размер. */
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle,
-    ) {
-        val data = context.getSharedPreferences(
-            "HomeWidgetPreferences", Context.MODE_PRIVATE
-        )
-        render(context, appWidgetManager, appWidgetId, data)
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-    }
-
-    private fun render(
+    override fun render(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,

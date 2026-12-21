@@ -475,7 +475,7 @@ struct YearRingBackdrop: View {
 struct YearRingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "YearRingWidget4x2Provider", provider: RefreshProvider()) { _ in
-            YearRingView().unredacted()
+            YearRingView().unredacted().plusLocked("lock_ring", "Кольцо года")
         }
         .configurationDisplayName("Кольцо года")
         .description("Сколько прошло от годовщины до годовщины.")
@@ -579,7 +579,7 @@ private struct MonthsGrid: View {
 struct YearGridWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "YearGridWidget4x2Provider", provider: RefreshProvider()) { _ in
-            YearGridView().unredacted()
+            YearGridView().unredacted().plusLocked("lock_grid", "Календарь лет")
         }
         .configurationDisplayName("Календарь лет")
         .description("Каждый прожитый вместе месяц — точка.")

@@ -43,7 +43,8 @@ void main() {
     expect(payload['wl_lang'], 'en');
     expect(payload['wl_days_many'], 'days');
     expect(payload['wl_in_a_row'], '{w} in a row');
-    expect(payload.length, homeWidgetsStrings.length + 1);
+    expect(payload['wl_lock_note'], trDict('tgNoteTitle', 'en'));
+    expect(payload.length, homeWidgetsStrings.length + kPlusLockTitles.length + 1);
   });
 
   test('каждый ключ, который читает нативный код, есть в словаре', () {

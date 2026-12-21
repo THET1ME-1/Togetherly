@@ -7,11 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Bundle
 import android.util.TypedValue
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetBackgroundIntent
-import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
  * Виджет «Настроение» — парный, интерактивный.
@@ -24,29 +22,9 @@ import es.antonborri.home_widget.HomeWidgetProvider
  * потом будится Dart и пишет настроение в PocketBase. Ждать сеть до отклика
  * нельзя — кнопка выглядит мёртвой (так уже было со «Скучаю»).
  */
-open class MoodTilesWidgetProvider : HomeWidgetProvider() {
+open class MoodTilesWidgetProvider : PlusWidgetProvider() {
 
     protected open val forcedLayout: Int? = null
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { id -> render(context, appWidgetManager, id, widgetData) }
-    }
-
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle,
-    ) {
-        val data = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
-        render(context, appWidgetManager, appWidgetId, data)
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-    }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_PICK) {
@@ -72,7 +50,7 @@ open class MoodTilesWidgetProvider : HomeWidgetProvider() {
         listOf(MoodTilesWidget2x2Provider::class.java, MoodTilesWidget4x2Provider::class.java)
             .forEach { cls ->
                 manager.getAppWidgetIds(ComponentName(context, cls)).forEach { id ->
-                    render(context, manager, id, prefs)
+                    show(context, manager, id, prefs)
                 }
             }
 
@@ -85,7 +63,9 @@ open class MoodTilesWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    private fun render(
+    override fun lockTitle(context: Context) = WidgetText.get(context, "lock_mood", "Настроение")
+
+    override fun render(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,

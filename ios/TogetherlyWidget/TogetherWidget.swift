@@ -441,7 +441,7 @@ struct TogetherWidget: Widget {
         // через `HomeWidget.updateWidget(name:)`, и на iOS это имя приезжает в
         // `WidgetCenter.reloadTimelines(ofKind:)`.
         StaticConfiguration(kind: "TogetherWidget4x2Provider", provider: RefreshProvider()) { _ in
-            TogetherWidgetView().unredacted()
+            TogetherWidgetView().unredacted().plusLocked("lock_together", "Вместе")
         }
         .configurationDisplayName("Вместе")
         .description("Дни вместе, пройденные вехи и ближайшая круглая дата.")

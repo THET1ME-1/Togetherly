@@ -6,11 +6,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
-import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
  * Виджет «Заметка на двоих» — общий листик на рабочем столе.
@@ -26,37 +24,19 @@ import es.antonborri.home_widget.HomeWidgetProvider
  * Два стиля на выбор при установке: бумажный стикер (тёплая бумага, линейки,
  * «скрепка») и карточка M3 (перекрашивается вместе с темой приложения).
  */
-open class NoteWidgetProvider : HomeWidgetProvider() {
+open class NoteWidgetProvider : PlusWidgetProvider() {
 
     /** Раскладка, закреплённая за провайдером; null — выбирать по размеру. */
     protected open val forcedLayout: Int? = null
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { id -> render(context, appWidgetManager, id, widgetData) }
-    }
-
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle,
-    ) {
-        val data = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
-        render(context, appWidgetManager, appWidgetId, data)
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-    }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         WidgetGroupHelper.clearBindings(context, "note", appWidgetIds)
         super.onDeleted(context, appWidgetIds)
     }
 
-    private fun render(
+    override fun lockTitle(context: Context) = WidgetText.get(context, "lock_note", "Заметка")
+
+    override fun render(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,

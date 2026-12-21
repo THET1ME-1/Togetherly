@@ -68,7 +68,19 @@ class WidgetLabels {
 Map<String, String> widgetLabelsPayload(String code) => {
       'wl_lang': code,
       for (final key in homeWidgetsStrings.keys) widgetLabelDataKey(key): trDict(key, code),
+      for (final e in kPlusLockTitles.entries) 'wl_${e.key}': trDict(e.value, code),
     };
+
+/// Названия на заставке платного виджета — те же, что в каталоге приложения.
+const Map<String, String> kPlusLockTitles = {
+  'lock_together': 'tgTogetherTitle',
+  'lock_miss': 'tgMissTitle',
+  'lock_countdown': 'tgCountdownTitle',
+  'lock_ring': 'tgRingTitle',
+  'lock_grid': 'tgGridTitle',
+  'lock_mood': 'tgMoodTitle',
+  'lock_note': 'tgNoteTitle',
+};
 
 /// `wlDaysOne` → `wl_days_one`.
 String widgetLabelDataKey(String dictKey) {

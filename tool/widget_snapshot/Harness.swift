@@ -74,6 +74,52 @@ struct SnapshotHarness: App {
         return (Int(px[0]), Int(px[1]), Int(px[2]))
     }
 
+    /// Замок платных виджетов: по каждому решению приложения рисуем содержимое
+    /// (зелёное) и смотрим, осталось ли оно или встала заставка.
+    @MainActor
+    static func locks() -> Bool {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let cases: [(String, String?, String, Bool)] = [
+            ("lock_none", nil, "", false),
+            ("lock_open", "open", "", false),
+            ("lock_trial", "trial", "\(now + 600_000)", false),
+            ("lock_trial_over", "trial", "\(now - 1)", true),
+            ("lock_closed", "locked", "", true),
+        ]
+        var ok = true
+        for (name, gate, until, closed) in cases {
+            reset()
+            if let gate { AppGroup.defaults?.set(gate, forKey: "plus_gate") }
+            AppGroup.defaults?.set(until, forKey: "plus_gate_until")
+            let view = Color.green.plusLocked("lock_note", "Заметка").frame(width: 170, height: 170)
+            let p = ImageRenderer(content: view).uiImage.flatMap { color($0, 0.04, 0.04) }
+            let shown = p.map { $0.1 > 150 && $0.0 < 110 && $0.2 < 130 } ?? false
+            let right = shown != closed
+            print("ИТОГ: \(name) — \(shown ? "содержимое" : "заставка") \(right ? "верно" : "НЕВЕРНО") \(String(describing: p))")
+            ok = ok && right
+        }
+        // Снимки для глаз: три размера, светлая тема «Новый год» и цвета по умолчанию
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let sizes: [(String, CGFloat, CGFloat, String)] = [("small", 170, 170, "Заметка"), ("medium", 364, 170, "Календарь лет"), ("long", 158, 158, "Настроение в одно касание")]
+        for theme in ["base", "newyear"] {
+            reset()
+            if theme == "newyear" {
+                for (k, v) in ["primary": "#D8413B", "onPrimary": "#FFFFFF", "primaryContainer": "#FFDAD6", "onPrimaryContainer": "#410002"] {
+                    AppGroup.defaults?.set(v, forKey: "wtheme_\(k)")
+                }
+            }
+            for (name, w, h, title) in sizes {
+                let t = WidgetTheme()
+                let view = PlusLockView(title: title).frame(width: w, height: h).background(t.primaryContainer)
+                    .clipShape(RoundedRectangle(cornerRadius: 24))
+                let r = ImageRenderer(content: view)
+                r.scale = 3
+                try? r.uiImage?.pngData()?.write(to: docs.appendingPathComponent("lock_\(theme)_\(name).png"))
+            }
+        }
+        return ok
+    }
+
     @MainActor
     static func run() {
         var ok = true
@@ -105,6 +151,8 @@ struct SnapshotHarness: App {
         let red = l0.map { $0.0 > 150 && $0.2 < 110 } ?? false
         print("ИТОГ: live — \(red ? "первый кадр на месте" : "первого кадра НЕТ")")
         ok = ok && red && frame != nil
+
+        ok = locks() && ok
 
         print("ИТОГ: \(ok ? "ВСЁ ВЕРНО" : "ЕСТЬ ОШИБКИ")")
         exit(ok ? 0 : 1)

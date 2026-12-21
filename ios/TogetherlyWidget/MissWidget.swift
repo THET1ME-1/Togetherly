@@ -237,7 +237,7 @@ struct MissWidgetView: View {
 struct MissWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "MissWidget4x2Provider", provider: RefreshProvider()) { _ in
-            MissWidgetView().unredacted()
+            MissWidgetView().unredacted().plusLocked("lock_miss", "Скучаю")
         }
         .configurationDisplayName("Скучаю")
         .description("Сказать «скучаю» с рабочего стола.")

@@ -7,12 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetBackgroundIntent
-import es.antonborri.home_widget.HomeWidgetProvider
 import java.util.Calendar
 
 /**
@@ -27,30 +25,10 @@ import java.util.Calendar
  * PocketBase и обновляет данные виджета. Локально сразу переводим карточку в
  * состояние «отправлено», чтобы палец получил отклик без ожидания сети.
  */
-open class MissWidgetProvider : HomeWidgetProvider() {
+open class MissWidgetProvider : PlusWidgetProvider() {
 
     /** Раскладка, закреплённая за провайдером; null — выбирать по размеру. */
     protected open val forcedLayout: Int? = null
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { id -> render(context, appWidgetManager, id, widgetData) }
-    }
-
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle,
-    ) {
-        val data = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
-        render(context, appWidgetManager, appWidgetId, data)
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-    }
 
     /**
      * Тап по кнопке. Раньше он уходил сразу в Dart, и до ответа сети виджет не
@@ -95,7 +73,7 @@ open class MissWidgetProvider : HomeWidgetProvider() {
                 MissWidget4x1Provider::class.java,
             ).forEach { cls ->
                 manager.getAppWidgetIds(ComponentName(context, cls)).forEach { id ->
-                    render(context, manager, id, prefs)
+                    show(context, manager, id, prefs)
                 }
             }
         }
@@ -111,7 +89,9 @@ open class MissWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    private fun render(
+    override fun lockTitle(context: Context) = WidgetText.get(context, "lock_miss", "Скучаю")
+
+    override fun render(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,

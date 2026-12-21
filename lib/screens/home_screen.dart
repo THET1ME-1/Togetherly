@@ -142,6 +142,7 @@ import '../services/apns_service.dart';
 import '../services/fcm_service.dart';
 import '../services/lang_tag.dart';
 import '../services/widget_labels.dart';
+import '../services/widget_plus_gate.dart';
 import '../services/platform_tag.dart';
 import '../widgets/plus/plus_promo_rule.dart';
 import '../widgets/plus/plus_promo_sheet.dart';
@@ -575,6 +576,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // столе — подписи.
     unawaited(LangTag.start());
     unawaited(WidgetLabels.start());
+    unawaited(WidgetPlusGate.start());
 
     // Токен пушей мог приехать раньше входа: на первом запуске система отдаёт
     // его, пока человек ещё регистрируется, и записывать его тогда некуда.
