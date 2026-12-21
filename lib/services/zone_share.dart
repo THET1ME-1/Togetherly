@@ -27,18 +27,11 @@ class ZoneShare {
     if (_sent[groupId] == mark) return;
 
     try {
-      // Своё `data` читаем целиком: в нём живут занятие, заметка и цвет
-      // комнатки, а запись перезаписывает поле json целиком.
-      final existing = await PbDataService().loadWidgetOrThrow(groupId, uid);
-      final raw = existing?.data['data'];
-      if (zoneFromData(raw) == zone && (name == null || zoneNameFromData(raw) == name)) {
-        _sent[groupId] = mark;
-        return;
-      }
-      final data = withZone(raw is Map ? raw : const {}, zone, name: name);
-      if (await PbDataService().upsertWidget(groupId, uid, {'data': data})) {
-        _sent[groupId] = mark;
-      }
+      final saved = await PbDataService().editWidgetData(groupId, uid, (data) {
+        if (zoneFromData(data) == zone && (name == null || zoneNameFromData(data) == name)) return null;
+        return withZone(data, zone, name: name);
+      });
+      if (saved) _sent[groupId] = mark;
     } catch (e) {
       debugPrint('ZoneShare: пояс не сохранился — $e');
     }

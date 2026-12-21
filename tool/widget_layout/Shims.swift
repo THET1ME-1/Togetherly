@@ -61,6 +61,9 @@ extension View {
     func tgContainerBackground<B: View>(@ViewBuilder _ bg: () -> B) -> some View {
         background(bg())
     }
+
+    // Замок Togetherly+ (PlusLock.swift): стенд меряет само содержимое.
+    func plusLocked(_ key: String, _ ru: String) -> some View { self }
 }
 
 struct TgSurface: View {

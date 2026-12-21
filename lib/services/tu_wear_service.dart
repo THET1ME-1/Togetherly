@@ -70,24 +70,20 @@ class TuWearService extends ChangeNotifier {
     final sent = _sent[groupId];
     if (sent != null && mapEquals(sent, _outfit)) return;
     try {
-      final existing = await PbDataService().loadWidgetOrThrow(groupId, uid);
-      final raw = existing?.data['data'];
-      final server = tuOutfitFromData(raw);
-      if (_outfitFresh && _outfit.isEmpty && server != null && server.isNotEmpty) {
-        // Переустановка: наряд возвращается с сервера.
-        _sent[groupId] = server;
-        await _setOutfit(server);
-        return;
-      }
-      if (!tuOutfitNeedsPublish(_outfit, server)) {
-        _sent[groupId] = Map.of(_outfit);
-        return;
-      }
+      Map<String, String>? restored;
       final outfit = Map<String, String>.of(_outfit);
-      final data = withTuOutfit(raw is Map ? raw : const {}, outfit);
-      if (await PbDataService().upsertWidget(groupId, uid, {'data': data})) {
-        _sent[groupId] = outfit;
-      }
+      final saved = await PbDataService().editWidgetData(groupId, uid, (data) {
+        final server = tuOutfitFromData(data);
+        if (_outfitFresh && outfit.isEmpty && server != null && server.isNotEmpty) {
+          // Переустановка: наряд возвращается с сервера.
+          restored = server;
+          return null;
+        }
+        return tuOutfitNeedsPublish(outfit, server) ? withTuOutfit(data, outfit) : null;
+      });
+      if (!saved) return;
+      _sent[groupId] = restored ?? outfit;
+      if (restored != null) await _setOutfit(restored!);
     } catch (e) {
       debugPrint('TuWearService: наряд партнёру не ушёл — $e');
     }

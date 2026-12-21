@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:home_widget/home_widget.dart';
 
+import 'widget_note_outbox.dart';
 import 'widget_updates.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pocketbase/pocketbase.dart' show RecordModel;
@@ -2336,6 +2337,8 @@ class HomeWidgetService {
     try {
       final uid = PocketBaseService().userId ?? '';
       if (uid.isEmpty) return;
+      // Сперва своя неотправленная: иначе прежняя с сервера легла бы поверх.
+      final clear = await flushPendingNote(groupId);
       final records = await _widgetRows(groupId);
       // «Чем заняты» читает те же записи: отдаём их, чтобы не ходить на
       // сервер второй раз. Заметка синхронизируется и в приложении, и в фоне,
@@ -2345,6 +2348,7 @@ class HomeWidgetService {
       doing = DoingService.instance.sync(groupId, records: records).catchError((Object e) {
         debugPrint('HomeWidgetService: «Чем заняты» не синхронизировался — $e');
       });
+      if (!clear) return;
       final note = latestNote(records.map((r) => r.data));
       final me = PbAuthService().currentProfile();
       var myName = (me?['displayName'] as String?) ?? '';
@@ -2376,37 +2380,50 @@ class HomeWidgetService {
     }
   }
 
-  /// Сохраняет заметку, написанную прямо на рабочем столе.
-  ///
-  /// Виджет уже показал новый текст, поэтому здесь только запись на сервер и
-  /// снятие отметки «ждёт отправки»: без неё приложение дошлёт заметку при
-  /// следующем запуске, если фоновый вызов не добрался до сети.
+  late final WidgetNoteOutbox _noteOutbox = WidgetNoteOutbox(
+    read: (key) => HomeWidget.getWidgetData<String>(key),
+    write: (key, value) => HomeWidget.saveWidgetData<String>(key, value),
+    send: _sendNote,
+  );
+
+  Future<bool> _sendNote(String groupId, Map<String, dynamic> note) async {
+    final uid = PocketBaseService().userId ?? '';
+    if (uid.isEmpty) return false;
+    return PbDataService().editWidgetData(groupId, uid, (data) => {...data, 'note': note});
+  }
+
+  /// Досылает заметку с рабочего стола, если она не ушла сразу. true —
+  /// неотправленного не осталось.
+  Future<bool> flushPendingNote(String groupId) async {
+    if (groupId.isEmpty || groupId == 'solo') return true;
+    try {
+      return await _noteOutbox.flush(groupId);
+    } catch (e) {
+      debugPrint('HomeWidgetService.flushPendingNote failed: $e');
+      return false;
+    }
+  }
+
+  /// Сохраняет заметку: сразу на листик и в очередь, потом на сервер. Сети нет
+  /// или процесс погасили — заметка остаётся в очереди и уйдёт при следующем
+  /// открытии (см. [WidgetNoteOutbox]).
   Future<void> saveNoteFromWidget({
     required String groupId,
     required String text,
   }) async {
     if (groupId.isEmpty || groupId == 'solo') return;
-    final uid = PocketBaseService().userId ?? '';
-    if (uid.isEmpty) return;
+    if ((PocketBaseService().userId ?? '').isEmpty) return;
 
     final now = DateTime.now();
     final hh = now.hour.toString().padLeft(2, '0');
     final mm = now.minute.toString().padLeft(2, '0');
     final me = PbAuthService().currentProfile();
-    final myName = (me?['displayName'] as String?) ?? '';
+    var myName = (me?['displayName'] as String?) ?? '';
+    if (myName.isEmpty) {
+      myName = await HomeWidget.getWidgetData<String>('note_${groupId}_my_name') ?? '';
+    }
 
-    // Читаем своё `data` целиком: в нём живут и другие ключи, а upsert
-    // перезаписывает поле json целиком.
-    final existing = await PbDataService().loadWidget(groupId, uid);
-    final raw = existing?.data['data'];
-    final data = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
-    data['note'] = {
-      'text': text,
-      'author': myName,
-      'at': now.millisecondsSinceEpoch,
-    };
-    await PbDataService().upsertWidget(groupId, uid, {'data': data});
-
+    await _noteOutbox.put(groupId, text: text, author: myName, atMs: now.millisecondsSinceEpoch);
     await syncNote(
       groupId: groupId,
       text: text,
@@ -2414,7 +2431,7 @@ class HomeWidgetService {
       time: '$hh:$mm',
       myName: myName,
     );
-    await HomeWidget.saveWidgetData<String>('note_${groupId}_pending_send', '0');
+    await flushPendingNote(groupId);
   }
 
   /// Достаёт свежую заметку из данных обоих участников.

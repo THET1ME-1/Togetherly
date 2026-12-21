@@ -122,16 +122,12 @@ class AvatarService extends ChangeNotifier {
     final mark = _mine?.encode() ?? '';
     if (!force && _sent[g] == mark) return;
     try {
-      // Своё `data` читаем целиком: в нём живут пояс, занятие, заметка.
-      final existing = await PbDataService().loadWidgetOrThrow(g, uid);
-      final raw = existing?.data['data'];
-      final now = avatarFromData(raw);
-      if (now == _mine) {
-        _sent[g] = mark;
-        return;
-      }
-      final data = withAvatar(raw is Map ? raw : const {}, _mine);
-      if (await PbDataService().upsertWidget(g, uid, {'data': data})) _sent[g] = mark;
+      final saved = await PbDataService().editWidgetData(
+        g,
+        uid,
+        (data) => avatarFromData(data) == _mine ? null : withAvatar(data, _mine),
+      );
+      if (saved) _sent[g] = mark;
     } catch (e) {
       debugPrint('AvatarService: образ не ушёл в запись пары — $e');
     }

@@ -53,12 +53,7 @@ class DoingService {
     if (uid.isEmpty) return false;
 
     try {
-      // Читаем своё `data` целиком: в нём живут заметка и цвет, а запись
-      // перезаписывает поле json целиком. Без связи не пишем вовсе.
-      final existing = await PbDataService().loadWidgetOrThrow(groupId, uid);
-      final raw = existing?.data['data'];
-      final data = change(raw is Map ? raw : const {});
-      final saved = await PbDataService().upsertWidget(groupId, uid, {'data': data});
+      final saved = await PbDataService().editWidgetData(groupId, uid, change);
       await sync(groupId);
       return saved;
     } catch (e) {

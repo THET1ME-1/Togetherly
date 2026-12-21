@@ -16,6 +16,7 @@ import '../models/timer_sync.dart';
 import '../utils/calendar_day.dart';
 import '../utils/date_only.dart';
 import '../utils/pair_time.dart';
+import '../utils/serial_lock.dart';
 import 'avatar_frames.dart';
 import 'catalog_json.dart';
 import 'love_test_id.dart';
@@ -2371,6 +2372,28 @@ class PbDataService {
       return null;
     }
   }
+
+  static final SerialLock _widgetDataLock = SerialLock();
+
+  /// Правит ключи в поле `data` своей записи виджета: прочитать, изменить,
+  /// записать — и только так.
+  ///
+  /// Поле общее: заметка, занятие и цвет комнатки, образ, наряд Ту, пояс, — а
+  /// сервер перезаписывает его целиком. Службы стартуют вместе, и правки
+  /// вперемешку затирали бы друг друга, поэтому идут по одной. Без связи не
+  /// пишет вовсе (исключение): на пустом чтении соседние ключи пропали бы.
+  /// [change] вернула null — менять нечего. true — запись сошлась с желаемым.
+  Future<bool> editWidgetData(
+    String groupId,
+    String uid,
+    Map<String, dynamic>? Function(Map<String, dynamic> data) change,
+  ) =>
+      _widgetDataLock.run('$groupId|$uid', () async {
+        final raw = (await loadWidgetOrThrow(groupId, uid))?.data['data'];
+        final next = change(raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{});
+        if (next == null) return true;
+        return upsertWidget(groupId, uid, {'data': next});
+      });
 
   /// Как [loadWidget], но «записи нет» (`null`) отличается от «не дозвонились»
   /// (исключение). Нужно тем, кто дописывает ключ в поле `data`: сервер

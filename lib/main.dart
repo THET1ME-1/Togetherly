@@ -266,6 +266,11 @@ Future<void> _homeWidgetBackgroundCallback(Uri? uri) async {
           await HomeWidget.getWidgetData<String>('note_latest_group') ??
           '';
       if (groupId.isEmpty || groupId == 'solo') return;
+      if (uri.queryParameters['queued'] == '1') {
+        // Окно правки уже положило заметку в очередь — только отправить.
+        await HomeWidgetService.instance.flushPendingNote(groupId);
+        return;
+      }
       await HomeWidgetService.instance.saveNoteFromWidget(
         groupId: groupId,
         text: uri.queryParameters['text'] ?? '',

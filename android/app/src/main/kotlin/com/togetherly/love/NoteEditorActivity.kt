@@ -96,8 +96,12 @@ class NoteEditorActivity : Activity() {
             .putString("${prefix}text", text)
             .putString("${prefix}author", myName)
             .putString("${prefix}time", "$hh:$mm")
-            // Отметка «ждёт сервера»: если фоновый Dart не поднялся или сессия
-            // протухла, приложение дошлёт заметку при следующем запуске.
+            // Очередь (`widget_note_outbox.dart`): фоновый Dart может не успеть —
+            // процесс замораживают, — и тогда приложение дошлёт заметку само.
+            // Текст отдельно от листика: листик обновляется с сервера.
+            .putString("${prefix}pending_text", text)
+            .putString("${prefix}pending_author", myName)
+            .putString("${prefix}pending_at", System.currentTimeMillis().toString())
             .putString("${prefix}pending_send", "1")
             .apply()
 
@@ -106,7 +110,7 @@ class NoteEditorActivity : Activity() {
         try {
             val encoded = Uri.encode(text)
             HomeWidgetBackgroundIntent
-                .getBroadcast(this, Uri.parse("loveapp://note?group=$group&text=$encoded"))
+                .getBroadcast(this, Uri.parse("loveapp://note?group=$group&queued=1&text=$encoded"))
                 .send()
         } catch (e: Exception) {
             android.util.Log.w("NoteEditor", "не удалось разбудить Dart: $e")
