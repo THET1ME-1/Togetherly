@@ -263,6 +263,115 @@ void main() {
     expect(r.onSpare, isFalse);
   });
 
+  // Многие VPN (Xray и его сборки) читают имя из первого пакета TLS и ведут
+  // соединение на адрес этого имени, а не туда, куда просило приложение. С
+  // именем togetherly.day запасной путь возвращал человека на основной сервер,
+  // откуда ответ до VPN не доходит (21.12.2026, проверено настоящим Xray).
+  group('VPN, который ведёт по имени из TLS', () {
+    late ServerSocket vpn;
+    late ServerSocket vpnOnDirect;
+    late SecureServerSocket spareServer;
+    late List<String> names;
+    late List<String> requests;
+
+    setUp(() async {
+      names = [];
+      requests = [];
+      final context = SecurityContext()
+        ..useCertificateChainBytes(cert)
+        ..usePrivateKeyBytes(key);
+      spareServer = await SecureServerSocket.bind(InternetAddress.loopbackIPv4, 0, context);
+      spareServer.listen(
+        (socket) => socket.listen(
+          (data) {
+            requests.add(latin1.decode(data));
+            socket.write('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok');
+            socket.close();
+          },
+          onError: (_) {},
+        ),
+        onError: (_) {},
+      );
+      // Имя запасного ведёт на живой сервер, любое другое — на молчащий.
+      Future<void> lead(Socket phone) async {
+        held.add(phone);
+        final incoming = StreamIterator<List<int>>(phone);
+        if (!await incoming.moveNext()) return;
+        final name = _nameFromTls(incoming.current);
+        names.add(name);
+        final exit = name == 'localhost'
+            ? await Socket.connect('127.0.0.1', spareServer.port)
+            : await Socket.connect('127.0.0.2', port);
+        held.add(exit);
+        exit.listen(phone.add, onDone: phone.destroy, onError: (_) => phone.destroy());
+        exit.add(incoming.current);
+        while (await incoming.moveNext()) {
+          exit.add(incoming.current);
+        }
+        exit.destroy();
+      }
+
+      void serve(Socket phone) => unawaited(lead(phone).catchError((_) {}));
+      vpn = await ServerSocket.bind('127.0.0.1', 0);
+      vpn.listen(serve);
+      vpnOnDirect = await ServerSocket.bind('127.0.0.2', vpn.port);
+      vpnOnDirect.listen(serve);
+    });
+
+    tearDown(() async {
+      await vpn.close();
+      await vpnOnDirect.close();
+      await spareServer.close();
+    });
+
+    ServerRoute throughVpn({required Set<String> spareServes}) => ServerRoute(
+          ourHosts: const {'togetherly.test'},
+          spareHost: 'localhost',
+          spareServes: spareServes,
+          directHostFor: (_) => '127.0.0.2',
+          stagger: const Duration(milliseconds: 300),
+          connectDeadline: const Duration(seconds: 2),
+          loadSpareSince: () async => 0,
+          saveSpareSince: (_) async {},
+          onReached: () {},
+          onMissed: () {},
+        );
+
+    Future<String> ask(ServerRoute r) async {
+      final client = clientFor(r);
+      try {
+        final request =
+            await client.getUrl(Uri.parse('https://togetherly.test:${vpn.port}/api/health'));
+        return await (await request.close()).transform(utf8.decoder).join();
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    test('запасной путь называет своё имя и доходит, а запрос остаётся к togetherly', () async {
+      final r = throughVpn(spareServes: const {'togetherly.test'});
+      await r.load();
+      expect(await ask(r), 'ok');
+      expect(names, ['togetherly.test', 'localhost']);
+      expect(requests.single.toLowerCase(), contains('host: togetherly.test'));
+      expect(r.onSpare, isTrue);
+    });
+
+    // Запасной сервер на незнакомое имя отвечает пустым «200»: приложение
+    // приняло бы его за успех. Таким именам своё имя запасного не даём.
+    test('имя, которого запасной не обслуживает, в шифровании остаётся своим', () async {
+      final r = throughVpn(spareServes: const {});
+      await r.load();
+      await expectLater(ask(r), throwsA(isA<SocketException>()));
+      expect(names, ['togetherly.test', 'togetherly.test']);
+      expect(requests, isEmpty);
+    });
+
+    test('запасной обслуживает ровно те имена, что есть в relay.caddy', () {
+      expect(ServerRoute().spareServes, {'togetherly.day', 'bugsink.togetherly.day'});
+    });
+  });
+
   // TOG-27: россиянин на мобильном попадал на запасной путь, и тот
   // запоминался по одному открытому соединению. Россия душит такие
   // соединения: мелкие запросы проходят, загрузки виснут ровно до срока.
@@ -535,4 +644,23 @@ class _RecordingOverrides extends HttpOverrides {
     };
     return client;
   }
+}
+
+/// Имя сервера из первого пакета TLS (ClientHello, расширение server_name).
+String _nameFromTls(List<int> hello) {
+  int two(int at) => hello[at] << 8 | hello[at + 1];
+  var at = 43; // заголовки записи и сообщения, версия, случайное число
+  at += 1 + hello[at]; // номер сеанса
+  at += 2 + two(at); // шифры
+  at += 1 + hello[at]; // сжатие
+  final end = at + 2 + two(at);
+  at += 2;
+  while (at < end) {
+    final length = two(at + 2);
+    if (two(at) == 0) {
+      return ascii.decode(hello.sublist(at + 9, at + 9 + two(at + 7)));
+    }
+    at += 4 + length;
+  }
+  return '';
 }

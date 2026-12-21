@@ -15,9 +15,9 @@ import 'watched_socket.dart';
 /// (Timeweb) у них не доходит ни один пакет. У сервера есть второй адрес —
 /// IPv6 от Hurricane Electric, его Украина пропускает; имя у него
 /// edge.togetherly.day. Ссылки в приложении остаются прежними, подменяется
-/// только то, КУДА открывается соединение: шифрование и проверка сертификата
-/// идут на настоящее имя (togetherly.day), поэтому подсунуть через запасной
-/// путь чужой сервер нельзя. Новые адреса для запасного пути — записи DNS у
+/// только то, КУДА открывается соединение: сертификат сверяется с нашим же
+/// именем (на запасном — с edge.togetherly.day, см. [spareServes]), поэтому
+/// подсунуть чужой сервер нельзя. Новые адреса для запасного пути — записи DNS у
 /// edge.togetherly.day, без сборки: соединение пробует все его адреса.
 ///
 /// Порядок как у Happy Eyeballs: сначала основной путь, не ответил за
@@ -43,6 +43,7 @@ class ServerRoute {
       'bugsink.togetherly.day',
     },
     this.spareHost = 'edge.togetherly.day',
+    this.spareServes = const {'togetherly.day', 'bugsink.togetherly.day'},
     String Function(String host)? directHostFor,
     this.stagger = const Duration(seconds: 6),
     this.recheckEvery = const Duration(minutes: 10),
@@ -72,9 +73,20 @@ class ServerRoute {
   /// всех своих адресах, включая запасной).
   final Set<String> _ourHosts;
 
-  /// Имя запасного адреса. Через него соединение открывается, а имя в
-  /// шифровании остаётся настоящим.
+  /// Имя запасного адреса. Через него соединение открывается, и его же мы
+  /// называем в шифровании для имён из [spareServes].
   final String spareHost;
+
+  /// Имена, чьи запросы запасной сервер обслуживает под своим сертификатом
+  /// (сайты в relay.caddy на Contabo). Только для них в шифровании называем
+  /// [spareHost]: на незнакомое имя он отвечает пустым «200», и приложение
+  /// приняло бы пустоту за успех. Само имя уходит, как прежде, заголовком Host.
+  ///
+  /// Зачем называть запасной: многие VPN (Xray и его сборки) ведут соединение
+  /// по имени из первого пакета TLS, а не по адресу. С togetherly.day запасной
+  /// путь возвращал человека на основной сервер, откуда ответ до VPN не
+  /// доходит (21.12.2026).
+  final Set<String> spareServes;
 
   final String Function(String host) _directHostFor;
   final Duration stagger;
@@ -239,7 +251,8 @@ class ServerRoute {
     return uri.replace(host: spareHost).toString();
   }
 
-  /// Соединение через [connectHost] с шифрованием на имя [nameHost].
+  /// Соединение через [connectHost] с шифрованием на имя [nameHost], а на
+  /// запасном пути — на имя запасного ([spareServes]).
   RaceAttempt<Socket> _dial(
     String connectHost,
     int port,
@@ -261,7 +274,8 @@ class ServerRoute {
         raw.destroy();
         throw const SocketException('соединение отменено');
       }
-      return SecureSocket.secure(raw, host: nameHost, context: context);
+      final named = connectHost == spareHost && spareServes.contains(nameHost.toLowerCase());
+      return SecureSocket.secure(raw, host: named ? spareHost : nameHost, context: context);
     }
 
     return RaceAttempt(open(), () {
