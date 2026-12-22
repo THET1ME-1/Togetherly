@@ -783,7 +783,7 @@ routerAdd("POST", "/api/chest/open", (e) => {
     try {
       const u = $app.findRecordById("users", me);
       if (u.getBool("plus") || (u.getInt("plus_trial_until") || 0) > Date.now()) {
-        const jar = jarLib.addDrop(me, groupId);
+        const jar = jarLib.addDrop(me, groupId, true);
         if (jar) { out.b.jar = jar; out.b.jarBonus = jar.bonus; }
       }
     } catch (_) {}

@@ -83,7 +83,11 @@ function view(rec, uid, extra) {
 /// Капля от засчитанного ролика. Возвращает вид копилки для ответа роута
 /// (`added` — упала ли капля, `filled` — наполнилась ли копилка) или null,
 /// если пары нет.
-function addDrop(uid, groupId) {
+///
+/// `noGap` — открытие сундука без ролика (Плюс): пауза в 15 с сторожит ролики, а
+/// без них сундук открывают раз в пять-десять секунд, и половина капель терялась
+/// (обращение 789, 22.12.2026). Накрутить нельзя: открытий в день и так предел.
+function addDrop(uid, groupId, noGap) {
   const pair = pickPair(uid, groupId);
   if (!pair) return null;
   let out = null;
@@ -108,7 +112,7 @@ function addDrop(uid, groupId) {
     const last = parse(rec.getString("last"), {});
     const bonus = parse(rec.getString("bonus"), {});
     let added = false, filled = false;
-    if ((rec.getInt("jars_today") || 0) < JARS_PER_DAY && now - (parseInt(last[uid] || 0, 10) || 0) >= MIN_GAP_MS) {
+    if ((rec.getInt("jars_today") || 0) < JARS_PER_DAY && (noGap === true || now - (parseInt(last[uid] || 0, 10) || 0) >= MIN_GAP_MS)) {
       drops.push(uid);
       last[uid] = now;
       added = true;
