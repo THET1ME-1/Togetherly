@@ -206,7 +206,39 @@ const Map<ChestTier, int> _fallbackItemWeight = {ChestTier.common: 21, ChestTier
 /// (рамок и значков без каталога показать нечем). Всё, что не разложено, —
 /// «5 монет», сумма всегда 1000. [withPlus] = false — Плюса нет (iPhone или
 /// уже куплен), его доля тоже уходит в «5 монет».
-List<ChestPrize> fallbackChestOdds({required bool withPlus}) {
+List<ChestPrize> fallbackChestOdds({required bool withPlus}) => _fewerCoins(chestBaseOdds(withPlus: withPlus));
+
+/// Наибольшая доля монет в сундуке — зеркало `COIN_SHARE` в `chest_balance.js`.
+const double kChestCoinShare = 0.15;
+
+/// Монеты ужать до [kChestCoinShare], освободившееся отдать вещам поровну во
+/// столько же раз. Шанс Плюса не меняется — то же правило, что на сервере.
+List<ChestPrize> _fewerCoins(List<ChestPrize> odds) {
+  bool isPlus(ChestPrize p) => p.kind == ChestPrizeKind.plus || p.kind == ChestPrizeKind.plusTrial;
+  double sum(bool Function(ChestPrize) f) => odds.where(f).fold<double>(0, (t, p) => t + p.weight);
+  final coins = sum((p) => p.kind == ChestPrizeKind.coins);
+  final plus = sum(isPlus);
+  final items = sum((p) => p.kind != ChestPrizeKind.coins && !isPlus(p));
+  final total = coins + plus + items;
+  final want = total * kChestCoinShare;
+  if (items <= 0 || coins <= want) return odds;
+  return [
+    for (final p in odds)
+      if (isPlus(p))
+        p
+      else
+        ChestPrize(
+          key: p.key,
+          kind: p.kind,
+          amount: p.amount,
+          tier: p.tier,
+          weight: p.weight * (p.kind == ChestPrizeKind.coins ? want / coins : (total - plus - want) / items),
+        ),
+  ];
+}
+
+/// Таблица до сокращения монет: веса `ODDS` и пулов из `chest.pb.js`.
+List<ChestPrize> chestBaseOdds({required bool withPlus}) {
   const tiers = {
     'cookieheart': ChestTier.common,
     'teddy': ChestTier.common,

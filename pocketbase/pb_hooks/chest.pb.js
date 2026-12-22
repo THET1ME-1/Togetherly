@@ -321,6 +321,8 @@ routerAdd("GET", "/api/chest/state", (e) => {
     const r = frameOdds[i];
     odds.push({ key: r[0], kind: r[1], amount: 0, weight: r[3], tier: r[4] });
   }
+  // Монет не больше 15 %, остальное — вещам (chest_balance.js).
+  require(`${__hooks}/chest_balance.js`).apply(odds, (r) => r.kind, (r) => r.weight, (r, w) => { r.weight = w; });
   // Копилка пары для блока на главной: `group` шлют сборки с копилкой.
   let jar = null;
   try { jar = require(`${__hooks}/pair_jar.js`).state(me, String(q.get("group") || "")); } catch (_) { jar = null; }
@@ -654,6 +656,10 @@ routerAdd("POST", "/api/chest/open", (e) => {
         pool.push([frameOdds[i][0], frameOdds[i][1], 0, frameOdds[i][3], frameOdds[i][5]]);
         total += frameOdds[i][3];
       }
+      // Монет не больше 15 %, остальное — вещам, как в /api/chest/state.
+      require(`${__hooks}/chest_balance.js`).apply(pool, (p) => p[1], (p) => p[3], (p, w) => { p[3] = w; });
+      total = 0;
+      for (let i = 0; i < pool.length; i++) total += pool[i][3];
       // Гарантия редкого: считаем открытия подряд без редкого приза — в
       // обоих сундуках вместе.
       const rarePlus = rareAll;

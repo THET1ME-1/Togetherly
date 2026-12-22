@@ -41,7 +41,7 @@ void main() {
   }
 
   test('монеты и Плюс в запасной таблице — те же строки, что на сервере', () {
-    final client = {for (final p in fallbackChestOdds(withPlus: true)) p.key: p};
+    final client = {for (final p in chestBaseOdds(withPlus: true)) p.key: p};
     for (final r in serverOdds(src)) {
       if (r[0] == 'coins5') continue; // «5 монет» забирает всё, что не разложено
       final p = client[r[0]];
@@ -142,7 +142,10 @@ void main() {
 
   test('веса дают ровно сто процентов — с Плюсом и без', () {
     for (final withPlus in [true, false]) {
-      expect(fallbackChestOdds(withPlus: withPlus).fold<double>(0, (t, p) => t + p.weight), 1000);
+      final odds = fallbackChestOdds(withPlus: withPlus);
+      expect(odds.fold<double>(0, (t, p) => t + p.weight), closeTo(1000, 1e-6));
+      final coins = odds.where((p) => p.kind == ChestPrizeKind.coins).fold<double>(0, (t, p) => t + p.weight);
+      expect(coins, closeTo(1000 * kChestCoinShare, 1e-6), reason: 'монет не больше 15 %, как на сервере');
     }
   });
 
@@ -160,7 +163,7 @@ void main() {
   });
 
   test('проценты: целые без запятой, половинки с запятой', () {
-    final odds = fallbackChestOdds(withPlus: true);
+    final odds = chestBaseOdds(withPlus: true);
     String pct(String key) => chestPercent(odds.firstWhere((p) => p.key == key), odds);
     expect(pct('coins10'), '18%');
     expect(pct('rose'), '0,9%');
@@ -327,7 +330,7 @@ void main() {
 
     test('сумма запасной таблицы по-прежнему 1000', () {
       for (final withPlus in [true, false]) {
-        expect(fallbackChestOdds(withPlus: withPlus).fold<double>(0, (t, p) => t + p.weight), 1000);
+        expect(fallbackChestOdds(withPlus: withPlus).fold<double>(0, (t, p) => t + p.weight), closeTo(1000, 1e-6));
       }
     });
   });
