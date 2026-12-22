@@ -4558,7 +4558,8 @@ _UTC_NOW = "(now() at time zone 'utc')"
 
 @app.post("/internal/media-in-chat")
 async def internal_media_in_chat(request: Request):
-    """Держит ли файл живое сообщение чата: `{id, group}` → `{used}`. Хук
+    """Держит ли файл живое сообщение чата и есть ли он в воспоминании:
+    `{id, group}` → `{used, memory}`. Хук
     `media_guard.pb.js` не даёт удалить такую запись `media` (удаление
     воспоминания, сохранённого из чата). Наружу закрыто, как прочие
     `/internal/*`."""
@@ -4569,10 +4570,13 @@ async def internal_media_in_chat(request: Request):
     except Exception:
         return _err(400, "bad params")
     if not re.match(r"^[a-z0-9]{15}$", rid) or not group:
-        return ORJSONResponse({"used": False})
+        return ORJSONResponse({"used": False, "memory": False})
     async with pg.acquire() as c:
         used = await c.fetchval(ФАЙЛ_В_ЧАТЕ, group, rid)
-    return ORJSONResponse({"used": bool(used)})
+        # Приложение стирает файл раньше записи, поэтому воспоминание ещё живо:
+        # по нему хук понимает, что файлу место в корзине.
+        memory = bool(await c.fetch(ФАЙЛЫ_В_ВОСПОМИНАНИЯХ, group, [rid]))
+    return ORJSONResponse({"used": bool(used), "memory": memory})
 
 
 @app.post("/internal/push-cover")
@@ -6312,6 +6316,27 @@ async def _наклейка_воспоминания(rid: str, тело: dict, u
     return rec
 
 
+# Удаление воспоминания с копией в корзину: одним запросом, чтобы запись не
+# могла исчезнуть, не попав в неё. Таблица — memories_trash.sql, вернуть или
+# посмотреть, кто удалил, — tools/memory_trash.py.
+СТЕРЕТЬ_ВОСПОМИНАНИЕ = (
+    "WITH d AS (DELETE FROM memories WHERE id = $1 AND group_id = ANY($2) RETURNING *), "
+    "t AS (INSERT INTO memories_trash (id, group_id, author_uid, deleted_by, client, record) "
+    "SELECT d.id, d.group_id, d.author_uid, $3, $4, to_jsonb(d) FROM d) "
+    "SELECT * FROM d"
+)
+
+
+async def _стереть_запись_пары(c, col: str, rid: str, groups, uid: str, request: Request):
+    """Удалить запись пары и вернуть её; воспоминание ещё и кладётся в корзину."""
+    if col == "memories":
+        client = (request.headers.get("user-agent") or "")[:200]
+        return await c.fetchrow(СТЕРЕТЬ_ВОСПОМИНАНИЕ, rid, list(groups), uid, client)
+    return await c.fetchrow(
+        f"DELETE FROM {col} WHERE id = $1 AND group_id = ANY($2) RETURNING *",
+        rid, list(groups))
+
+
 @app.delete("/api/collections/{col}/records/{rid}")
 async def delete_record(col: str, rid: str, request: Request):
     meta = _READ_ONLY_META if col in SQLITE_READ else COLLECTIONS.get(col)
@@ -6345,16 +6370,12 @@ async def delete_record(col: str, rid: str, request: Request):
                 f"DELETE FROM {col} WHERE id = $1 AND members @> $2::jsonb RETURNING *",
                 rid, json.dumps([uid]))
         else:
-            row = await c.fetchrow(
-                f"DELETE FROM {col} WHERE id = $1 AND group_id = ANY($2) RETURNING *",
-                rid, list(groups))
+            row = await _стереть_запись_пары(c, col, rid, groups, uid, request)
     if row is None and not owner_del and meta.get("scope", "group") in ("group", "own_or_shared"):
         свежие = await _догнать_по_записи(col, rid, uid, groups)
         if свежие is not groups:
             async with pg.acquire() as c:
-                row = await c.fetchrow(
-                    f"DELETE FROM {col} WHERE id = $1 AND group_id = ANY($2) RETURNING *",
-                    rid, list(свежие))
+                row = await _стереть_запись_пары(c, col, rid, свежие, uid, request)
     if row is None:
         return _err(404, "The requested resource wasn't found.")
     rec = _record_json(col, row)
