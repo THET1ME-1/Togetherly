@@ -84,6 +84,16 @@ routerAdd("POST", "/api/apple/native", (e) => {
       byEmail = true;
     } catch (_) { user = null; }
   }
+  // Почта с другой заглавной буквой — тот же человек (email_twin.js).
+  if (email && claims.email_verified === true) {
+    const twin = require(`${__hooks}/email_twin.js`);
+    const found = twin.resolve($app, user, email);
+    if (found && (!user || found.id !== user.id)) {
+      user = found;
+      byEmail = true;
+      twin.moveLink($app, "apple", sub, user.id);
+    }
+  }
 
   // Аккаунт нашёлся по почте, а почту в нём никто не подтверждал: завести его
   // по паролю мог кто угодно. Apple почту подтвердила, значит аккаунт теперь

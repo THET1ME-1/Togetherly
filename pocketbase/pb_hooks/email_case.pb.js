@@ -23,22 +23,68 @@
 /// Вход по паролю. PocketBase сам оставляет место для этого: не найденный
 /// аккаунт передаётся хуку пустым («to allow custom record find
 /// implementations»), и пароль после проверяет он же.
+///
+/// Двойники (почта та же, буквы разные) решаются паролем: входит тот, к чьему
+/// аккаунту он подошёл (`email_twin.js`, 23.12.2026).
 onRecordAuthWithPasswordRequest((e) => {
-  if (!e.record) {
-    const identity = String(e.identity || "").trim();
-    const byEmail = !e.identityField || e.identityField === "email";
-    if (byEmail && identity.indexOf("@") > 0) {
-      try {
-        const rows = arrayOf(new DynamicModel({ id: "" }));
-        $app.db()
-          .newQuery("SELECT id FROM users WHERE lower(email) = lower({:e}) LIMIT 2")
-          .bind({ e: identity })
-          .all(rows);
-        if (rows.length === 1) e.record = $app.findRecordById("users", rows[0].id);
-      } catch (err) {
-        $app.logger().warn("email-case: вход", "err", String(err));
-      }
+  const identity = String(e.identity || "").trim();
+  const byEmail = !e.identityField || e.identityField === "email";
+  if (byEmail && identity.indexOf("@") > 0) {
+    try {
+      const found = require(`${__hooks}/email_twin.js`).byPassword($app, e.record, identity, String(e.password || ""));
+      if (found && (!e.record || found.id !== e.record.id)) e.record = found;
+    } catch (err) {
+      $app.logger().warn("email-case: вход", "err", String(err));
     }
+  }
+  e.next();
+}, "users");
+
+/// Вход через провайдера страницей в браузере (старые сборки, сайты, Яндекс).
+/// Человек, который привязывает провайдера уже войдя, сюда не относится.
+onRecordAuthWithOAuth2Request((e) => {
+  const email = String((e.oAuth2User || {}).email || "");
+  if (!e.auth && email) {
+    try {
+      const found = require(`${__hooks}/email_twin.js`).resolve($app, e.record, email);
+      if (found && (!e.record || found.id !== e.record.id)) {
+        // PocketBase гасит чужой пароль неподтверждённого аккаунта, только если
+        // почта совпала буква в букву, — здесь делаем это сами.
+        if (!found.verified()) {
+          found.setPassword($security.randomString(40));
+          found.setVerified(true);
+          $app.save(found);
+          $app.db().newQuery("UPDATE users SET password_set = -1 WHERE id = {:id}").bind({ id: found.id }).execute();
+        }
+        e.record = found;
+        e.isNewRecord = false;
+      }
+    } catch (err) {
+      $app.logger().warn("email-case: провайдер", "err", String(err));
+    }
+  }
+  e.next();
+}, "users");
+
+/// Регистрация: почта хранится строчными, второй аккаунт на неё не заводится.
+/// Ответ тот же, что у PocketBase на занятую почту, приложение его понимает.
+onRecordCreateRequest((e) => {
+  const boss = !!(e.auth && e.auth.isSuperuser());
+  const email = String(e.record.email() || "").trim();
+  if (!boss && email) {
+    const twin = require(`${__hooks}/email_twin.js`);
+    let taken = false;
+    try {
+      taken = twin.twins($app, email).length > 0;
+    } catch (err) {
+      $app.logger().warn("email-case: регистрация", "err", String(err));
+    }
+    if (taken) {
+      throw new BadRequestError("Failed to create record.", {
+        email: new ValidationError("validation_not_unique", "Value must be unique."),
+      });
+    }
+    e.record.setEmail(twin.lower(email));
   }
   e.next();
 }, "users");

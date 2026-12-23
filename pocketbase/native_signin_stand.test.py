@@ -35,7 +35,8 @@ PB_BIN = os.environ.get("PB_BIN", os.path.join(HERE, "pb-cgo", "pocketbase-cgo-n
 PORT = int(os.environ.get("STAND_PORT", "18097"))
 BASE = f"http://127.0.0.1:{PORT}"
 RELAY_PORT = 8096  # адрес релея вписан в хуки
-HOOKS = ("google_native.pb.js", "apple_native.pb.js", "login_methods.pb.js", "partner_reset.js")
+HOOKS = ("google_native.pb.js", "apple_native.pb.js", "login_methods.pb.js", "partner_reset.js",
+         "email_case.pb.js", "email_twin.js", "auth_sign.js")
 ADMIN = ("stand@x.local", "standpass12345")
 T0 = time.time()
 OK, FAIL = [], []
@@ -211,6 +212,62 @@ def scenarios(admin):
     check("вход хозяина почты жив", alive(r.get("token", "")))
 
 
+def seed(admin, email, password, **extra):
+    """Аккаунт прямо в базу стенда: так заводились двойники до починки."""
+    st, r = api("/api/collections/users/records", {
+        "email": email, "password": password, "passwordConfirm": password,
+        "name": "Старый", **extra}, admin)
+    assert st in (200, 201), f"запись {email}: {st} {r}"
+    return r["id"]
+
+
+def who(r):
+    return (r.get("record") or {}).get("id")
+
+
+def letter_case(admin):
+    log("=== 7. почта отличается только большой буквой (обращение 23.12.2026) ===")
+    old = seed(admin, "Dmitry@example.com", "DmitryPass1!", plus=True, group_ids=["pair1"])
+    st, r = google("g-dmitry", "dmitry@example.com")
+    check("Google открывает аккаунт, заведённый с большой буквы", who(r) == old, f"{st} {str(r)[:120]}")
+    st, r = google("g-dmitry", "dmitry@example.com")
+    check("и во второй раз тот же", who(r) == old, f"{st}")
+    olda = seed(admin, "Apple.Case@example.com", "ApplePass12!", group_ids=["pair2"])
+    st, r = apple("a-case", "apple.case@example.com")
+    check("Apple открывает аккаунт, заведённый с большой буквы", who(r) == olda, f"{st} {str(r)[:120]}")
+
+    log("=== 8. двойник уже есть: новый пустой, старый с парой ===")
+    old = seed(admin, "Twin@example.com", "TwinPass123!", verified=True, group_ids=["pair3"])
+    new = seed(admin, "twin@example.com", "RandomPass99!", verified=True, group_ids=[])
+    api("/api/collections/_externalAuths/records", {"collectionRef": "_pb_users_auth_", "recordRef": new,
+        "provider": "google", "providerId": "g-twin"}, admin)
+    check("старый пароль подходит, как почту ни напиши", bool(login("twin@example.com", "TwinPass123!")) and bool(login("TWIN@example.com", "TwinPass123!")))
+    check("пароль нового тоже подходит", bool(login("twin@example.com", "RandomPass99!")))
+    check("чужой пароль не подходит", login("twin@example.com", "WrongPass000!") is None)
+    st, r = google("g-twin", "twin@example.com")
+    check("Google ведёт в аккаунт с парой", who(r) == old, f"{st} {str(r)[:120]}")
+    st, r = google("g-twin", "twin@example.com")
+    check("привязка переехала", who(r) == old, f"{st}")
+    check("пароль подтверждённого цел", bool(login("Twin@example.com", "TwinPass123!")))
+
+    log("=== 9. у нового своя пара: не трогаем ===")
+    seed(admin, "Both@example.com", "BothPass123!", group_ids=["pair4"])
+    new = seed(admin, "both@example.com", "BothPass456!", verified=True, group_ids=["pair5"])
+    st, r = google("g-both", "both@example.com")
+    check("остался в своём аккаунте", who(r) == new, f"{st}")
+
+    log("=== 10. регистрация ===")
+    body = {"password": "FreshPass123!", "passwordConfirm": "FreshPass123!", "name": "Аня"}
+    st, r = api("/api/collections/users/records", {"email": "Anna@example.com", **body})
+    check("почта записалась маленькими буквами, вход с большой работает", st == 200 and bool(login("Anna@example.com", "FreshPass123!")), f"{st} {str(r)[:120]}")
+    row = api(f"/api/collections/users/records/{r.get('id')}", None, admin)[1]
+    check("в базе маленькие буквы", row.get("email") == "anna@example.com", str(row.get("email")))
+    st, r = api("/api/collections/users/records", {"email": "aNNa@example.com", **body})
+    check("второй аккаунт с той же почтой не заводится", st == 400 and "validation_not_unique" in str(r), f"{st} {str(r)[:160]}")
+    st, r = api("/api/collections/users/records", {"email": "DMITRY@example.com", **body})
+    check("и рядом со старым, где большая буква, тоже", st == 400 and "validation_not_unique" in str(r), f"{st} {str(r)[:160]}")
+
+
 def main():
     if not os.path.exists(PB_BIN):
         sys.exit(f"нет сборки PocketBase: {PB_BIN} (путь можно дать в PB_BIN)")
@@ -251,10 +308,13 @@ def main():
             {"name": "platform", "type": "text"},
             {"name": "gender", "type": "text"},
             {"name": "password_set", "type": "number"},
+            {"name": "plus", "type": "bool"},
+            {"name": "group_ids", "type": "json"},
         ]
         st, r = api("/api/collections/users", {"fields": fields}, admin, method="PATCH")
         assert st == 200, f"поля стенда: {st} {r}"
         scenarios(admin)
+        letter_case(admin)
     finally:
         server.terminate()
         try:
