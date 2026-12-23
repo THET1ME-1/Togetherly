@@ -10,7 +10,9 @@ import android.util.Log
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import io.flutter.embedding.android.FlutterActivity
@@ -188,6 +190,22 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             SoundClipChannel.CHANNEL
         ).setMethodCallHandler(SoundClipChannel())
+
+        // Видна ли клавиатура (KeyboardInsetGuard в Dart): после возврата в
+        // приложение Flutter бывает держит место под клавиатуру, которой нет.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "love_app/keyboard"
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "visible") {
+                result.success(
+                    ViewCompat.getRootWindowInsets(window.decorView)
+                        ?.isVisible(WindowInsetsCompat.Type.ime())
+                )
+            } else {
+                result.notImplemented()
+            }
+        }
 
         // Вибрация стикеров Ту с силой (FxHaptics.kt).
         MethodChannel(

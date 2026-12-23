@@ -74,6 +74,7 @@ import 'widgets/offline_sync_banner.dart';
 import 'services/pair_jar_service.dart';
 import 'widgets/chest/jar_toast.dart';
 import 'services/app_motion.dart';
+import 'widgets/common/keyboard_inset_guard.dart';
 import 'services/app_zone.dart';
 import 'services/restore_key_service.dart';
 
@@ -1061,7 +1062,7 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
           child: ThemeScope(
             theme: _userData.theme,
             // Снежок партнёра (тема «Новый год») шлёпается поверх любого экрана.
-            child: SnowHitOverlay(child: OfflineSyncBanner(child: child ?? const SizedBox.shrink())),
+            child: SnowHitOverlay(child: OfflineSyncBanner(child: KeyboardInsetGuard(child: child ?? const SizedBox.shrink()))),
           ),
         ),
         ),
