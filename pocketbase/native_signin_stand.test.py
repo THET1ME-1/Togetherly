@@ -98,6 +98,29 @@ class Relay(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class Provider(http.server.BaseHTTPRequestHandler):
+    """Подставной провайдер OIDC: код входа — это готовые сведения о человеке."""
+
+    def _send(self, out):
+        raw = json.dumps(out).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):  # noqa: N802
+        import urllib.parse
+        form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+        self._send({"access_token": form["code"][0].encode().hex(), "token_type": "Bearer", "expires_in": 3600})
+
+    def do_GET(self):  # noqa: N802
+        self._send(json.loads(bytes.fromhex(self.headers["Authorization"].split()[1])))
+
+    def log_message(self, *args):
+        pass
+
+
 def signup(email, password):
     st, r = api("/api/collections/users/records", {
         "email": email, "password": password, "passwordConfirm": password,
@@ -221,6 +244,13 @@ def seed(admin, email, password, **extra):
     return r["id"]
 
 
+def page(sub, email):
+    """Вход через провайдера страницей в браузере (auth-with-oauth2)."""
+    return api("/api/collections/users/auth-with-oauth2", {
+        "provider": "oidc", "code": json.dumps({"sub": sub, "email": email, "email_verified": True, "name": "Страница"}),
+        "codeVerifier": "x" * 43, "redirectURL": "http://127.0.0.1/cb"})
+
+
 def who(r):
     return (r.get("record") or {}).get("id")
 
@@ -250,6 +280,29 @@ def letter_case(admin):
     check("привязка переехала", who(r) == old, f"{st}")
     check("пароль подтверждённого цел", bool(login("Twin@example.com", "TwinPass123!")))
 
+    log("=== 8а. старый не подтверждён, Google висит на пустом (как у Zery) ===")
+    old = seed(admin, "Zery@example.com", "ForgotPass1!", plus=True, group_ids=["pair6"])
+    new = seed(admin, "zery@example.com", "RandomPass77!", verified=True, group_ids=[])
+    api("/api/collections/_externalAuths/records", {"collectionRef": "_pb_users_auth_", "recordRef": new,
+        "provider": "google", "providerId": "g-zery"}, admin)
+    st, r = google("g-zery", "zery@example.com")
+    check("Google ведёт в старый аккаунт", who(r) == old and alive(r.get("token", "")), f"{st} {str(r)[:120]}")
+
+    log("=== 8б. то же страницей в браузере ===")
+    old = seed(admin, "Page@example.com", "PagePass123!", plus=True, group_ids=["pair7"])
+    st, r = page("o-page", "page@example.com")
+    check("страница открывает аккаунт с большой буквы", st == 200 and who(r) == old, f"{st} {str(r)[:200]}")
+    st, r = page("o-page", "page@example.com")
+    check("и во второй раз", who(r) == old, f"{st}")
+    old = seed(admin, "Web@example.com", "WebPass1234!", plus=True, group_ids=["pair8"])
+    new = seed(admin, "web@example.com", "RandomPass88!", verified=True, group_ids=[])
+    st, x = api("/api/collections/_externalAuths/records", {"collectionRef": "_pb_users_auth_", "recordRef": new,
+        "provider": "oidc", "providerId": "o-web"}, admin)
+    st, r = page("o-web", "web@example.com")
+    check("страница уходит с пустого в аккаунт с парой", st == 200 and who(r) == old and alive(r.get("token", "")), f"{st} {str(r)[:200]}")
+    st, r = page("o-fresh", "fresh.page@example.com")
+    check("новая почта страницей заводит аккаунт", st == 200 and (r.get("meta") or {}).get("isNew") is True, f"{st} {str(r)[:160]}")
+
     log("=== 9. у нового своя пара: не трогаем ===")
     seed(admin, "Both@example.com", "BothPass123!", group_ids=["pair4"])
     new = seed(admin, "both@example.com", "BothPass456!", verified=True, group_ids=["pair5"])
@@ -276,6 +329,10 @@ def main():
     except OSError as e:
         sys.exit(f"порт {RELAY_PORT} занят (здесь запущен настоящий релей?): {e}")
     threading.Thread(target=relay.serve_forever, daemon=True).start()
+
+    provider = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+    threading.Thread(target=provider.serve_forever, daemon=True).start()
+    site = f"http://127.0.0.1:{provider.server_port}"
 
     root = tempfile.mkdtemp(prefix="pb-stand-")
     data, hooks = os.path.join(root, "pb_data"), os.path.join(root, "pb_hooks")
@@ -311,7 +368,9 @@ def main():
             {"name": "plus", "type": "bool"},
             {"name": "group_ids", "type": "json"},
         ]
-        st, r = api("/api/collections/users", {"fields": fields}, admin, method="PATCH")
+        st, r = api("/api/collections/users", {"fields": fields, "oauth2": {"enabled": True, "providers": [{
+            "name": "oidc", "clientId": "stand", "clientSecret": "stand", "authURL": site + "/auth",
+            "tokenURL": site + "/token", "userInfoURL": site + "/user"}]}}, admin, method="PATCH")
         assert st == 200, f"поля стенда: {st} {r}"
         scenarios(admin)
         letter_case(admin)
