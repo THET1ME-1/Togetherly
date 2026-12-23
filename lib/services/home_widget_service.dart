@@ -169,7 +169,10 @@ class HomeWidgetService {
 
   /// Последний известный пол — для подписей, которые в русском меняют форму
   /// («Устал» и «Устала»). Приходит вместе с синхронизацией счётчика дней.
-  String get cachedMyGender => _cachedMyGender;
+  /// Кеш наполняет только синк виджета дней: без него плитки настроения
+  /// подписывали парня «Устала». Тогда пол — из профиля.
+  String get cachedMyGender =>
+      _cachedMyGender.isNotEmpty ? _cachedMyGender : MoodGenders.mine;
   String get cachedPartnerGender => _cachedPartnerGender;
 
   /// Ключ владельца данных виджетов в настройках приложения.
@@ -2154,8 +2157,13 @@ class HomeWidgetService {
       if (saved == null) return;
 
       await HomeWidget.saveWidgetData<String>('tgmood_${g}_pending_mood', '');
+      // Нажатие по виджету поднимает фоновый движок без профиля: пол берём
+      // из того, что приложение записало для виджета дней.
+      final gender = cachedMyGender.isNotEmpty
+          ? cachedMyGender
+          : await HomeWidget.getWidgetData<String>('days_${g}_my_gender') ?? '';
       await HomeWidget.saveWidgetData<String>(
-          'tgmood_${g}_my_label', option.localizedLabel);
+          'tgmood_${g}_my_label', option.localizedLabelFor(gender));
       await HomeWidget.saveWidgetData<String>('tgmood_${g}_my_id', option.id);
       for (final n in const ['MoodTilesWidget2x2Provider',
           'MoodTilesWidget4x2Provider']) {

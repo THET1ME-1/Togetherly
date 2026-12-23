@@ -15,6 +15,9 @@ class MoodHeartsPreview extends StatefulWidget {
   final List<MoodEntry> partnerEntries;
   final String myName;
   final String partnerName;
+
+  /// Пол партнёра — для рода в подписи («Устал», «Устала»).
+  final String partnerGender;
   final Color primaryColor;
 
   const MoodHeartsPreview({
@@ -23,6 +26,7 @@ class MoodHeartsPreview extends StatefulWidget {
     required this.partnerEntries,
     required this.myName,
     required this.partnerName,
+    this.partnerGender = '',
     required this.primaryColor,
   });
 
@@ -106,6 +110,7 @@ class _MoodHeartsPreviewState extends State<MoodHeartsPreview>
             child: _HeartColumn(
               name: widget.myName,
               entries: widget.myEntries,
+              gender: MoodGenders.mine,
               controller: _myCtrl,
               isLeft: true,
             ),
@@ -130,6 +135,7 @@ class _MoodHeartsPreviewState extends State<MoodHeartsPreview>
             child: _HeartColumn(
               name: widget.partnerName,
               entries: widget.partnerEntries,
+              gender: widget.partnerGender,
               controller: _partnerCtrl,
               isLeft: false,
             ),
@@ -145,10 +151,12 @@ class _HeartColumn extends StatelessWidget {
   final List<MoodEntry> entries;
   final AnimationController controller;
   final bool isLeft;
+  final String gender;
 
   const _HeartColumn({
     required this.name,
     required this.entries,
+    required this.gender,
     required this.controller,
     required this.isLeft,
   });
@@ -203,7 +211,7 @@ class _HeartColumn extends StatelessWidget {
           const SizedBox(height: 2),
         ],
         Text(
-          lastEntry?.localizedLabel ?? LocaleService.current.noMoodRecorded,
+          lastEntry?.labelFor(gender) ?? LocaleService.current.noMoodRecorded,
           style: AppFonts.onest(size: 11.5, color: lastEntry != null ? lastEntry.color : t.textMuted).copyWith(fontWeight: lastEntry != null ? FontWeight.w600 : FontWeight.w400),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

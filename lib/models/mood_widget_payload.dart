@@ -46,7 +46,8 @@ MoodHalfPayload moodHalfPayload({
   if (entry != null) {
     return MoodHalfPayload(
       imagePath: entry.imagePath,
-      label: entry.localizedLabel,
+      // Род — по полу того, чья отметка: «Устал» парню, «Устала» девушке.
+      label: entry.labelFor(gender),
       score: entry.score,
       colorHex: _hex(entry.color),
     );

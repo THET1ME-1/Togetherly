@@ -9,8 +9,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/mood_entry.dart';
 import 'package:love_app/models/mood_widget_payload.dart';
+import 'package:love_app/services/locale_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   final known = MoodOption.registry.first;
 
   MoodEntry entryOf(MoodOption option) => MoodEntry(
@@ -62,5 +66,22 @@ void main() {
   test('нет данных — пустая половина', () {
     final half = moodHalfPayload();
     expect(half.isEmpty, isTrue);
+  });
+
+  // Парень с iPhone, 23.12.2026: на виджете «Устала», хотя в профиле мужской
+  // пол. Свежая отметка шла общей подписью, пол учитывался только у
+  // последнего известного настроения из widget_data.
+  group('подпись свежей отметки — по полу того, чья она', () {
+    setUp(() => LocaleService.instance.setLanguage(AppLanguage.ru));
+    final tired = MoodOption.byId('tired')!;
+
+    test('парню «Устал»', () {
+      expect(moodHalfPayload(entry: entryOf(tired), gender: 'male').label, 'Устал');
+    });
+
+    test('девушке и без пола — «Устала», как в словаре', () {
+      expect(moodHalfPayload(entry: entryOf(tired), gender: 'female').label, 'Устала');
+      expect(moodHalfPayload(entry: entryOf(tired)).label, 'Устала');
+    });
   });
 }

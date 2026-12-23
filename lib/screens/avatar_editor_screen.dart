@@ -305,17 +305,23 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
           return Stack(
             children: [
               Positioned(left: 0, right: 0, top: 0, height: previewH, child: _preview(cs)),
-              DraggableScrollableSheet(
-                controller: _sheet,
-                initialChildSize: _sheetMin,
-                minChildSize: _sheetMin,
-                maxChildSize: 1,
-                snap: true,
-                snapAnimationDuration: const Duration(milliseconds: 300),
-                builder: (context, sc) {
-                  _sheetScroll = sc;
-                  return _sheetBody(cs, sc);
-                },
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: DraggableScrollableSheet(
+                  // Лист не шире себя: прозрачная часть не должна перехватывать
+                  // касания по картинке над ним.
+                  expand: false,
+                  controller: _sheet,
+                  initialChildSize: _sheetMin,
+                  minChildSize: _sheetMin,
+                  maxChildSize: 1,
+                  snap: true,
+                  snapAnimationDuration: const Duration(milliseconds: 300),
+                  builder: (context, sc) {
+                    _sheetScroll = sc;
+                    return _sheetBody(cs, sc);
+                  },
+                ),
               ),
             ],
           );

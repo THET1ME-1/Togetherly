@@ -6284,7 +6284,7 @@ class _WidgetScreenState extends State<WidgetScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            entry.localizedLabel,
+            entry.labelFor(isLeft ? MoodGenders.mine : _partnerGender),
             style: AppFonts.onest(size: 12, weight: 700, color: _t.primary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -6329,6 +6329,7 @@ class _WidgetScreenState extends State<WidgetScreen>
       partnerEntries: partnerEntries,
       myName: myName,
       partnerName: partnerName,
+      partnerGender: _partnerGender,
       primaryColor: _t.primary,
     );
   }
