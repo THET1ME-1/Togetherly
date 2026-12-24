@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'host_lookup.dart';
 import 'server_reach.dart';
 import 'staggered_race.dart';
 import 'watched_socket.dart';
@@ -55,6 +56,7 @@ class ServerRoute {
     Future<void> Function(int value)? saveSpareSince,
     void Function()? onReached,
     void Function()? onMissed,
+    HostLookup? hosts,
     DateTime Function()? now,
   })  : _ourHosts = ourHosts,
         _directHostFor = directHostFor ?? _same,
@@ -62,6 +64,7 @@ class ServerRoute {
         _saveSpareSince = saveSpareSince ?? _saveToPrefs,
         _onReached = onReached ?? _tellReached,
         _onMissed = onMissed ?? _tellMissed,
+        _hosts = hosts ?? HostLookup(remember: {...ourHosts, spareHost}),
         _now = now ?? DateTime.now;
 
   /// Один на процесс (и на каждый фоновый движок: у них свои глобалы).
@@ -110,6 +113,9 @@ class ServerRoute {
 
   /// Куда сообщать об открытых и сорванных соединениях с нашим сервером: по
   /// ним [ServerReach] решает, советовать ли VPN.
+  /// Один поиск адреса на имя, а не на соединение: без сети поиски занимали все
+  /// рабочие потоки, и вставало даже чтение кэша.
+  final HostLookup _hosts;
   final void Function() _onReached;
   final void Function() _onMissed;
   final DateTime Function() _now;
@@ -141,7 +147,7 @@ class ServerRoute {
   /// обход ставился только Украине и США, потому что через него не поднимался
   /// сокет Centrifugo (порт 0, см. [portOf]).
   static Future<void> install() async {
-    await instance.load();
+    await Future.wait([instance.load(), instance._hosts.load()]);
     HttpOverrides.global = ServerRouteOverrides();
   }
 
@@ -172,9 +178,8 @@ class ServerRoute {
     final host = uri.host;
     final port = portOf(uri);
     if (!_ourHosts.contains(host.toLowerCase())) {
-      return secure
-          ? SecureSocket.startConnect(host, port, context: context)
-          : Socket.startConnect(host, port);
+      final attempt = _dial(host, port, host, secure, context);
+      return Future.value(ConnectionTask.fromSocket(attempt.result, attempt.cancel));
     }
 
     _maybeRecheck(host, port, secure, context);
@@ -260,15 +265,24 @@ class ServerRoute {
     bool secure,
     SecurityContext? context,
   ) {
-    ConnectionTask<Socket>? task;
+    final stop = Completer<void>();
     var cancelled = false;
     Future<Socket> open() async {
-      task = await Socket.startConnect(connectHost, port);
-      if (cancelled) {
-        task!.cancel();
-        throw const SocketException('соединение отменено');
+      final addresses = await _hosts.find(connectHost);
+      if (cancelled) throw const SocketException('соединение отменено');
+      final Socket raw;
+      try {
+        raw = (await staggeredRace<Socket>(
+          [for (final a in addresses) () => _dialAddress(a, port)],
+          stagger: _nextAddress,
+          discard: (late) => late.destroy(),
+          abort: stop.future,
+        ))
+            .value;
+      } catch (_) {
+        if (!cancelled) _hosts.failed(connectHost);
+        rethrow;
       }
-      final raw = await task!.socket;
       if (!secure) return raw;
       if (cancelled) {
         raw.destroy();
@@ -276,6 +290,25 @@ class ServerRoute {
       }
       final named = connectHost == spareHost && spareServes.contains(nameHost.toLowerCase());
       return SecureSocket.secure(raw, host: named ? spareHost : nameHost, context: context);
+    }
+
+    return RaceAttempt(open(), () {
+      cancelled = true;
+      if (!stop.isCompleted) stop.complete();
+    });
+  }
+
+  /// Адресов у имени бывает несколько (IPv6 и IPv4): следующий пробуем, когда
+  /// этот молчит четверть секунды, как делает и сам `Socket.connect`.
+  static const _nextAddress = Duration(milliseconds: 250);
+
+  RaceAttempt<Socket> _dialAddress(InternetAddress address, int port) {
+    ConnectionTask<Socket>? task;
+    var cancelled = false;
+    Future<Socket> open() async {
+      task = await Socket.startConnect(address, port);
+      if (cancelled) task!.cancel();
+      return task!.socket;
     }
 
     return RaceAttempt(open(), () {

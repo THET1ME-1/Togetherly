@@ -96,6 +96,25 @@ void main() {
     expect(checks, 0, reason: 'связь перепроверяют сами запросы, а не палец');
   });
 
+  testWidgets('без сети плашка говорит один раз и освобождает «Назад»', (tester) async {
+    _language(AppLanguage.ru);
+    ServerReach.instance.state.value = ServerReachState.offline;
+    await tester.pumpWidget(_app());
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Нет сети'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Нет сети'), findsNothing);
+
+    // Связь вернулась и пропала снова — говорим снова.
+    ServerReach.instance.state.value = ServerReachState.ok;
+    await tester.pump();
+    ServerReach.instance.state.value = ServerReachState.offline;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Нет сети'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('сервер ответил — плашка уходит сама', (tester) async {
     _language(AppLanguage.ru);
     ServerReach.instance.state.value = ServerReachState.blocked;

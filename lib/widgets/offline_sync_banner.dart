@@ -11,7 +11,8 @@ import 'common/m3_wave_progress.dart';
 
 /// Глобальная тонкая плашка состояния поверх любого экрана (через
 /// `MaterialApp.builder`). Показывается, только когда человеку есть что решать:
-/// • офлайн — некликабельная подсказка (сразу);
+/// • офлайн — некликабельная подсказка (сразу, на четыре секунды: дальше она
+///   только закрывала бы «Назад» и заголовок, а приложение работает из кэша);
 /// • сжатие видео — своя строка с реальной долей от кодека (десятки секунд, и
 ///   отправку затеял сам человек);
 /// • есть «ядовитые» операции (сервер упорно отверг) — КЛИКАБЕЛЬНАЯ плашка
@@ -71,9 +72,33 @@ class _SyncChipsState extends State<_SyncChips> {
   /// Нажат крестик у «Не сохранилось»: плашка спрашивает, выбросить ли правки.
   bool _confirmDrop = false;
 
+  /// О связи уже сказали: плашка ушла и вернётся, когда состояние сменится.
+  bool _told = false;
+  String? _link;
+  Timer? _hide;
+  static const _tellFor = Duration(seconds: 4);
+
+  void _watchLink() {
+    final reach = _reach.state.value;
+    final link = !ConnectivityService.instance.isOnline || reach == ServerReachState.offline
+        ? 'offline'
+        : reach == ServerReachState.blocked
+            ? 'blocked'
+            : null;
+    if (link == _link) return;
+    _link = link;
+    _told = false;
+    _hide?.cancel();
+    if (link == null) return;
+    _hide = Timer(_tellFor, () {
+      if (mounted) setState(() => _told = true);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _watchLink();
     OutboxService.instance.poisonCount.addListener(_onChange);
     MediaService.instance.compressProgress.addListener(_onChange);
     _reach.state.addListener(_onChange);
@@ -83,11 +108,13 @@ class _SyncChipsState extends State<_SyncChips> {
 
   void _onChange() {
     if (!mounted) return;
+    _watchLink();
     setState(() {});
   }
 
   @override
   void dispose() {
+    _hide?.cancel();
     OutboxService.instance.poisonCount.removeListener(_onChange);
     MediaService.instance.compressProgress.removeListener(_onChange);
     _reach.state.removeListener(_onChange);
@@ -109,7 +136,7 @@ class _SyncChipsState extends State<_SyncChips> {
 
     final chips = <Widget>[];
 
-    if (blocked) {
+    if (blocked && !_told) {
       // Интернет есть, а наш сервер в этой сети закрыт (TOG-16). Без этой
       // строки человек видел «Не сохранилось» и вечную загрузку и решал, что
       // сломалось приложение. Касания плашка пропускает: она ложится поверх
@@ -124,7 +151,7 @@ class _SyncChipsState extends State<_SyncChips> {
           fg: scheme.onErrorContainer,
         ),
       ));
-    } else if (!online) {
+    } else if (!online && !_told) {
       // Офлайн — показываем сразу (важное состояние).
       chips.add(IgnorePointer(
         child: _chip(
@@ -245,7 +272,7 @@ class _SyncChipsState extends State<_SyncChips> {
           ? const SizedBox.shrink()
           : Padding(
               key: ValueKey(
-                  '${!online}-$blocked-${poison > 0}-${compressing != null}'),
+                  '${!online && !_told}-${blocked && !_told}-${poison > 0}-${compressing != null}'),
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
