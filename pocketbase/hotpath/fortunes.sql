@@ -31,3 +31,10 @@ CREATE TABLE IF NOT EXISTS fortune_pairs (
   pushed    timestamptz,
   updated   timestamptz NOT NULL DEFAULT now()
 );
+
+-- Кто уже открывал гадание: только их и зовём пушем. Таблицей, а не колонкой:
+-- ALTER ждал бы конца ночной копии базы (4:50) и держал бы за собой чтение.
+CREATE TABLE IF NOT EXISTS fortune_seen (
+  uid  text PRIMARY KEY,
+  at   timestamptz NOT NULL DEFAULT now()
+);

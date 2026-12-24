@@ -95,8 +95,10 @@ def main():
     check("колода помнит", (r["pair"] or {}).get("deck") == {"n": 1}, str(r["pair"]))
     st, r = go("b", op="get", id=rid)
     check("гадание по номеру", st == 200 and r["item"]["id"] == rid, f"{st} {r}")
+    st, r = go("a", op="state")
+    check("партнёр уже видел гадание — его можно звать", r.get("can") is True, str(r.get("can")))
     st, r = go("a", op="call", id=rid)
-    check("позвать партнёра", st == 200 and "pushed" in r, f"{st} {r}")
+    check("позвать партнёра", st == 200 and "pushed" in r and r.get("can") is not False, f"{st} {r}")
     go("a", op="set", back="", table="")
     print("ИТОГ:", "всё прошло" if ok else "ЕСТЬ ОШИБКИ")
     return 0 if ok else 1

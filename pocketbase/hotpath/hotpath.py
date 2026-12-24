@@ -3178,8 +3178,16 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
             "jsonb_array_elements(fortune_pairs.got || excluded.got) v), updated = now()",
             group_id, колода or "{}", json.dumps(увидели), колода is not None)
 
+    async def партнёр_за_столом() -> bool:
+        """Есть ли второй, кому гадание открыто и чья сборка его уже видела.
+        Иначе звать некого: пуш привёл бы его туда, где гадания нет."""
+        люди = [ч for ч in await _members_pg(group_id) or [] if ч != uid and _допуск_к_гаданию(ч)]
+        return bool(люди) and bool(await pg.fetchval("SELECT 1 FROM fortune_seen WHERE uid = ANY($1) LIMIT 1", люди))
+
     if op == "state":
         день = ф.день(body.get("tz"))
+        await pg.execute(
+            "INSERT INTO fortune_seen (uid) VALUES ($1) ON CONFLICT (uid) DO NOTHING", uid)
         rows, небо, п, сегодня = await asyncio.gather(
             pg.fetch("SELECT * FROM fortunes WHERE group_id = $1 ORDER BY created DESC LIMIT 60", group_id),
             pg.fetch("SELECT id, stars, mark, day FROM fortunes WHERE group_id = $1 ORDER BY created LIMIT 4000", group_id),
@@ -3192,7 +3200,7 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
         def j(v, пусто):
             return json.loads(v) if isinstance(v, str) else (v if v is not None else пусто)
         return ORJSONResponse({"ok": True, "on": True, "page": _кому_гадание().get("page") or "", "day": день, "mine": int(сегодня or 0),
-                               "items": [ф.запись(r) for r in rows], "sky": звёзды,
+                               "items": [ф.запись(r) for r in rows], "sky": звёзды, "can": await партнёр_за_столом(),
                                "pair": {"deck": j(п["deck"], {}), "got": j(п["got"], []), "back": п["back"],
                                         "table": п["tbl"]} if п else None})
     if op == "get":
@@ -3236,6 +3244,8 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
         r = await pg.fetchrow("SELECT * FROM fortunes WHERE id = $1 AND group_id = $2", ф.номер(body.get("id")), group_id)
         if not r:
             return ORJSONResponse({"ok": False, "error": "not found"}, status_code=404)
+        if not await партнёр_за_столом():
+            return ORJSONResponse({"ok": True, "pushed": False, "online": False, "can": False})
         можно = await pg.fetchval(
             "INSERT INTO fortune_pairs (group_id, pushed) VALUES ($1, now()) ON CONFLICT (group_id) DO UPDATE SET pushed = now() "
             "WHERE fortune_pairs.pushed IS NULL OR fortune_pairs.pushed < now() - make_interval(mins => $2) RETURNING 1",
