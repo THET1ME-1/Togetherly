@@ -3260,6 +3260,11 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
         await _гадание_всем(group_id, {"id": "call", "group_id": group_id, "by": uid, "fortune": r["id"]})
         return ORJSONResponse({"ok": True, "pushed": bool(можно), "online": bool(рядом)})
 
+    if op == "log":
+        # Замер с телефона: кадры по шагам, задержка касаний, ошибки страницы.
+        log.warning("гадание-замер %s %s", uid[:6], json.dumps(body.get("d"), ensure_ascii=False)[:2500])
+        return ORJSONResponse({"ok": True})
+
     if op not in ("card", "stone", "mark"):
         raise ф.Отказ("bad op")
     rid = ф.номер(body.get("id"))

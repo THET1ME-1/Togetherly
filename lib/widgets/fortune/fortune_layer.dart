@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../debug/perf_ablate.dart';
 import '../../services/centrifugo_service.dart';
 import '../../services/fortune_service.dart';
 import '../../services/offline/media_view_cache.dart';
@@ -56,7 +56,15 @@ class FortuneController extends ChangeNotifier {
 
   final FortuneHost host;
 
+  /// iPhone: окно страницы внутри Flutter ([FortuneLayer]). На Android его
+  /// нет — страница живёт в родном окне поверх Flutter (`FortuneView.kt`):
+  /// внутри Flutter она шла в 30 кадров и не получала движений пальца.
   InAppWebViewController? _web;
+  static final bool native = defaultTargetPlatform == TargetPlatform.android;
+  static const _channel = MethodChannel('love_app/fortune');
+  bool _made = false;
+  EdgeInsets padding = EdgeInsets.zero;
+  bool still = false;
   bool _disposed = false;
 
   String? page;
@@ -169,6 +177,10 @@ class FortuneController extends ChangeNotifier {
 
   Future<dynamic> _eval(String js) async {
     try {
+      if (native) {
+        final r = await _channel.invokeMethod<String>('eval', js);
+        return r == null ? null : jsonDecode(r);
+      }
       return await _web?.evaluateJavascript(source: js);
     } catch (_) {
       return null;
@@ -176,6 +188,53 @@ class FortuneController extends ChangeNotifier {
   }
 
   Completer<bool>? _readyWait;
+
+  /// Завести страницу заранее, под экраном сундука. Зовётся, когда экран уже
+  /// вырос: первое окно браузера стоит главному потоку до полусекунды.
+  Future<void> prepare() async {
+    if (!native || _made || _disposed || page == null) return;
+    _made = true;
+    _channel.setMethodCallHandler((c) async {
+      if (_disposed) return null;
+      if (c.method == 'failed') {
+        _made = false;
+        _failed();
+        return null;
+      }
+      final a = c.arguments as Map;
+      final data = jsonDecode((a['data'] as String?) ?? 'null');
+      return jsonEncode(await handle(a['name'] as String, data, padding));
+    });
+    try {
+      final ok = await _channel.invokeMethod<bool>('create', {
+        'url': FortuneService.pageUrl(page!, still: still),
+        'debug': kProfileMode || kDebugMode,
+      });
+      if (ok != true) {
+        _made = false;
+        _failed();
+      }
+    } catch (_) {
+      _made = false;
+      _failed();
+    }
+  }
+
+  /// Экран Плюса и другие экраны приложения поверх стола: окно страницы
+  /// уступает место и возвращается.
+  Future<void> step({required bool aside}) async {
+    if (!native || !_made) return;
+    try {
+      await _channel.invokeMethod<bool>(aside ? 'hide' : 'show', false);
+    } catch (_) {}
+  }
+
+  /// Уход с экрана одним нажатием: стол тает, под ним уже едет главная.
+  void leave() {
+    _shown = atTable = false;
+    if (native && _made) unawaited(_channel.invokeMethod<bool>('hide', true).then((_) {}, onError: (_) {}));
+    notifyListeners();
+  }
 
   /// Нажали «Гадание». [snapshot] — экран сундука картинкой: страница
   /// закручивает его в шар. true — страница на экране.
@@ -185,6 +244,7 @@ class FortuneController extends ChangeNotifier {
       _broken = false;
       generation++;
     }
+    unawaited(prepare());
     if (!_ready) {
       _waiting = true;
       notifyListeners();
@@ -200,35 +260,37 @@ class FortuneController extends ChangeNotifier {
       }
     }
     _entering = true;
+    if (native) {
+      try {
+        await _channel.invokeMethod<bool>('enter', 'TG.on({t:"plus",plus:${host.plus()}})');
+      } catch (_) {
+        _entering = false;
+        return false;
+      }
+      // Страница ответит «shown», когда сундук уже нарисован на ней.
+      return true;
+    }
     final png = await snapshot();
     if (_disposed) return false;
-    await _resume();
     final img = png == null ? '' : 'data:image/png;base64,${base64Encode(png)}';
     await _eval('TG.on({t:"plus",plus:${host.plus()}});TG.enter({img:${jsonEncode(img)}})');
     // Страница ответит «shown», когда сундук уже нарисован на ней.
     return true;
   }
 
-  /// «Назад» телефона: сперва закрыть то, что открыто поверх стола.
+  /// «Назад» телефона: закрыть то, что открыто поверх стола, а со стола —
+  /// сразу уйти с экрана.
   Future<void> back() async {
     final r = await _eval('TG.back()');
     if (r != true) onClose?.call();
   }
 
-  Future<void> _resume() async {
-    try {
-      if (defaultTargetPlatform == TargetPlatform.android) await _web?.resume();
-    } catch (_) {}
-  }
-
-  Future<void> _sleep() async {
-    await _eval('TG.pause()');
-    try {
-      if (defaultTargetPlatform == TargetPlatform.android) await _web?.pause();
-    } catch (_) {}
-  }
+  /// Спит страница сама (`TG.pause` останавливает все её циклы): окно не
+  /// трогаем, иначе первый кадр после сна запаздывал.
+  Future<void> _sleep() => _eval('TG.pause()');
 
   void insets(EdgeInsets p) {
+    padding = p;
     if (_ready) unawaited(_eval('TG.insets({top:${p.top},bottom:${p.bottom}})'));
   }
 
@@ -259,6 +321,7 @@ class FortuneController extends ChangeNotifier {
     switch (name) {
       case 'boot':
         return {
+          'app': 2,
           'uid': PocketBaseService().userId ?? '',
           'pair': host.groupId,
           'partner': host.partnerName,
@@ -348,6 +411,10 @@ class FortuneController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (_shown) atTable = false;
+    if (native && _made) {
+      _channel.setMethodCallHandler(null);
+      unawaited(_channel.invokeMethod<bool>('destroy', true).then((_) {}, onError: (_) {}));
+    }
     unawaited(_unsub?.call());
     super.dispose();
   }
@@ -382,7 +449,7 @@ abstract final class FortuneHaptics {
   }
 }
 
-/// Окно страницы. Стоит под экраном сундука и грузится там: невидимому окну
+/// Окно страницы на iPhone. Стоит под экраном сундука и грузится там: невидимому окну
 /// браузер не даёт кадров.
 class FortuneLayer extends StatefulWidget {
   const FortuneLayer({super.key, required this.controller});
@@ -418,6 +485,8 @@ class _FortuneLayerState extends State<FortuneLayer> {
           final page = c.page;
           if (page == null) return const SizedBox.expand();
           return InAppWebView(
+            // Палец сразу страницы: разбор жестов Flutter его не задерживает.
+            gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
             key: ValueKey('fortune-$page-${c.generation}'),
             initialUrlRequest: URLRequest(url: WebUri(FortuneService.pageUrl(page, still: still))),
             initialSettings: InAppWebViewSettings(
@@ -429,8 +498,7 @@ class _FortuneLayerState extends State<FortuneLayer> {
               loadWithOverviewMode: false,
               textZoom: 100,
               disableContextMenu: true,
-              disableVerticalScroll: true,
-              disableHorizontalScroll: true,
+              disallowOverScroll: true,
               verticalScrollBarEnabled: false,
               horizontalScrollBarEnabled: false,
               overScrollMode: OverScrollMode.NEVER,
@@ -439,7 +507,6 @@ class _FortuneLayerState extends State<FortuneLayer> {
               cacheMode: CacheMode.LOAD_CACHE_ELSE_NETWORK,
               useShouldOverrideUrlLoading: true,
               useOnRenderProcessGone: true,
-              useHybridComposition: PerfAblate.off('fortunehc'),
               isInspectable: kProfileMode || kDebugMode,
             ),
             onWebViewCreated: (w) {

@@ -134,7 +134,11 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
 
+    private var fortune: FortuneView? = null
+
     override fun onDestroy() {
+        fortune?.destroy(false)
+        fortune = null
         ReelsInviteBridge.detach()
         PushArrivedBridge.detach()
         // Показ места: движок Dart гибнет с активностью, служба без него не
@@ -205,6 +209,11 @@ class MainActivity : FlutterActivity() {
             } else {
                 result.notImplemented()
             }
+        }
+
+        // Стол гадания в родном окне поверх Flutter (FortuneView.kt).
+        fortune = FortuneView(flutterEngine.dartExecutor.binaryMessenger) {
+            if (isFinishing || isDestroyed) null else this
         }
 
         // Вибрация стикеров Ту с силой (FxHaptics.kt).

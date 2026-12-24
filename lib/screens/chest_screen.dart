@@ -339,12 +339,19 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         noAd: () => !_free && (_slots.first.state?.noAd ?? false),
         showAd: _fortuneAd,
         openPlus: () async {
+          await _fortune.step(aside: true);
+          if (!mounted) return _free;
+          _usualBars();
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
               settings: const RouteSettings(name: '/plus'),
               builder: (_) => PlusScreen(scheme: ProfileTheme.themeFor(widget.theme).colorScheme),
             ),
           );
+          if (mounted && _telling) {
+            _tellBars();
+            await _fortune.step(aside: false);
+          }
           return _free;
         },
       );
@@ -379,8 +386,14 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
 
   bool _openedFromPush = false;
 
+  /// Окно страницы заводится, когда экран уже вырос и встал.
+  Timer? _fortunePrep;
+
   void _onFortune() {
     if (!mounted) return;
+    if (_fortune.open && _fortunePrep == null) {
+      _fortunePrep = Timer(const Duration(milliseconds: 900), () => unawaited(_fortune.prepare()));
+    }
     final tell = _fortune.shown;
     if (tell != _telling) {
       if (tell) {
@@ -405,8 +418,11 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         if (mounted) _usualBars();
       });
 
+  /// Со стола — сразу с экрана, одним нажатием, без захода на сундук.
   void _closeScreen() {
-    if (mounted) Navigator.of(context).maybePop();
+    if (!mounted) return;
+    _fortune.leave();
+    Navigator.of(context).pop();
   }
 
   /// Экран сундука картинкой: страница закрутит его в шар.
@@ -444,6 +460,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     CatalogService.instance.removeListener(_onJar);
     ChestSound.instance.removeListener(_onJar);
     if (_telling) _usualBars();
+    _fortunePrep?.cancel();
     _fortune.removeListener(_onFortune);
     if (widget.debugFortune == null) _fortune.dispose();
     unawaited(ChestSound.instance.stop());
@@ -1185,6 +1202,9 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     final slot = _s;
     final curtain = _curtain;
     final size = MediaQuery.sizeOf(context);
+    _fortune.still = MediaQuery.disableAnimationsOf(context);
+    final pad = MediaQuery.viewPaddingOf(context);
+    if (pad != _fortune.padding) _fortune.insets(pad);
     final chest = Stack(
       children: [
         Theme(
@@ -1216,7 +1236,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
                       telling: _fortune.waiting,
                       dot: _fortune.dot,
                       onFortuneDown: () {
-                        if (!_chestBusy && _fortune.ready) _shotReady = _snapshot();
+                        if (!FortuneController.native && !_chestBusy && _fortune.ready) _shotReady = _snapshot();
                       },
                       onFortune: () => unawaited(_toFortune()),
                     )
@@ -1274,7 +1294,14 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         child: Stack(
           children: [
             // Место слоя постоянное: иначе с его приходом сундук пересоздался бы.
-            Positioned.fill(child: _fortune.open ? FortuneLayer(controller: _fortune) : const SizedBox.shrink()),
+            // На Android страница в родном окне, здесь только цвет комнаты.
+            Positioned.fill(
+              child: !_fortune.open
+                  ? const SizedBox.shrink()
+                  : FortuneController.native
+                      ? const ColoredBox(color: Color(0xFF1B0712))
+                      : FortuneLayer(controller: _fortune),
+            ),
             Positioned.fill(
               child: Offstage(
                 offstage: _telling,
