@@ -451,7 +451,8 @@ class _FortuneLayerState extends State<FortuneLayer> {
               );
             },
             // Со страницы гадания уходить некуда.
-            shouldOverrideUrlLoading: (_, a) async => (a.request.url?.path ?? '').startsWith('/fortune/')
+            shouldOverrideUrlLoading: (_, a) async =>
+                (a.request.url?.host ?? '').endsWith('togetherly.day') && (a.request.url?.path ?? '').startsWith('/fortune/')
                 ? NavigationActionPolicy.ALLOW
                 : NavigationActionPolicy.CANCEL,
             onReceivedError: (_, req, _) {
