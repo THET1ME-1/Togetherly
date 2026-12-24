@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/services/fortune_service.dart';
 import 'package:love_app/widgets/fortune/fortune_layer.dart';
@@ -106,6 +109,119 @@ void main() {
     expect(leaving, 1);
     await c.handle('dot', true, EdgeInsets.zero);
     expect(c.dot, isTrue);
+  });
+
+  // Родное окно страницы на Android одно на всё приложение (24.12.2026:
+  // старый экран закрывался и уносил окно нового, вход висел на шаре).
+  group('окно страницы', () {
+    const channel = MethodChannel('love_app/fortune');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late bool alive;
+    late List<String> calls;
+
+    setUp(() {
+      alive = false;
+      calls = [];
+      messenger.setMockMethodCallHandler(channel, (c) async {
+        calls.add(c.method);
+        switch (c.method) {
+          case 'create':
+            return alive = true;
+          case 'destroy':
+            alive = false;
+            return true;
+          case 'now' || 'enter':
+            return alive;
+        }
+        return null;
+      });
+    });
+    tearDown(() {
+      FortuneController.drop();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    Future<void> says(String name, [Future<void> Function() settle = pumpEventQueue]) async {
+      await messenger.handlePlatformMessage(channel.name,
+          channel.codec.encodeMethodCall(MethodCall('call', {'name': name, 'data': 'null'})), (_) {});
+      await settle();
+    }
+
+    Future<FortuneController> opened() async {
+      final c = FortuneController.take(make().host)..page = 'v0123456789ab';
+      await c.prepare();
+      return c;
+    }
+
+    test('старый экран закрылся позже нового — окно нового цело', () async {
+      for (final wasReady in [true, false]) {
+        final old = await opened();
+        if (wasReady) await says('ready');
+        final fresh = await opened();
+        calls.clear();
+        old.release();
+        await pumpEventQueue();
+        expect(calls, isNot(contains('destroy')), reason: 'готова была: $wasReady');
+        await says('ready');
+        expect(fresh.ready, isTrue, reason: 'страница отвечает новому экрану');
+        final entered = fresh.enter(() async => null, now: true);
+        await pumpEventQueue();
+        await says('shown');
+        expect(await entered, isTrue);
+        // Экран закрылся сам: страница остаётся наготове живой.
+        calls.clear();
+        fresh.release();
+        await pumpEventQueue();
+        expect(calls, isNot(contains('destroy')), reason: 'наготове, готова была: $wasReady');
+        FortuneController.drop();
+        await pumpEventQueue();
+        expect(calls, contains('destroy'));
+      }
+    });
+
+    test('страница наготове осталась без окна — вход заводит новое', () async {
+      final c = await opened();
+      await says('ready');
+      alive = false;
+      calls.clear();
+      final entered = c.enter(() async => null, now: true);
+      await pumpEventQueue();
+      expect(calls, contains('create'));
+      await says('ready');
+      await says('shown');
+      expect(await entered, isTrue);
+      expect(c.shown, isTrue);
+      c.dispose();
+    });
+
+    testWidgets('страница не загрузилась — следующее нажатие заводит окно с нуля', (tester) async {
+      final c = await opened();
+      bool? done;
+      unawaited(c.enter(() async => null, now: true).then((v) => done = v));
+      await tester.pump(const Duration(seconds: 26));
+      expect(done, isFalse);
+      calls.clear();
+      unawaited(c.enter(() async => null, now: true));
+      await tester.pump();
+      expect(calls, contains('create'));
+      await tester.pump(const Duration(seconds: 26));
+      c.dispose();
+    });
+
+    testWidgets('страница не показалась — вход кончается, а не висит', (tester) async {
+      final c = await opened();
+      await says('ready', tester.pump);
+      bool? done;
+      unawaited(c.enter(() async => null, now: true).then((v) => done = v));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      expect(done, isNull);
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pump();
+      expect(done, isFalse);
+      expect(c.ready, isFalse, reason: 'следующее нажатие заведёт окно заново');
+      c.dispose();
+    });
   });
 
   test('вибрация: паузы молчат, короткое тише долгого', () {

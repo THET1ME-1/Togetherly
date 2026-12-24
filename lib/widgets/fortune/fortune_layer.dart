@@ -77,6 +77,8 @@ class FortuneController extends ChangeNotifier {
   /// Экран закрылся: страницу оставить наготове.
   void release() {
     onClose = onLeaving = null;
+    _shownWait?.complete(false);
+    _shownWait = null;
     if (!native || !_made || !_ready || _disposed) return dispose();
     _parked?.dispose();
     _parked = this;
@@ -115,6 +117,32 @@ class FortuneController extends ChangeNotifier {
   static final bool native = defaultTargetPlatform == TargetPlatform.android;
   static const _channel = MethodChannel('love_app/fortune');
   bool _made = false;
+
+  /// Родное окно на всё приложение одно, и хозяин у него один. Новый экран
+  /// заводит своё окно, пока прежний ещё уезжает: прежний, закрываясь, не
+  /// должен ни унести чужое окно, ни считать его своим.
+  static FortuneController? _owner;
+
+  void _own() {
+    final o = _owner;
+    if (o != null && !identical(o, this)) {
+      final shown = o._shown;
+      o._lost();
+      if (shown) {
+        o._shown = atTable = false;
+        o.notifyListeners();
+      }
+    }
+    _owner = this;
+    _made = true;
+  }
+
+  /// Окна больше нет: занял другой экран или оно не ответило.
+  void _lost() {
+    if (identical(_owner, this)) _owner = null;
+    _made = _ready = _entering = false;
+  }
+
   EdgeInsets padding = EdgeInsets.zero;
   bool still = false;
   bool _disposed = false;
@@ -239,6 +267,7 @@ class FortuneController extends ChangeNotifier {
   Future<dynamic> _eval(String js) async {
     try {
       if (native) {
+        if (!_made) return null;
         final r = await _channel.invokeMethod<String>('eval', js);
         return r == null ? null : jsonDecode(r);
       }
@@ -249,16 +278,17 @@ class FortuneController extends ChangeNotifier {
   }
 
   Completer<bool>? _readyWait;
+  Completer<bool>? _shownWait;
 
   /// Завести страницу заранее, под экраном сундука. Зовётся, когда экран уже
   /// вырос: первое окно браузера стоит главному потоку до полусекунды.
   Future<void> prepare() async {
     if (!native || _made || _disposed || page == null) return;
-    _made = true;
+    _own();
     _channel.setMethodCallHandler((c) async {
       if (_disposed) return null;
       if (c.method == 'failed') {
-        _made = false;
+        _lost();
         _failed();
         return null;
       }
@@ -271,12 +301,12 @@ class FortuneController extends ChangeNotifier {
         'url': FortuneService.pageUrl(page!, still: still),
         'debug': kProfileMode || kDebugMode,
       });
-      if (ok != true) {
-        _made = false;
+      if (ok != true && _made) {
+        _lost();
         _failed();
       }
     } catch (_) {
-      _made = false;
+      _lost();
       _failed();
     }
   }
@@ -301,11 +331,65 @@ class FortuneController extends ChangeNotifier {
   /// закручивает его в шар. true — страница на экране.
   /// [now] — прямо к столу, сундука на экране нет.
   Future<bool> enter(Future<Uint8List?> Function() snapshot, {bool now = false}) async {
-    if (!open || _shown) return _shown;
+    if (!open || _shown || _entering) return _shown;
     if (_broken) {
       _broken = false;
       generation++;
+      if (native && _made) _lost(); // не загрузилась — окно с нуля
     }
+    // Окно могло пропасть, пока страница ждала наготове: тогда заводим новое.
+    for (var again = false;; again = true) {
+      if (!await _whenReady()) return false;
+      if (!native) break;
+      _entering = true;
+      final shown = _shownWait = Completer<bool>();
+      bool? ok;
+      try {
+        ok = await _channel.invokeMethod<bool>(now ? 'now' : 'enter', 'TG.on({t:"plus",plus:${host.plus()}})');
+      } catch (_) {}
+      // Страница отвечает «shown», когда сундук уже нарисован на ней.
+      if (ok == true) return _whenShown(shown);
+      if (identical(_shownWait, shown)) _shownWait = null;
+      if (_disposed) return false;
+      _lost();
+      if (!again) continue;
+      _waiting = false;
+      _failed();
+      return false;
+    }
+    _entering = true;
+    if (now) {
+      await _eval('TG.on({t:"plus",plus:${host.plus()}});TG.enter({now:1})');
+      return true;
+    }
+    final png = await snapshot();
+    if (_disposed) return false;
+    final img = png == null ? '' : 'data:image/png;base64,${base64Encode(png)}';
+    await _eval('TG.on({t:"plus",plus:${host.plus()}});TG.enter({img:${jsonEncode(img)}})');
+    // Страница ответит «shown», когда сундук уже нарисован на ней.
+    return true;
+  }
+
+  /// Дождаться показа. Не показалась — окно бросаем, а не держим человека
+  /// перед шаром; свёрнутому приложению кадров не дают, там ждём дальше.
+  Future<bool> _whenShown(Completer<bool> shown) async {
+    for (;;) {
+      final ok = await shown.future.then<bool?>((v) => v).timeout(const Duration(seconds: 12), onTimeout: () => null);
+      if (ok != null) return ok;
+      final life = WidgetsBinding.instance.lifecycleState;
+      if (life == null || life == AppLifecycleState.resumed) break;
+    }
+    if (identical(_shownWait, shown)) _shownWait = null;
+    if (_disposed || !_entering) return false;
+    if (_made) unawaited(_channel.invokeMethod<bool>('destroy', false).then((_) {}, onError: (_) {}));
+    _lost();
+    _waiting = false;
+    _failed();
+    return false;
+  }
+
+  /// Страница загружена: сейчас или в ближайшие 25 секунд.
+  Future<bool> _whenReady() async {
     unawaited(prepare());
     if (!_ready) {
       _waiting = true;
@@ -321,26 +405,6 @@ class FortuneController extends ChangeNotifier {
         return false;
       }
     }
-    _entering = true;
-    if (native) {
-      try {
-        await _channel.invokeMethod<bool>(now ? 'now' : 'enter', 'TG.on({t:"plus",plus:${host.plus()}})');
-      } catch (_) {
-        _entering = false;
-        return false;
-      }
-      // Страница ответит «shown», когда сундук уже нарисован на ней.
-      return true;
-    }
-    if (now) {
-      await _eval('TG.on({t:"plus",plus:${host.plus()}});TG.enter({now:1})');
-      return true;
-    }
-    final png = await snapshot();
-    if (_disposed) return false;
-    final img = png == null ? '' : 'data:image/png;base64,${base64Encode(png)}';
-    await _eval('TG.on({t:"plus",plus:${host.plus()}});TG.enter({img:${jsonEncode(img)}})');
-    // Страница ответит «shown», когда сундук уже нарисован на ней.
     return true;
   }
 
@@ -377,8 +441,10 @@ class FortuneController extends ChangeNotifier {
       atTable = _shown = false;
       onLeaving?.call();
     }
-    _readyWait?.complete(false);
+    if (!(_readyWait?.isCompleted ?? true)) _readyWait!.complete(false);
     _readyWait = null;
+    _shownWait?.complete(false);
+    _shownWait = null;
     if (!_disposed) notifyListeners();
   }
 
@@ -414,6 +480,8 @@ class FortuneController extends ChangeNotifier {
         atTable = _shown = true;
         _entering = false;
         _waiting = false;
+        _shownWait?.complete(true);
+        _shownWait = null;
         notifyListeners();
       case 'leaving':
         onLeaving?.call();
@@ -477,7 +545,10 @@ class FortuneController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (_shown) atTable = false;
-    if (native && _made) {
+    _shownWait?.complete(false);
+    _shownWait = null;
+    if (native && _made && identical(_owner, this)) {
+      _owner = null;
       _channel.setMethodCallHandler(null);
       unawaited(_channel.invokeMethod<bool>('destroy', true).then((_) {}, onError: (_) {}));
     }
