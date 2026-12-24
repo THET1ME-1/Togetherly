@@ -112,7 +112,6 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
   Timer? _warm;
 
   Future<void> _loadPlace() async {
-    if (!LocaleService.instance.isRussian) return;
     final f = FortuneService.instance;
     final table = await f.lastWasTable(widget.groupId);
     final state = await f.cached(widget.groupId);
@@ -381,9 +380,9 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Гадание',
-                          style: TextStyle(
+                        Text(
+                          trKey('ft.title'),
+                          style: const TextStyle(
                             fontFamily: ProfileTheme.displayFont,
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
@@ -393,8 +392,8 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
                         const SizedBox(height: 4),
                         Text(
                           waits
-                              ? (name.isEmpty ? 'Партнёр ждёт твою карту' : '$name ждёт твою карту')
-                              : 'Задайте вопрос шару и вытяните карты вдвоём',
+                              ? (name.isEmpty ? trKey('ft.waits') : trKey('ft.waitsNamed').replaceAll('{name}', name))
+                              : trKey('ft.about'),
                           style: const TextStyle(fontSize: 13, height: 1.35, color: ink),
                         ),
                         const SizedBox(height: 9),
@@ -403,10 +402,10 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
                           decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(999)),
                           child: Text(
                             waits
-                                ? 'Вытянуть карту'
+                                ? trKey('ft.draw')
                                 : mine == 0 && !PlusService.instance.active
-                                    ? 'Сегодня бесплатно'
-                                    : 'Погадать',
+                                    ? trKey('ft.free')
+                                    : trKey('ft.start'),
                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: onGold),
                           ),
                         ),

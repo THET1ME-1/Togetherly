@@ -107,6 +107,8 @@ class FortuneService {
   }
 
   /// Адрес страницы: папка версии не меняется, поэтому лежит в кэше навсегда.
-  static String pageUrl(String version, {bool still = false}) => ServerRoute.instance
-      .forNative('https://togetherly.day/fortune/$version/index.html?app=1${still ? '&still=1' : ''}');
+  /// Язык называет приложение, словарь лежит у самой страницы; русский — без
+  /// метки, он в ней родной.
+  static String pageUrl(String version, {bool still = false, String lang = 'ru'}) => ServerRoute.instance.forNative(
+      'https://togetherly.day/fortune/$version/index.html?app=1${still ? '&still=1' : ''}${lang == 'ru' ? '' : '&lang=$lang'}');
 }

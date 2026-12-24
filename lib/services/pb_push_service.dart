@@ -303,9 +303,10 @@ class PbPushService {
       try {
         final r = e.record;
         if (r == null || r.id != 'call' || r.data['by'] != partnerUid) return;
-        if (FortuneController.atTable || !LocaleService.instance.isRussian) return;
-        _notify('fortune$groupId'.hashCode, '$partner гадает на вас двоих',
-            'Вытяни свою карту, без неё ответ неполный',
+        if (FortuneController.atTable) return;
+        final lang = LocaleService.instance.language.code;
+        String say(String key) => (kPushCoverTexts[key]![lang] ?? kPushCoverTexts[key]!['ru']!).replaceAll('{name}', partner);
+        _notify('fortune$groupId'.hashCode, say('fortune_title'), say('fortune_body'),
             thread: 'fortune', cover: {'from_name': partner});
       } catch (err) {
         debugPrint('PbPush fortune callback error: $err');

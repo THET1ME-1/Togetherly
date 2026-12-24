@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../dict_strings.dart' show trKey;
+import '../../services/locale_service.dart';
 import '../../services/centrifugo_service.dart';
 import '../../services/fortune_service.dart';
 import '../../services/offline/media_view_cache.dart';
@@ -54,6 +56,9 @@ class FortuneHost {
 class FortuneController extends ChangeNotifier {
   FortuneController({required this.host});
 
+  /// Язык страницы: сменили в настройках — заводим новую.
+  final String lang = LocaleService.instance.language.code;
+
   /// Экран, который сейчас открыт. У страницы наготове — главная.
   FortuneHost host;
 
@@ -69,7 +74,7 @@ class FortuneController extends ChangeNotifier {
     final p = _parked;
     _parked = null;
     p?._parkTimer?.cancel();
-    if (p != null && !p._disposed && p.host.groupId == host.groupId) return p..host = host;
+    if (p != null && !p._disposed && p.host.groupId == host.groupId && p.lang == LocaleService.instance.language.code) return p..host = host;
     p?.dispose();
     return FortuneController(host: host);
   }
@@ -310,7 +315,7 @@ class FortuneController extends ChangeNotifier {
     });
     try {
       final ok = await _channel.invokeMethod<bool>('create', {
-        'url': FortuneService.pageUrl(page!, still: still),
+        'url': FortuneService.pageUrl(page!, still: still, lang: lang),
         'debug': kProfileMode || kDebugMode,
       });
       if (ok != true && _made) {
@@ -532,7 +537,7 @@ class FortuneController extends ChangeNotifier {
     if (f == null) return null;
     final url = await PbMediaService.instance.uploadFile(f.path,
         uid: PocketBaseService().userId, groupId: host.groupId, kind: 'fortune');
-    if (url == null) return {'text': 'Фото не загрузилось, попробуй ещё раз'};
+    if (url == null) return {'text': trKey('ft.photoFailed')};
     return {'url': url, 'src': _dataUrl(await f.readAsBytes())};
   }
 
@@ -637,7 +642,7 @@ class _FortuneLayerState extends State<FortuneLayer> {
             // Палец сразу страницы: разбор жестов Flutter его не задерживает.
             gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
             key: ValueKey('fortune-$page-${c.generation}'),
-            initialUrlRequest: URLRequest(url: WebUri(FortuneService.pageUrl(page, still: still))),
+            initialUrlRequest: URLRequest(url: WebUri(FortuneService.pageUrl(page, still: still, lang: c.lang))),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
               domStorageEnabled: true,

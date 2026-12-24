@@ -218,11 +218,18 @@ def main():
         d = p.js("window.__tb-window.__td")
         check(f"3. вкладка «{t_}» открывается сразу", d < 250, f"{d:.0f} мс")
         time.sleep(.5)
+    # с 24.12.2026 на вкладке полка колод, карты — внутри колоды
+    if p.js("!!document.querySelector('[data-dk]')"):
+        tap("[data-dk]")
+        time.sleep(1.2)
     y0 = p.js("document.getElementById('album').scrollTop")
     swipe(195, 700, 195, 260, 300)
     time.sleep(.5)
     y1 = p.js("document.getElementById('album').scrollTop")
     check("3. страница альбома листается", y1 > y0 + 60, f"{y0} → {y1:.0f}")
+    sh("input keyevent 4")
+    time.sleep(1)
+    check("5. «Назад» возвращает к колодам", p.js("!!document.querySelector('[data-dk]')"))
     sh("input keyevent 4")
     time.sleep(.8)
     check("5. «Назад» закрывает альбом", not p.js("document.getElementById('album').classList.contains('up')"))

@@ -329,12 +329,9 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
       ..onClose = _closeScreen
       ..onLeaving = _leaveFortune
       ..addListener(_onFortune);
-    // Гадание только по-русски: вопросы, фразы карт и отказ про здоровье
-    // написаны на нём.
     if (widget.debugFortune == null &&
         widget.debugSeasons == null &&
-        widget.groupId.isNotEmpty &&
-        LocaleService.instance.isRussian) {
+        widget.groupId.isNotEmpty) {
       unawaited(_fortune.start().then((_) {
         // Гадание этому человеку не открыто — показываем сундук.
         if (mounted && _direct && !_fortune.open) setState(() => _direct = false);
@@ -475,7 +472,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     _shotReady = null;
     final ok = await _fortune.enter(() => ready ?? _snapshot(), now: _direct);
     if (!ok && mounted && _direct) setState(() => _direct = false);
-    if (!ok && mounted && _fortune.open) _snack('Гадание не загрузилось. Проверь интернет и попробуй ещё раз');
+    if (!ok && mounted && _fortune.open) _snack(trKey('ft.failed'));
   }
 
   void _onJar() {
@@ -1262,7 +1259,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
               title: _fortune.open
                   ? FortuneTabs(
                       chest: trKey('chestTitle'),
-                      fortune: 'Гадание',
+                      fortune: trKey('ft.title'),
                       telling: _fortune.waiting,
                       dot: _fortune.dot,
                       onFortuneDown: () {
