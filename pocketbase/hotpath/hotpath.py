@@ -61,6 +61,7 @@ from fastapi import FastAPI, Request
 from starlette.requests import ClientDisconnect
 import movies
 import date_rules
+import fortune
 import place_arrivals
 import push_cover
 import restore_keys
@@ -3085,6 +3086,205 @@ async def snowball(request: Request):
         if ушло:
             await pg.execute("UPDATE snowballs SET pushed = true WHERE id = $1", rid)
     return ORJSONResponse({"ok": True, "id": rid})
+
+
+# ── Гадание (24.12.2026) ─────────────────────────────────────────────────────
+#
+# Один маршрут на всё: страница togetherly.day/fortune рисует, сервер помнит.
+# Правила и проверки — fortune.py, таблицы — fortunes.sql. Каждая перемена
+# уходит в канал пары событием `fortunes`, поэтому стол у обоих один.
+
+ГАДАНИЕ_СПИСОК = os.environ.get("FORTUNE_LIST", "/opt/hotpath/fortune_list.json")
+ГАДАНИЕ_ПУШ_НЕ_ЧАЩЕ_МИН = 10
+_гадание_список: tuple[float, dict] = (0.0, {})
+
+
+def _кому_гадание() -> dict:
+    """Кому открыто: файл перечитывается раз в 15 с, перезапуск не нужен."""
+    global _гадание_список
+    когда, список = _гадание_список
+    if time.monotonic() - когда < 15 and когда:
+        return список
+    try:
+        with open(ГАДАНИЕ_СПИСОК, encoding="utf-8") as ф:
+            список = json.load(ф)
+    except (OSError, ValueError):
+        список = {}
+    _гадание_список = (time.monotonic(), список if isinstance(список, dict) else {})
+    return _гадание_список[1]
+
+
+async def _гадание_всем(group_id: str, запись: dict, событие: str = "update") -> None:
+    if not CENT_KEY:
+        return
+    try:
+        await cent_client.post(
+            "/publish",
+            json={"channel": "pair:" + group_id,
+                  "data": {"event": событие, "collection": "fortunes", "record": запись}},
+            headers={"X-API-Key": CENT_KEY})
+    except httpx.HTTPError:
+        pass
+
+
+@app.post("/api/fortune")
+async def гадание(request: Request):
+    """`{groupId, op, …}`: state, ask, card, stone, mark, set, get."""
+    try:
+        auth = await _auth(request)
+    except Exception:
+        return _err(429, "Try again later.")
+    if auth is None:
+        return _err(401, "The request requires valid record authorization token.")
+    uid, groups = auth
+    try:
+        body = await request.json()
+        assert isinstance(body, dict)
+    except Exception:
+        return _err(400, "bad params")
+    group_id = str(body.get("groupId") or "").strip()
+    op = body.get("op")
+    if not _допуск_к_гаданию(uid):
+        return ORJSONResponse({"ok": True, "on": False})
+    if op == "on":
+        return ORJSONResponse({"ok": True, "on": True})
+    groups = await _догнать_пары(uid, groups, group_id)
+    if not group_id or group_id not in groups:
+        return ORJSONResponse({"ok": False, "error": "not a member"}, status_code=403)
+    try:
+        return await _гадание_дело(uid, group_id, op, body)
+    except fortune.Отказ as e:
+        return ORJSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
+
+def _допуск_к_гаданию(uid: str) -> bool:
+    return fortune.допущен(_кому_гадание(), uid)
+
+
+async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> ORJSONResponse:
+    ф = fortune
+    колода = ф.колода(body.get("deck"))
+    увидели = [str(v)[:24] for v in body.get("got") or [] if isinstance(v, str)][:200]
+
+    async def пара(conn) -> None:
+        """Общее у пары едет вместе с гаданием: колода и новые карты альбома."""
+        if колода is None and not увидели:
+            return
+        await conn.execute(
+            "INSERT INTO fortune_pairs (group_id, deck, got) VALUES ($1, $2::jsonb, $3::jsonb) "
+            "ON CONFLICT (group_id) DO UPDATE SET "
+            "deck = CASE WHEN $4 THEN excluded.deck ELSE fortune_pairs.deck END, "
+            "got = (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]'::jsonb) FROM "
+            "jsonb_array_elements(fortune_pairs.got || excluded.got) v), updated = now()",
+            group_id, колода or "{}", json.dumps(увидели), колода is not None)
+
+    if op == "state":
+        день = ф.день(body.get("tz"))
+        rows, небо, п, сегодня = await asyncio.gather(
+            pg.fetch("SELECT * FROM fortunes WHERE group_id = $1 ORDER BY created DESC LIMIT 60", group_id),
+            pg.fetch("SELECT id, stars, mark, day FROM fortunes WHERE group_id = $1 ORDER BY created LIMIT 4000", group_id),
+            pg.fetchrow("SELECT * FROM fortune_pairs WHERE group_id = $1", group_id),
+            pg.fetchval("SELECT count(*) FROM fortunes WHERE group_id = $1 AND uid = $2 AND day = $3::text::date",
+                        group_id, uid, день))
+        звёзды = [[r["id"], json.loads(r["stars"]) if isinstance(r["stars"], str) else r["stars"], r["mark"],
+                   r["day"].isoformat()] for r in небо]
+
+        def j(v, пусто):
+            return json.loads(v) if isinstance(v, str) else (v if v is not None else пусто)
+        return ORJSONResponse({"ok": True, "on": True, "day": день, "mine": int(сегодня or 0),
+                               "items": [ф.запись(r) for r in rows], "sky": звёзды,
+                               "pair": {"deck": j(п["deck"], {}), "got": j(п["got"], []), "back": п["back"],
+                                        "table": п["tbl"]} if п else None})
+    if op == "get":
+        r = await pg.fetchrow("SELECT * FROM fortunes WHERE id = $1 AND group_id = $2", ф.номер(body.get("id")), group_id)
+        return ORJSONResponse({"ok": bool(r), "item": ф.запись(r) if r else None}, status_code=200 if r else 404)
+    if op == "set":
+        рубашка, стол = ф.настройка(body.get("back")) if "back" in body else None, ф.настройка(body.get("table")) if "table" in body else None
+        r = await pg.fetchrow(
+            "INSERT INTO fortune_pairs (group_id, back, tbl) VALUES ($1, COALESCE($2, ''), COALESCE($3, '')) "
+            "ON CONFLICT (group_id) DO UPDATE SET back = COALESCE($2, fortune_pairs.back), "
+            "tbl = COALESCE($3, fortune_pairs.tbl), updated = now() RETURNING back, tbl", group_id, рубашка, стол)
+        await _гадание_всем(group_id, {"id": "pair", "group_id": group_id, "by": uid, "back": r["back"], "table": r["tbl"]})
+        return ORJSONResponse({"ok": True, "back": r["back"], "table": r["tbl"]})
+
+    if op == "ask":
+        rid, k = ф.номер(body.get("id")), ф.камень(body.get("k"))
+        карта, текст, день = ф.карта(body.get("card"), uid, k), ф.вопрос(body.get("ask")), ф.день(body.get("tz"))
+        async with pg.acquire() as conn, conn.transaction():
+            # Двое спрашивают разом: первая за день звезда — ровно одна.
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", "fortune:" + group_id)
+            было = await conn.fetchrow("SELECT * FROM fortunes WHERE id = $1", rid)
+            if было:  # повтор после обрыва связи
+                if было["group_id"] != group_id or было["uid"] != uid:
+                    raise ф.Отказ("bad id")
+                return ORJSONResponse({"ok": True, "item": ф.запись(было), "again": True})
+            за_день = await conn.fetchval("SELECT count(*) FROM fortunes WHERE group_id = $1 AND day = $2::text::date", group_id, день)
+            if за_день >= ф.В_ДЕНЬ_ДО:
+                return ORJSONResponse({"ok": False, "error": "too many"}, status_code=429)
+            r = await conn.fetchrow(
+                "INSERT INTO fortunes (id, group_id, uid, ask, stones, cards, stars, day) "
+                "VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::text::date) RETURNING *",
+                rid, group_id, uid, текст, json.dumps([k]), json.dumps([карта]),
+                json.dumps([ф.звезда(body.get("star"), за_день == 0)]), день)
+            await пара(conn)
+        запись = ф.запись(r)
+        await _гадание_всем(group_id, {**запись, "group_id": group_id}, "create")
+        return ORJSONResponse({"ok": True, "item": запись})
+
+    if op == "call":
+        # «Позвать»: пуш партнёру, которого нет в приложении. Не чаще раза в 10 минут.
+        r = await pg.fetchrow("SELECT * FROM fortunes WHERE id = $1 AND group_id = $2", ф.номер(body.get("id")), group_id)
+        if not r:
+            return ORJSONResponse({"ok": False, "error": "not found"}, status_code=404)
+        можно = await pg.fetchval(
+            "INSERT INTO fortune_pairs (group_id, pushed) VALUES ($1, now()) ON CONFLICT (group_id) DO UPDATE SET pushed = now() "
+            "WHERE fortune_pairs.pushed IS NULL OR fortune_pairs.pushed < now() - make_interval(mins => $2) RETURNING 1",
+            group_id, ГАДАНИЕ_ПУШ_НЕ_ЧАЩЕ_МИН)
+        if можно:
+            имя = (await asyncio.to_thread(_автор_для_обложки, uid)).get("from_name") or ""
+            await _notify_group(group_id, uid, lambda я: пуш("fortune_title", я).format(name=имя or "♥"),
+                                lambda я: пуш("fortune_body", я), "fortune")
+        return ORJSONResponse({"ok": True, "pushed": bool(можно)})
+
+    if op not in ("card", "stone", "mark"):
+        raise ф.Отказ("bad op")
+    rid = ф.номер(body.get("id"))
+    async with pg.acquire() as conn, conn.transaction():
+        r = await conn.fetchrow("SELECT * FROM fortunes WHERE id = $1 AND group_id = $2 FOR UPDATE", rid, group_id)
+        if not r:
+            return ORJSONResponse({"ok": False, "error": "not found"}, status_code=404)
+        з = ф.запись(r)
+        if op == "card":
+            # Ответная карта второго: одна на гадание, повтор ничего не меняет.
+            if r["uid"] == uid:
+                raise ф.Отказ("own")
+            if not any(c["w"] == uid for c in з["c"]):
+                з["c"].append(ф.карта(body.get("card"), uid, з["s"][0]))
+        elif op == "stone":
+            k = ф.камень(body.get("k"))
+            if k in з["s"]:
+                return ORJSONResponse({"ok": True, "item": з, "again": True})
+            if len(з["c"]) >= ф.КАРТ_ДО:
+                raise ф.Отказ("too many")
+            з["s"].append(k)
+            з["c"].append(ф.карта(body.get("card"), uid, k))
+            з["st"].append(ф.звезда(body.get("star"), False))
+        else:
+            знак = body.get("mark")
+            if знак in (0, 1, -1):
+                з["mark"] = знак
+            if "note" in body:
+                з["note"] = ф.вопрос(body.get("note"))[:ф.ЗАПИСЬ_ДО]
+            if "photo" in body:
+                з["photo"] = ф.фото(body.get("photo"))
+        r = await conn.fetchrow(
+            "UPDATE fortunes SET stones = $2::jsonb, cards = $3::jsonb, stars = $4::jsonb, mark = $5, note = $6, "
+            "photo = $7, updated = now() WHERE id = $1 RETURNING *", rid, json.dumps(з["s"]), json.dumps(з["c"]),
+            json.dumps(з["st"]), з["mark"], з["note"], з["photo"])
+        await пара(conn)
+    з = ф.запись(r)
+    await _гадание_всем(group_id, {**з, "group_id": group_id})
+    return ORJSONResponse({"ok": True, "item": з})
 
 
 # ── «Попросить» на совместной карте (12.12.2026) ─────────────────────────────

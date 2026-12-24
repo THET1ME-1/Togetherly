@@ -152,6 +152,20 @@ English»). Теперь приложение кладёт код языка в 
         "uk": "Хочу обійняти",
     },
     # Снежок темы «Новый год» (27.11.2026): партнёр не в приложении.
+    # Гадание (24.12.2026): партнёр спросил шар и зовёт вытянуть карту.
+    "fortune_title": {
+        "ru": "{name} гадает на вас двоих", "en": "{name} is telling your fortune", "de": "{name} befragt die Karten für euch",
+        "fr": "{name} tire les cartes pour vous deux", "es": "{name} lee las cartas para los dos",
+        "it": "{name} legge le carte per voi due", "pt": "{name} está lendo as cartas para vocês",
+        "zh": "{name} 正在为你们俩占卜", "uk": "{name} ворожить на вас двох",
+    },
+    "fortune_body": {
+        "ru": "Вытяни свою карту, без неё ответ неполный", "en": "Draw your card, the answer isn’t complete without it",
+        "de": "Zieh deine Karte, ohne sie fehlt die halbe Antwort", "fr": "Tire ta carte, sans elle la réponse est incomplète",
+        "es": "Saca tu carta, sin ella falta media respuesta", "it": "Pesca la tua carta, senza la risposta è a metà",
+        "pt": "Tire sua carta, sem ela falta metade da resposta", "zh": "抽出你的牌，少了它答案就不完整",
+        "uk": "Витягни свою карту, без неї відповідь неповна",
+    },
     "snow_title": {
         "ru": "В тебя прилетел снежок", "en": "A snowball hit you", "de": "Ein Schneeball hat dich getroffen",
         "fr": "Une boule de neige t’a touché", "es": "Te dieron con una bola de nieve",
