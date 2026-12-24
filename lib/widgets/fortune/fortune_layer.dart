@@ -83,6 +83,7 @@ class FortuneController extends ChangeNotifier {
   /// Человек нажал «Гадание», а страница ещё не готова.
   bool get waiting => _waiting;
   bool _waiting = false;
+  bool _entering = false;
 
   /// Сломалась загрузка: пересоздать окно при следующем нажатии.
   bool _broken = false;
@@ -198,6 +199,7 @@ class FortuneController extends ChangeNotifier {
         return false;
       }
     }
+    _entering = true;
     final png = await snapshot();
     if (_disposed) return false;
     await _resume();
@@ -272,10 +274,16 @@ class FortuneController extends ChangeNotifier {
         _ready = true;
         _broken = false;
         if (!(_readyWait?.isCompleted ?? true)) _readyWait!.complete(true);
-        if (!_waiting) unawaited(_sleep());
+        // Страница ещё готовит рисунки впрок — усыпляем, когда закончит.
+        if (!_waiting) {
+          Timer(const Duration(seconds: 8), () {
+            if (!_disposed && _ready && !_shown && !_waiting && !_entering) unawaited(_sleep());
+          });
+        }
         notifyListeners();
       case 'shown':
         atTable = _shown = true;
+        _entering = false;
         _waiting = false;
         notifyListeners();
       case 'leaving':
@@ -416,6 +424,10 @@ class _FortuneLayerState extends State<FortuneLayer> {
               javaScriptEnabled: true,
               domStorageEnabled: true,
               supportZoom: false,
+              // Страница сама знает размер экрана: ни обзорного вида, ни подгонки.
+              useWideViewPort: true,
+              loadWithOverviewMode: false,
+              textZoom: 100,
               disableContextMenu: true,
               disableVerticalScroll: true,
               disableHorizontalScroll: true,
