@@ -121,15 +121,13 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
       _tell = state;
       _table = table && FortuneService.isOpen(state);
     });
-    if (!_table) {
-      _warm?.cancel();
-      return;
-    }
+    _warm?.cancel();
+    final uid = PocketBaseService().userId ?? '';
+    if (!_table && !(FortuneService.isOpen(state) && FortuneController.plays(state, uid, DateTime.now()))) return;
     // Стол готовится, когда главная уже встала: первый показ окна браузера
     // стоит главному потоку, и на запуске ему не место.
-    _warm?.cancel();
     _warm = Timer(const Duration(seconds: 5), () {
-      if (!mounted || !_table) return;
+      if (!mounted) return;
       unawaited(FortuneController.warm(FortuneHost(
         groupId: widget.groupId,
         partnerName: widget.partnerName ?? '',
@@ -139,6 +137,7 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
         openPlus: () async => PlusService.instance.active,
       )));
     });
+    if (!_table) return;
     // Партнёр мог вытянуть карту, пока мы были не здесь.
     final fresh = await f.api(widget.groupId, const {'op': 'state'});
     if (!mounted || fresh['net'] == true) return;

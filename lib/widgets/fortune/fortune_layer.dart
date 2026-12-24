@@ -240,6 +240,18 @@ class FortuneController extends ChangeNotifier {
     return false;
   }
 
+  /// Человек гадал на этой неделе: стол ему готовим ещё с главной, и вкладка
+  /// «Гадание» в сундуке открывается сразу.
+  static bool plays(Map<String, dynamic>? state, String uid, DateTime now) {
+    final items = state?['items'];
+    if (items is! List || uid.isEmpty) return false;
+    final from = now.subtract(const Duration(days: 7)).millisecondsSinceEpoch;
+    return items.any((it) =>
+        it is Map &&
+        ((it['at'] as num?)?.toInt() ?? 0) > from &&
+        (it['uid'] == uid || (it['c'] is List && (it['c'] as List).any((c) => c is Map && c['w'] == uid))));
+  }
+
   /// Событие канала пары: гадание, общий стол или зов.
   @visibleForTesting
   void onRecord(Map<String, dynamic> r) {

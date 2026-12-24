@@ -79,6 +79,16 @@ void main() {
     expect(dot([item('her', ['her'], age: const Duration(days: 4).inMilliseconds)]), isFalse);
   });
 
+  test('стол готовится заранее тому, кто гадал на этой неделе', () {
+    final now = DateTime.now();
+    bool worth(List<Map<String, dynamic>> items) => FortuneController.plays({'items': items}, 'me', now);
+    expect(worth([item('her', ['her']), item('me', ['me'])]), isTrue);
+    expect(worth([item('her', ['her', 'me'])]), isTrue, reason: 'вытянул карту в гадании партнёра');
+    expect(worth([item('her', ['her'])]), isFalse);
+    expect(worth([item('me', ['me'], age: const Duration(days: 8).inMilliseconds)]), isFalse);
+    expect(worth([]), isFalse);
+  });
+
   test('страница получает имя, Плюс, день и прошлое состояние, но не токен', () async {
     final b = await make(plus: true).handle('boot', null, const EdgeInsets.only(top: 40, bottom: 20)) as Map;
     expect(b['partner'], 'Катя');
