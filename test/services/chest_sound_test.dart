@@ -33,15 +33,6 @@ void main() {
     expect(sound.enabled, isFalse);
   });
 
-  test('музыка сезона не играет, если звук выключили, пока она качалась', () {
-    final src = File('lib/services/season_music.dart').readAsStringSync();
-    final start = src.indexOf('Future<void> _startTrack');
-    final body = src.substring(start, src.indexOf('void _ensureWatch'));
-    expect(body.contains('ChestSound.instance.enabled'), isTrue);
-    final play = src.substring(src.indexOf('Future<void> play('), start);
-    expect(play.contains('await ChestSound.instance.load()'), isTrue);
-  });
-
   test('чужую музыку плеер не прерывает', () {
     final src = File('lib/services/chest_sound.dart').readAsStringSync();
     expect(src.contains('handleAudioSessionActivation: false'), isTrue);

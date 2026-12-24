@@ -145,6 +145,8 @@ dependencies:
   device_calendar_plus: ^0.12.0
 
 dev_dependencies:
+  # Поддельный плеер в test/services/season_music_switch_test.dart.
+  just_audio_platform_interface: ^4.6.0
   integration_test:
     sdk: flutter
   flutter_test:

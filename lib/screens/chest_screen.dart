@@ -423,7 +423,8 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         unawaited(ChestSound.instance.stop());
       } else {
         _usualBars();
-        if (!_s.isMain) _startMusic(_s);
+        // Ушли прямо со стола — экран закрывается, песне начинаться незачем.
+        if (!_s.isMain && !_leaving) _startMusic(_s);
       }
       _telling = tell;
     }

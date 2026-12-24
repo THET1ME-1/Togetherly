@@ -101,6 +101,7 @@ class ChestSound extends ChangeNotifier {
       if (p == null) return;
       // Пока готовился плеер, анимация ушла вперёд — догоняем её.
       await p.seek(Duration(milliseconds: frame * frameMs + late.elapsedMilliseconds));
+      if (!_enabled) return; // выключили, пока готовился плеер
       unawaited(p.play());
     } catch (e) {
       debugPrint('ChestSound: $e');

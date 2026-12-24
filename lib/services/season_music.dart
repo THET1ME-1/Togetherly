@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 import 'dart:math' as math;
 
 import 'package:audio_session/audio_session.dart';
@@ -22,6 +22,11 @@ class SeasonMusic {
 
   static final SeasonMusic instance = SeasonMusic._();
 
+  /// Откуда брать файлы мелодий; тесты подставляют свои.
+  @visibleForTesting
+  Future<File> Function(String url) fileOf = _cached;
+  static Future<File> _cached(String url) => ChestArtCaches.instance.file(url);
+
   static const double _level = 0.9;
 
   /// Мелодии страницы по очереди. Каждая играет до конца и за [_fadeMs]
@@ -31,6 +36,30 @@ class SeasonMusic {
   int _index = 0;
   int _fadeMs = 3500;
   AudioPlayer? _cur;
+
+  /// Все живые плееры мелодий. Плеер, чей запуск застал уход с экрана или
+  /// выключатель, раньше оставался без хозяина и играл дальше: значок
+  /// «выключено», а песня звучит (24.12.2026).
+  final Set<AudioPlayer> _alive = {};
+
+  /// Можно ли сейчас звучать. Проверять вплотную к `play()`, без ожиданий
+  /// между ними: каждая команда плееру занимает на телефоне десятки
+  /// миллисекунд, и за это время человек успевает выключить звук или уйти.
+  bool get _allowed => _wanted && ChestSound.instance.enabled;
+
+  Future<void> _bury(AudioPlayer p) async {
+    _alive.remove(p);
+    try {
+      await p.dispose();
+    } catch (_) {}
+  }
+
+  /// Звук выключен — молчат все, кто бы их ни запустил.
+  void _hush() {
+    for (final p in [..._alive, ?_thunder, ?_crackle]) {
+      unawaited(p.pause().catchError((_) {}));
+    }
+  }
 
   /// Уходящая мелодия, пока идёт переход.
   AudioPlayer? _out;
@@ -59,14 +88,16 @@ class SeasonMusic {
     // Экран сундука запускает музыку сразу при входе, а выключатель звука
     // к этому мгновению мог ещё не прочитаться (обращение 714).
     await ChestSound.instance.load();
-    if (urls.isEmpty || !ChestSound.instance.enabled) return;
+    if (!ChestSound.instance.enabled) return _hush();
+    if (urls.isEmpty) return;
     try {
       if (!kIsWeb && Platform.isIOS && await AVAudioSession().isOtherAudioPlaying) return;
-      if (!_wanted) return;
+      if (!_allowed) return;
       final cur = _cur;
       if (cur != null && listEquals(urls, _list)) {
         if (!cur.playing) {
           await cur.setVolume(0);
+          if (!_allowed || !identical(_cur, cur)) return;
           unawaited(cur.play());
           unawaited(_ramp(cur, 0, _level, 900));
         }
@@ -86,25 +117,25 @@ class SeasonMusic {
 
   Future<void> _startTrack(int i, int gen, {required int fadeMs}) async {
     // Мелодии сезона — в кэше сундуков: в общем их вытесняла лента.
-    final file = await ChestArtCaches.instance.file(_list[i]).timeout(const Duration(seconds: 25));
+    final file = await fileOf(_list[i]).timeout(const Duration(seconds: 25));
     // Пока мелодия качалась (на слабой сети — десятки секунд), звук могли
     // выключить: выключатель тогда гасил плеер, которого ещё не было, и
     // скачанная мелодия начинала играть при выключенном звуке (обращение 714).
     // Сама просьба остаётся: включённый звук запустит её заново.
-    if (gen != _gen || !_wanted || !ChestSound.instance.enabled) return;
+    if (gen != _gen || !_allowed) return;
     final p = AudioPlayer(handleAudioSessionActivation: false);
+    _alive.add(p);
     try {
       await p.setFilePath(file.path);
       if (_list.length == 1) await p.setLoopMode(LoopMode.one);
+      await p.setVolume(0);
     } catch (e) {
-      await p.dispose();
+      await _bury(p);
+      // Ушли с экрана посреди загрузки: плеер закрыт нарочно, это не ошибка.
+      if (gen != _gen) return;
       rethrow;
     }
-    if (gen != _gen || !_wanted || !ChestSound.instance.enabled) {
-      await p.dispose();
-      return;
-    }
-    await p.setVolume(0);
+    if (gen != _gen || !_allowed) return _bury(p);
     final old = _cur;
     _cur = p;
     _index = i;
@@ -112,7 +143,7 @@ class SeasonMusic {
     // Следующая мелодия качается, пока играет эта: переход не ждёт сети.
     if (_list.length > 1) {
       unawaited(
-        ChestArtCaches.instance.file(_list[(i + 1) % _list.length]).then((_) {}, onError: (_) {}),
+        fileOf(_list[(i + 1) % _list.length]).then((_) {}, onError: (_) {}),
       );
     }
     if (old != null) {
@@ -120,9 +151,7 @@ class SeasonMusic {
       unawaited(
         _ramp(old, old.volume, 0, fadeMs).then((_) async {
           if (identical(_out, old)) _out = null;
-          try {
-            await old.dispose();
-          } catch (_) {}
+          await _bury(old);
         }),
       );
     }
@@ -187,14 +216,10 @@ class SeasonMusic {
 
   Future<void> _dropMusic() async {
     _gen++;
-    final c = _cur, o = _out;
     _cur = null;
     _out = null;
     _list = const [];
-    try {
-      await c?.dispose();
-      await o?.dispose();
-    } catch (_) {}
+    await Future.wait([for (final p in _alive.toList()) _bury(p)]);
   }
 
   AudioPlayer? _thunder;
@@ -204,7 +229,7 @@ class SeasonMusic {
   Future<void> prepareThunder(String? url) async {
     if (url == null || (_thunderUrl == url && _thunder != null)) return;
     try {
-      final file = await ChestArtCaches.instance.file(url).timeout(const Duration(seconds: 12));
+      final file = await fileOf(url).timeout(const Duration(seconds: 12));
       final p = AudioPlayer(handleAudioSessionActivation: false);
       await p.setFilePath(file.path);
       await _thunder?.dispose();
@@ -223,6 +248,7 @@ class SeasonMusic {
       final p = _thunder;
       if (p == null) return;
       await p.seek(Duration.zero);
+      if (!ChestSound.instance.enabled) return;
       unawaited(p.play());
     } catch (e) {
       debugPrint('SeasonMusic: $e');
@@ -244,6 +270,7 @@ class SeasonMusic {
       if (!kIsWeb && Platform.isIOS && await AVAudioSession().isOtherAudioPlaying && _cur?.playing != true) return;
       final p = _crackle!;
       await p.seek(Duration.zero);
+      if (!ChestSound.instance.enabled) return;
       unawaited(p.play());
     } catch (e) {
       debugPrint('SeasonMusic: $e');
@@ -253,7 +280,7 @@ class SeasonMusic {
   Future<void> prepareCrackle(String? url) async {
     if (url == null || (_crackleUrl == url && _crackle != null)) return;
     try {
-      final file = await ChestArtCaches.instance.file(url).timeout(const Duration(seconds: 12));
+      final file = await fileOf(url).timeout(const Duration(seconds: 12));
       final p = AudioPlayer(handleAudioSessionActivation: false);
       await p.setFilePath(file.path);
       await _crackle?.dispose();
@@ -268,13 +295,7 @@ class SeasonMusic {
     if (!ChestSound.instance.enabled) {
       // Выключили звук на странице сезона: она по-прежнему на экране, и
       // включённый звук вернёт мелодию с того же места.
-      final p = _cur, o = _out;
-      unawaited(() async {
-        try {
-          await o?.pause();
-          await p?.pause();
-        } catch (_) {}
-      }());
+      _hush();
     } else if (_wanted && _wantedList.isNotEmpty && _cur?.playing != true) {
       unawaited(play(_wantedList, fadeMs: _wantedFade));
     }
