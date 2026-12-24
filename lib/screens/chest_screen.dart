@@ -21,6 +21,7 @@ import '../services/catalog_service.dart';
 import '../services/chest_pending_store.dart';
 import '../services/chest_service.dart';
 import '../services/chest_telemetry.dart';
+import '../services/fortune_service.dart';
 import '../services/locale_service.dart';
 import '../services/offline/media_view_cache.dart';
 import '../services/offline/pb_id.dart';
@@ -47,6 +48,7 @@ import '../widgets/chest/chest_stash_sheet.dart';
 import '../widgets/chest/season_glitch.dart';
 import '../widgets/fortune/fortune_layer.dart';
 import '../widgets/fortune/fortune_tabs.dart';
+import '../widgets/fortune/fortune_waiting.dart';
 import '../widgets/unfold/unfold_route.dart';
 import 'chest_prize_screen.dart';
 import 'plus_screen.dart';
@@ -260,10 +262,14 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   _Slot get _s => _slots[_shown];
 
   /// Гадание за тем же экраном: страница с сервера под сундуком (24.12.2026).
-  late final FortuneController _fortune = widget.debugFortune ?? FortuneController(host: _fortuneHost());
+  late final FortuneController _fortune = widget.debugFortune ?? FortuneController.take(_fortuneHost());
   final GlobalKey _shot = GlobalKey();
   Future<Uint8List?>? _shotReady;
   bool _telling = false;
+
+  /// Открыли сразу гадание: пока страница готовится, на экране комната с
+  /// шаром, а не сундук. Не вышло за срок — остаётся сундук.
+  late bool _direct = widget.openFortune;
 
   bool get _free => PlusService.instance.active;
 
@@ -318,6 +324,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     _restorePending(main);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     if (!_s.isMain) _startMusic(_s);
+    FortuneController.screenOpened();
     _fortune
       ..onClose = _closeScreen
       ..onLeaving = _leaveFortune
@@ -328,7 +335,16 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         widget.debugSeasons == null &&
         widget.groupId.isNotEmpty &&
         LocaleService.instance.isRussian) {
-      unawaited(_fortune.start());
+      unawaited(_fortune.start().then((_) {
+        // Гадание этому человеку не открыто — показываем сундук.
+        if (mounted && _direct && !_fortune.open) setState(() => _direct = false);
+      }));
+    } else {
+      _direct = false;
+    }
+    // Зашли к сундуку и ушли, стол не открывая, — место тоже сундук.
+    if (!widget.openFortune && widget.groupId.isNotEmpty && widget.debugFortune == null && widget.debugSeasons == null) {
+      unawaited(FortuneService.instance.leftFrom(widget.groupId, table: false));
     }
   }
 
@@ -392,11 +408,19 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   void _onFortune() {
     if (!mounted) return;
     if (_fortune.open && _fortunePrep == null) {
-      _fortunePrep = Timer(const Duration(milliseconds: 900), () => unawaited(_fortune.prepare()));
+      _fortunePrep = Timer(Duration(milliseconds: _direct ? 380 : 900), () => unawaited(_fortune.prepare()));
     }
     final tell = _fortune.shown;
     if (tell != _telling) {
+      // Запоминаем место: блок на главной покажет его же.
+      if (tell || !_leaving) unawaited(FortuneService.instance.leftFrom(widget.groupId, table: tell));
       if (tell) {
+        // Комната под столом остаётся, пока он проявляется.
+        if (_direct) {
+          Timer(const Duration(milliseconds: 340), () {
+            if (mounted) setState(() => _direct = false);
+          });
+        }
         _tellBars();
         unawaited(SeasonMusic.instance.stop());
         unawaited(ChestSound.instance.stop());
@@ -409,7 +433,8 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     setState(() {});
     if (widget.openFortune && !_openedFromPush && _fortune.open) {
       _openedFromPush = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _toFortune());
+      // Экран дорастает из блока, потом первое окно браузера: вместе они дёргали.
+      Timer(Duration(milliseconds: _fortune.ready ? 260 : 400), () => unawaited(_toFortune()));
     }
   }
 
@@ -419,8 +444,11 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
       });
 
   /// Со стола — сразу с экрана, одним нажатием, без захода на сундук.
+  bool _leaving = false;
+
   void _closeScreen() {
     if (!mounted) return;
+    _leaving = true;
     _fortune.leave();
     Navigator.of(context).pop();
   }
@@ -445,7 +473,8 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     if (_chestBusy || _fortune.waiting || !mounted) return;
     final ready = _shotReady;
     _shotReady = null;
-    final ok = await _fortune.enter(() => ready ?? _snapshot());
+    final ok = await _fortune.enter(() => ready ?? _snapshot(), now: _direct);
+    if (!ok && mounted && _direct) setState(() => _direct = false);
     if (!ok && mounted && _fortune.open) _snack('Гадание не загрузилось. Проверь интернет и попробуй ещё раз');
   }
 
@@ -462,7 +491,8 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     if (_telling) _usualBars();
     _fortunePrep?.cancel();
     _fortune.removeListener(_onFortune);
-    if (widget.debugFortune == null) _fortune.dispose();
+    FortuneController.screenClosed();
+    if (widget.debugFortune == null) _fortune.release();
     unawaited(ChestSound.instance.stop());
     unawaited(SeasonMusic.instance.release());
     for (final s in _slots) {
@@ -1304,13 +1334,14 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
             ),
             Positioned.fill(
               child: Offstage(
-                offstage: _telling,
+                offstage: _telling || _direct,
                 child: TickerMode(
-                  enabled: !_telling,
+                  enabled: !_telling && !_direct,
                   child: RepaintBoundary(key: _shot, child: chest),
                 ),
               ),
             ),
+            if (_direct) Positioned.fill(child: FortuneWaiting(ballUrl: FortuneService.ballUrl(_fortune.state))),
           ],
         ),
       ),

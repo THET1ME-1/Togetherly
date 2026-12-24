@@ -118,6 +118,27 @@ void main() {
     expect(FortuneHaptics.wave([0]).timings, isEmpty);
   });
 
+  test('блок на главной помнит, откуда ушли, отдельно для каждой пары', () async {
+    final f = FortuneService.instance;
+    expect(await f.lastWasTable('g1'), isFalse);
+    var told = 0;
+    void tell() => told++;
+    f.placeChanged.addListener(tell);
+    addTearDown(() => f.placeChanged.removeListener(tell));
+    await f.leftFrom('g1', table: true);
+    expect(told, 1);
+    expect(await f.lastWasTable('g1'), isTrue);
+    expect(await f.lastWasTable('g2'), isFalse);
+    await f.leftFrom('g1', table: false);
+    expect(await f.lastWasTable('g1'), isFalse);
+  });
+
+  test('шар на блоке — как на столе пары', () {
+    expect(FortuneService.ballUrl(null), endsWith('ball_ny.webp'));
+    expect(FortuneService.ballUrl({'pair': {'table': ''}}), endsWith('ball_ny.webp'));
+    expect(FortuneService.ballUrl({'pair': {'table': 'plain'}}), endsWith('ball_plain.webp'));
+  });
+
   for (final width in [320.0, 412.0]) {
     testWidgets('вкладки не вылезают: $width, шрифт 1,3', (tester) async {
       tester.view.physicalSize = Size(width, 700);

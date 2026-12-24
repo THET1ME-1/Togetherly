@@ -54,7 +54,59 @@ class FortuneHost {
 class FortuneController extends ChangeNotifier {
   FortuneController({required this.host});
 
-  final FortuneHost host;
+  /// Экран, который сейчас открыт. У страницы наготове — главная.
+  FortuneHost host;
+
+  // ── Стол наготове ──────────────────────────────────────────────────────
+  // Первая загрузка страницы занимает пару секунд, и ждать их каждый раз
+  // незачем: ушли с экрана — страница остаётся под приложением и спит, вошли
+  // снова — она уже на столе. Держится шесть минут или до нехватки памяти.
+  static FortuneController? _parked;
+  Timer? _parkTimer;
+
+  /// Страница для экрана: та, что наготове, или новая.
+  static FortuneController take(FortuneHost host) {
+    final p = _parked;
+    _parked = null;
+    p?._parkTimer?.cancel();
+    if (p != null && !p._disposed && p.host.groupId == host.groupId) return p..host = host;
+    p?.dispose();
+    return FortuneController(host: host);
+  }
+
+  /// Экран закрылся: страницу оставить наготове.
+  void release() {
+    onClose = onLeaving = null;
+    if (!native || !_made || !_ready || _disposed) return dispose();
+    _parked?.dispose();
+    _parked = this;
+    _shown = atTable = _entering = _waiting = false;
+    unawaited(_eval('TG.home()'));
+    _parkTimer = Timer(const Duration(minutes: 6), drop);
+  }
+
+  /// Памяти мало или блок гадания с главной ушёл.
+  static void drop() {
+    final p = _parked;
+    _parked = null;
+    p?._parkTimer?.cancel();
+    p?.dispose();
+  }
+
+  /// Приготовить стол заранее: на главной стоит блок «Гадание».
+  static Future<void> warm(FortuneHost host) async {
+    if (!native || _parked != null || _live > 0) return;
+    final c = FortuneController(host: host);
+    _parked = c;
+    c._parkTimer = Timer(const Duration(minutes: 6), drop);
+    await c.start();
+    if (identical(_parked, c) && !c._disposed) await c.prepare();
+  }
+
+  /// Сколько экранов сундука открыто: у них страница своя.
+  static int _live = 0;
+  static void screenOpened() => _live++;
+  static void screenClosed() => _live--;
 
   /// iPhone: окно страницы внутри Flutter ([FortuneLayer]). На Android его
   /// нет — страница живёт в родном окне поверх Flutter (`FortuneView.kt`):
@@ -69,6 +121,9 @@ class FortuneController extends ChangeNotifier {
 
   String? page;
   Map<String, dynamic>? _state;
+
+  /// Последний ответ сервера.
+  Map<String, dynamic>? get state => _state;
 
   /// Страница загружена и ждёт показа.
   bool get ready => _ready;
@@ -133,6 +188,12 @@ class FortuneController extends ChangeNotifier {
     final v = state['page'].toString();
     // Страницу на экране не меняем под рукой: новая версия — в следующий раз.
     if (page == null || (page != v && !_shown && !_ready)) page = v;
+    // Страница наготове устарела: на сервере новая версия — заводим её.
+    if (native && _ready && page != v && !_shown && !_entering) {
+      page = v;
+      _ready = _made = false;
+      unawaited(prepare());
+    }
     _dot = dotOf(state, PocketBaseService().userId ?? '', DateTime.now());
     notifyListeners();
   }
@@ -238,7 +299,8 @@ class FortuneController extends ChangeNotifier {
 
   /// Нажали «Гадание». [snapshot] — экран сундука картинкой: страница
   /// закручивает его в шар. true — страница на экране.
-  Future<bool> enter(Future<Uint8List?> Function() snapshot) async {
+  /// [now] — прямо к столу, сундука на экране нет.
+  Future<bool> enter(Future<Uint8List?> Function() snapshot, {bool now = false}) async {
     if (!open || _shown) return _shown;
     if (_broken) {
       _broken = false;
@@ -262,12 +324,16 @@ class FortuneController extends ChangeNotifier {
     _entering = true;
     if (native) {
       try {
-        await _channel.invokeMethod<bool>('enter', 'TG.on({t:"plus",plus:${host.plus()}})');
+        await _channel.invokeMethod<bool>(now ? 'now' : 'enter', 'TG.on({t:"plus",plus:${host.plus()}})');
       } catch (_) {
         _entering = false;
         return false;
       }
       // Страница ответит «shown», когда сундук уже нарисован на ней.
+      return true;
+    }
+    if (now) {
+      await _eval('TG.on({t:"plus",plus:${host.plus()}});TG.enter({now:1})');
       return true;
     }
     final png = await snapshot();

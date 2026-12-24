@@ -231,8 +231,9 @@ def main():
     # 5. со стола — одним нажатием с экрана
     sh("input keyevent 4")
     time.sleep(1.5)
-    left = [q for q in json.load(urllib.request.urlopen("http://127.0.0.1:9336/json")) if "/fortune/" in q["url"]]
-    check("5. со стола выходим одним нажатием", not left)
+    # страница остаётся наготове под приложением: спит и сняла стол с экрана
+    gone = p.js("document.getElementById('st').classList.contains('zz')&&document.getElementById('seg').dataset.t=='chest'")
+    check("5. со стола выходим одним нажатием", gone)
     print("ИТОГ:", "всё прошло" if not bad else "НЕ ПРОШЛО: " + "; ".join(bad))
     return 1 if bad else 0
 

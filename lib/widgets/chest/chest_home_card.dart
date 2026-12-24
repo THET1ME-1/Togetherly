@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../dict_strings.dart' show trKey;
@@ -7,12 +9,16 @@ import '../../models/user_data.dart';
 import '../../screens/chest_screen.dart';
 import '../../services/catalog_service.dart';
 import '../../services/chest_service.dart';
+import '../../services/fortune_service.dart';
 import '../../services/pair_jar_service.dart';
 import '../../services/pb_data_service.dart';
 import '../../services/plus_service.dart';
+import '../../services/pocketbase_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/profile_theme.dart';
 import '../../utils/readable_text.dart';
+import '../common/ambient_image.dart';
+import '../fortune/fortune_layer.dart';
 import 'chest_frames.dart';
 import 'chest_prize_image.dart';
 import 'jar_drops.dart';
@@ -52,7 +58,7 @@ class ChestHomeCard extends StatefulWidget {
   State<ChestHomeCard> createState() => _ChestHomeCardState();
 }
 
-class _ChestHomeCardState extends State<ChestHomeCard> {
+class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserver {
   ChestState? _state;
   bool _enabled = true;
 
@@ -66,6 +72,8 @@ class _ChestHomeCardState extends State<ChestHomeCard> {
     super.initState();
     PairJarService.instance.bindGroup(widget.groupId);
     PairJarService.instance.addListener(_onJar);
+    FortuneService.instance.placeChanged.addListener(_loadPlace);
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
@@ -81,8 +89,16 @@ class _ChestHomeCardState extends State<ChestHomeCard> {
   @override
   void dispose() {
     PairJarService.instance.removeListener(_onJar);
+    FortuneService.instance.placeChanged.removeListener(_loadPlace);
+    _warm?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    FortuneController.drop();
     super.dispose();
   }
+
+  /// Телефону тесно — стол наготове уходит первым.
+  @override
+  void didHaveMemoryPressure() => FortuneController.drop();
 
   // Капля упала на другом экране (ролик за монеты, подарок) — блок обновляется
   // без перечитывания сервера.
@@ -90,7 +106,50 @@ class _ChestHomeCardState extends State<ChestHomeCard> {
     if (mounted) setState(() {});
   }
 
+  /// В прошлый раз ушли от стола гадания — блок зовёт обратно к нему.
+  bool _table = false;
+  Map<String, dynamic>? _tell;
+  Timer? _warm;
+
+  Future<void> _loadPlace() async {
+    if (!LocaleService.instance.isRussian) return;
+    final f = FortuneService.instance;
+    final table = await f.lastWasTable(widget.groupId);
+    final state = await f.cached(widget.groupId);
+    if (!mounted) return;
+    setState(() {
+      _tell = state;
+      _table = table && FortuneService.isOpen(state);
+    });
+    if (!_table) {
+      _warm?.cancel();
+      return;
+    }
+    // Стол готовится, когда главная уже встала: первый показ окна браузера
+    // стоит главному потоку, и на запуске ему не место.
+    _warm?.cancel();
+    _warm = Timer(const Duration(seconds: 5), () {
+      if (!mounted || !_table) return;
+      unawaited(FortuneController.warm(FortuneHost(
+        groupId: widget.groupId,
+        partnerName: widget.partnerName ?? '',
+        plus: () => PlusService.instance.active,
+        noAd: () => !PlusService.instance.active && (_state?.noAd ?? false),
+        showAd: () async => const FortuneAd(),
+        openPlus: () async => PlusService.instance.active,
+      )));
+    });
+    // Партнёр мог вытянуть карту, пока мы были не здесь.
+    final fresh = await f.api(widget.groupId, const {'op': 'state'});
+    if (!mounted || fresh['net'] == true) return;
+    setState(() {
+      _tell = fresh;
+      _table = FortuneService.isOpen(fresh);
+    });
+  }
+
   Future<void> _load() async {
+    unawaited(_loadPlace());
     final results = await Future.wait([
       ChestService.instance.state(groupId: widget.groupId),
       PbDataService().fetchChestEnabled(),
@@ -134,6 +193,7 @@ class _ChestHomeCardState extends State<ChestHomeCard> {
           userData: widget.userData,
           initialSeason: _season,
           initialSeasonState: _seasonState,
+          openFortune: _table,
         ),
         settings: const RouteSettings(name: '/chest'),
       ),
@@ -144,6 +204,7 @@ class _ChestHomeCardState extends State<ChestHomeCard> {
   @override
   Widget build(BuildContext context) {
     if (!_enabled) return const SizedBox.shrink();
+    if (_table) return _fortuneCard(context);
     final cs = ProfileTheme.schemeFor(widget.theme);
     final season = _season;
     final counted = season != null ? _seasonState : _state;
@@ -288,6 +349,76 @@ class _ChestHomeCardState extends State<ChestHomeCard> {
           ),
         ),
       ),
+      ),
+    );
+  }
+
+  /// Блок гадания: тот же размер и устройство, что у сундука, цвета комнаты.
+  Widget _fortuneCard(BuildContext context) {
+    const bg = Color(0xFF3A1728), ink = Color(0xFFF6E3CC), gold = Color(0xFFEFC267), onGold = Color(0xFF3A1320);
+    final waits = FortuneController.dotOf(_tell ?? const {}, PocketBaseService().userId ?? '', DateTime.now());
+    final name = (widget.partnerName ?? '').trim();
+    final mine = (_tell?['mine'] as num?)?.toInt() ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: UnfoldSource(
+        key: _source,
+        fill: bg,
+        radius: 28,
+        builder: (_, _) => Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(28),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('home-fortune'),
+            onTap: _openScreen,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 10, 16, 10),
+              child: Row(
+                children: [
+                  AmbientNetworkImage(FortuneService.ballUrl(_tell), width: 112, height: 112),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Гадание',
+                          style: TextStyle(
+                            fontFamily: ProfileTheme.displayFont,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          waits
+                              ? (name.isEmpty ? 'Партнёр ждёт твою карту' : '$name ждёт твою карту')
+                              : 'Задайте вопрос шару и вытяните карты вдвоём',
+                          style: const TextStyle(fontSize: 13, height: 1.35, color: ink),
+                        ),
+                        const SizedBox(height: 9),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(999)),
+                          child: Text(
+                            waits
+                                ? 'Вытянуть карту'
+                                : mine == 0 && !PlusService.instance.active
+                                    ? 'Сегодня бесплатно'
+                                    : 'Погадать',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: onGold),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

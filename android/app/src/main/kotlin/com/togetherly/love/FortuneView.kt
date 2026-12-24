@@ -56,6 +56,7 @@ class FortuneView(
     private val main = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor()
     private var web: WebView? = null
+    private var soft = false
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -68,6 +69,13 @@ class FortuneView(
                 w.evaluateJavascript(call.arguments as String) { result.success(it) }
             }
             "enter" -> enter(call.arguments as? String ?: "", result)
+            // Прямо к столу, без сундука: стол проявляется, а не выскакивает.
+            "now" -> {
+                soft = true
+                val w = web ?: return result.success(false)
+                w.evaluateJavascript("${call.arguments};TG.enter({now:1})", null)
+                result.success(true)
+            }
             "show" -> { raise(); result.success(true) }
             "hide" -> { lower(call.arguments == true); result.success(true) }
             "pause" -> { web?.onPause(); result.success(true) }
@@ -163,8 +171,10 @@ class FortuneView(
     private fun raise() {
         val w = web ?: return
         w.animate().cancel()
-        w.alpha = 1f
+        w.alpha = if (soft) 0f else 1f
         w.translationZ = ON_TOP
+        if (soft) w.animate().alpha(1f).setDuration(260).start()
+        soft = false
         w.requestFocus()
     }
 

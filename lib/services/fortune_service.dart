@@ -75,7 +75,36 @@ class FortuneService {
   static bool isOpen(Map<String, dynamic>? state) =>
       state?['on'] == true && _version.hasMatch((state?['page'] ?? '').toString());
 
+  /// Откуда человек ушёл в прошлый раз: от стола гадания или от сундука.
+  /// Блок на главной показывает то же место, чтобы не забылось.
+  static String _lastKey(String groupId) => 'chest_last_$groupId';
+
+  /// Место сменилось — блок на главной перечитывает его, каким бы путём ни
+  /// открывали экран (блок, уведомление, магазин подарков, ёлка).
+  final ValueNotifier<int> placeChanged = ValueNotifier(0);
+
+  Future<void> leftFrom(String groupId, {required bool table}) async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_lastKey(groupId), table);
+    } catch (_) {}
+    placeChanged.value++;
+  }
+
+  Future<bool> lastWasTable(String groupId) async {
+    try {
+      return (await SharedPreferences.getInstance()).getBool(_lastKey(groupId)) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static final _version = RegExp(r'^v[a-z0-9]{6,40}$');
+
+  /// Живой шар для блока на главной: тот же, что на столе пары.
+  static String ballUrl(Map<String, dynamic>? state) {
+    final table = (state?['pair'] as Map?)?['table'];
+    return 'https://togetherly.day/fortune/card/ball_${table == null || table == '' || table == 'ny' ? 'ny' : 'plain'}.webp';
+  }
 
   /// Адрес страницы: папка версии не меняется, поэтому лежит в кэше навсегда.
   static String pageUrl(String version, {bool still = false}) => ServerRoute.instance
