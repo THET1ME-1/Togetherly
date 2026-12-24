@@ -3147,7 +3147,7 @@ async def гадание(request: Request):
     if not _допуск_к_гаданию(uid):
         return ORJSONResponse({"ok": True, "on": False})
     if op == "on":
-        return ORJSONResponse({"ok": True, "on": True})
+        return ORJSONResponse({"ok": True, "on": True, "page": _кому_гадание().get("page") or ""})
     groups = await _догнать_пары(uid, groups, group_id)
     if not group_id or group_id not in groups:
         return ORJSONResponse({"ok": False, "error": "not a member"}, status_code=403)
@@ -3191,7 +3191,7 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
 
         def j(v, пусто):
             return json.loads(v) if isinstance(v, str) else (v if v is not None else пусто)
-        return ORJSONResponse({"ok": True, "on": True, "day": день, "mine": int(сегодня or 0),
+        return ORJSONResponse({"ok": True, "on": True, "page": _кому_гадание().get("page") or "", "day": день, "mine": int(сегодня or 0),
                                "items": [ф.запись(r) for r in rows], "sky": звёзды,
                                "pair": {"deck": j(п["deck"], {}), "got": j(п["got"], []), "back": п["back"],
                                         "table": п["tbl"]} if п else None})
@@ -3243,8 +3243,12 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
         if можно:
             имя = (await asyncio.to_thread(_автор_для_обложки, uid)).get("from_name") or ""
             await _notify_group(group_id, uid, lambda я: пуш("fortune_title", я).format(name=имя or "♥"),
-                                lambda я: пуш("fortune_body", я), "fortune")
-        return ORJSONResponse({"ok": True, "pushed": bool(можно)})
+                                lambda я: пуш("fortune_body", я), "fortune", cover=lambda я: {})
+        # Партнёр в приложении — страница ждёт его карту, нет — не держит человека.
+        # Ему же — зов в канал пары: приложение покажет своё уведомление.
+        рядом = await _online_uids([ч for ч in await _members_pg(group_id) or [] if ч != uid])
+        await _гадание_всем(group_id, {"id": "call", "group_id": group_id, "by": uid, "fortune": r["id"]})
+        return ORJSONResponse({"ok": True, "pushed": bool(можно), "online": bool(рядом)})
 
     if op not in ("card", "stone", "mark"):
         raise ф.Отказ("bad op")

@@ -64,7 +64,7 @@ def mood_ctx(rec: dict) -> dict:
     "c_capsule", "c_celebration", "c_mascot", "c_invite", "a_open_letter", "c_days", "c_how_now",
     "c_reels", "a_join", "c_badge", "a_plus_see", "a_cancel_reset", "c_reset_cancelled", "c_plus",
     "a_thank", "c_thanked",
-    "c_map", "a_show_place",
+    "c_map", "a_show_place", "c_fortune", "a_draw_card",
 )
 
 
@@ -126,6 +126,10 @@ def _из_медиа(pb, size=None):
         return pb if pb.startswith("https://") else ""
     path = pb[len("pb://"):]
     return f"{ФАЙЛЫ}/{path}" + (f"?thumb={size}" if size else "")
+
+
+# Хрустальный шар с экрана гадания, лежит рядом со страницей.
+ШАР_ГАДАНИЯ = "https://togetherly.day/fortune/push.png"
 
 
 def _картинка(url, **extra):
@@ -205,7 +209,7 @@ def _кнопки(lang, *items):
 # его аватар в рамке слева, как у сообщения в мессенджере. У уведомлений
 # самого приложения и служебных (Плюс, пароль) слева иконка приложения.
 ОТ_ПАРТНЁРА = ("miss", "mood", "chat", "memory", "date", "snowball", "gift", "comment", "draw", "reels",
-               "live_ask", "place_arrive")
+               "live_ask", "place_arrive", "fortune")
 
 
 def cover(kind, lang, ctx, look):
@@ -349,6 +353,18 @@ def _cover(kind, lang, ctx, look):
             "art": {"symbol": "near_me"},
             "actions": _кнопки(lang, ("open", "a_show_place", "map")),
             "link": ОТКРЫТЬ + "map",
+        }
+
+    # Гадание (24.12.2026): партнёр спросил и вытянул карту, ждёт вторую.
+    if kind == "fortune":
+        return base | {
+            "kicker": f"{пуш('c_fortune', lang)} · {имя}",
+            "title": title or пуш("fortune_title", lang).format(name=имя),
+            "body": body or пуш("fortune_body", lang),
+            "tone": "date",
+            "art": {"url": ШАР_ГАДАНИЯ},
+            "actions": _кнопки(lang, ("open", "a_draw_card", "fortune")),
+            "link": ОТКРЫТЬ + "fortune",
         }
 
     # Наши точки (TOG-7): «Аня пришла: Дом». Картинка — значок точки.

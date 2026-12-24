@@ -43,6 +43,9 @@ const Set<String> kColoringOnSite = {
   'gingerbread', 'xmas_cookies',
 };
 
+/// Хрустальный шар гадания. Как `ШАР_ГАДАНИЯ` сервера.
+const String kFortuneBall = 'https://togetherly.day/fortune/push.png';
+
 /// Подарки, которые принимают ответом текстом (`Gift.wantsReply`): им
 /// «Поблагодарить» из шторки не годится. Как `ПОДАРКИ_С_ОТВЕТОМ` сервера.
 const Set<String> kGiftsWantReply = {'star'};
@@ -162,7 +165,7 @@ String _memoryScreen(Map<String, Object?> ctx, {bool reply = false}) {
 /// его аватар в рамке слева. Как `ОТ_ПАРТНЁРА` сервера.
 const Set<String> kCoverFromPartner = {
   'miss', 'mood', 'chat', 'memory', 'date', 'snowball', 'gift', 'comment', 'draw', 'reels',
-  'live_ask', 'place_arrive',
+  'live_ask', 'place_arrive', 'fortune',
 };
 
 /// Обложка вида [kind] на языке [lang] или null, если вид обложки не знает
@@ -317,6 +320,20 @@ Map<String, Object?>? _buildCover(
           ['open', 'a_show_place', 'map'],
         ]),
         'link': '${kCoverOpen}map',
+      };
+    // Гадание: партнёр вытянул карту и ждёт вторую.
+    case 'fortune':
+      return {
+        ...base,
+        'kicker': '${_t('c_fortune', lang)} · $name',
+        'title': or(title, _t('fortune_title', lang).replaceAll('{name}', name)),
+        'body': or(body, _t('fortune_body', lang)),
+        'tone': 'date',
+        'art': _picture(kFortuneBall),
+        'actions': _buttons(lang, [
+          ['open', 'a_draw_card', 'fortune'],
+        ]),
+        'link': '${kCoverOpen}fortune',
       };
     // Наши точки (TOG-7): «Аня пришла: Дом», картинка — значок точки.
     case 'place_arrive':

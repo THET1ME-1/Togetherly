@@ -1,0 +1,462 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../debug/perf_ablate.dart';
+import '../../services/centrifugo_service.dart';
+import '../../services/fortune_service.dart';
+import '../../services/offline/media_view_cache.dart';
+import '../../services/pb_media_service.dart';
+import '../../services/pocketbase_service.dart';
+import '../../utils/safe_pick.dart';
+
+/// Итог просьбы страницы показать ролик.
+class FortuneAd {
+  const FortuneAd({this.ok = false, this.plus = false, this.text});
+  final bool ok;
+  final bool plus;
+
+  /// Что сказать человеку, если ролика нет.
+  final String? text;
+}
+
+/// Чего странице гадания нужно от приложения. Договор — версия 1, вторая его
+/// сторона — `game/host.js` и `game/app.js` мастерской.
+class FortuneHost {
+  const FortuneHost({
+    required this.groupId,
+    required this.partnerName,
+    required this.plus,
+    required this.noAd,
+    required this.showAd,
+    required this.openPlus,
+  });
+
+  final String groupId;
+  final String partnerName;
+  final bool Function() plus;
+
+  /// Страна без рекламы: ролик не просим.
+  final bool Function() noAd;
+  final Future<FortuneAd> Function() showAd;
+
+  /// Экран Togetherly+. Вернёт, есть ли Плюс после него.
+  final Future<bool> Function() openPlus;
+}
+
+/// Ход страницы: грузится под экраном сундука, показывается поверх него,
+/// когда сама скажет, что готова.
+class FortuneController extends ChangeNotifier {
+  FortuneController({required this.host});
+
+  final FortuneHost host;
+
+  InAppWebViewController? _web;
+  bool _disposed = false;
+
+  String? page;
+  Map<String, dynamic>? _state;
+
+  /// Страница загружена и ждёт показа.
+  bool get ready => _ready;
+  bool _ready = false;
+
+  /// Страница на экране, сундук спрятан.
+  bool get shown => _shown;
+  bool _shown = false;
+
+  /// Стол гадания сейчас на экране: звать к нему уведомлением незачем.
+  static bool atTable = false;
+
+  /// Партнёр ждёт мою карту.
+  bool get dot => _dot;
+  bool _dot = false;
+
+  /// Гадание открыто этому человеку.
+  bool get open => page != null;
+
+  /// Человек нажал «Гадание», а страница ещё не готова.
+  bool get waiting => _waiting;
+  bool _waiting = false;
+
+  /// Сломалась загрузка: пересоздать окно при следующем нажатии.
+  bool _broken = false;
+  int generation = 0;
+
+  RtUnsub? _unsub;
+  VoidCallback? onClose;
+  VoidCallback? onLeaving;
+
+  /// Узнать, открыто ли гадание, и подписаться на канал пары.
+  Future<void> start() async {
+    final id = host.groupId;
+    final old = await FortuneService.instance.cached(id);
+    if (_disposed) return;
+    if (FortuneService.isOpen(old)) _open(old!);
+    final fresh = await FortuneService.instance.api(id, const {'op': 'state'});
+    if (_disposed) return;
+    if (fresh['net'] == true) return;
+    if (!FortuneService.isOpen(fresh)) {
+      // Закрыли человеку — прячем, если он не за столом.
+      if (!_shown && page != null) {
+        page = null;
+        _ready = false;
+        notifyListeners();
+      }
+      return;
+    }
+    _open(fresh);
+    if (_ready) _send({'t': 'state', 'state': fresh});
+    _unsub ??= await CentrifugoService.instance.subscribeDelta('pair:$id', 'fortunes', (e) {
+      final r = e.record;
+      if (r != null) onRecord(r.toJson());
+    });
+    if (_disposed) unawaited(_unsub?.call());
+  }
+
+  void _open(Map<String, dynamic> state) {
+    _state = state;
+    final v = state['page'].toString();
+    // Страницу на экране не меняем под рукой: новая версия — в следующий раз.
+    if (page == null || (page != v && !_shown && !_ready)) page = v;
+    _dot = dotOf(state, PocketBaseService().userId ?? '', DateTime.now());
+    notifyListeners();
+  }
+
+  /// Точка: последнее гадание партнёра без моей карты, не старше трёх дней.
+  static bool dotOf(Map<String, dynamic> state, String uid, DateTime now) {
+    final items = state['items'];
+    if (items is! List || uid.isEmpty) return false;
+    for (final it in items.take(3)) {
+      if (it is! Map || it['uid'] == uid) continue;
+      final cards = it['c'];
+      final mine = cards is List && cards.any((c) => c is Map && c['w'] == uid);
+      final at = (it['at'] as num?)?.toInt() ?? 0;
+      if (!mine && now.millisecondsSinceEpoch - at < const Duration(days: 3).inMilliseconds) return true;
+    }
+    return false;
+  }
+
+  /// Событие канала пары: гадание, общий стол или зов.
+  @visibleForTesting
+  void onRecord(Map<String, dynamic> r) {
+    switch (r['id']) {
+      case 'pair':
+        if (r['by'] != PocketBaseService().userId) _send({'t': 'pair', 'back': r['back'], 'table': r['table']});
+      case 'call':
+        break;
+      default:
+        _send({'t': 'item', 'item': r});
+        final uid = PocketBaseService().userId ?? '';
+        final cards = r['c'];
+        if (!_ready && r['uid'] != uid && cards is List && !cards.any((c) => c is Map && c['w'] == uid)) {
+          _dot = true;
+          notifyListeners();
+        }
+    }
+  }
+
+  void _send(Map<String, dynamic> e) {
+    if (!_ready) return;
+    unawaited(_eval('TG.on(${jsonEncode(e)})'));
+  }
+
+  Future<dynamic> _eval(String js) async {
+    try {
+      return await _web?.evaluateJavascript(source: js);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Completer<bool>? _readyWait;
+
+  /// Нажали «Гадание». [snapshot] — экран сундука картинкой: страница
+  /// закручивает его в шар. true — страница на экране.
+  Future<bool> enter(Future<Uint8List?> Function() snapshot) async {
+    if (!open || _shown) return _shown;
+    if (_broken) {
+      _broken = false;
+      generation++;
+    }
+    if (!_ready) {
+      _waiting = true;
+      notifyListeners();
+      _readyWait ??= Completer<bool>();
+      final ok = await _readyWait!.future.timeout(const Duration(seconds: 25), onTimeout: () => false);
+      _readyWait = null;
+      if (_disposed) return false;
+      if (!ok) {
+        _waiting = false;
+        _broken = !_ready;
+        notifyListeners();
+        return false;
+      }
+    }
+    final png = await snapshot();
+    if (_disposed) return false;
+    await _resume();
+    final img = png == null ? '' : 'data:image/png;base64,${base64Encode(png)}';
+    await _eval('TG.on({t:"plus",plus:${host.plus()}});TG.enter({img:${jsonEncode(img)}})');
+    // Страница ответит «shown», когда сундук уже нарисован на ней.
+    return true;
+  }
+
+  /// «Назад» телефона: сперва закрыть то, что открыто поверх стола.
+  Future<void> back() async {
+    final r = await _eval('TG.back()');
+    if (r != true) onClose?.call();
+  }
+
+  Future<void> _resume() async {
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) await _web?.resume();
+    } catch (_) {}
+  }
+
+  Future<void> _sleep() async {
+    await _eval('TG.pause()');
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) await _web?.pause();
+    } catch (_) {}
+  }
+
+  void insets(EdgeInsets p) {
+    if (_ready) unawaited(_eval('TG.insets({top:${p.top},bottom:${p.bottom}})'));
+  }
+
+  /// Приложение вернулось из фона: день мог смениться, партнёр — ответить.
+  Future<void> refresh() async {
+    if (!open || _disposed) return;
+    final s = await FortuneService.instance.api(host.groupId, const {'op': 'state'});
+    if (!_disposed && FortuneService.isOpen(s)) {
+      _open(s);
+      _send({'t': 'state', 'state': s});
+    }
+  }
+
+  void _failed() {
+    _ready = false;
+    _broken = true;
+    if (_shown) {
+      atTable = _shown = false;
+      onLeaving?.call();
+    }
+    _readyWait?.complete(false);
+    _readyWait = null;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Просьбы страницы.
+  Future<dynamic> handle(String name, dynamic d, EdgeInsets padding) async {
+    switch (name) {
+      case 'boot':
+        return {
+          'uid': PocketBaseService().userId ?? '',
+          'pair': host.groupId,
+          'partner': host.partnerName,
+          'plus': host.plus(),
+          'noAd': host.noAd(),
+          'today': dayKey(DateTime.now()),
+          'insets': {'top': padding.top, 'bottom': padding.bottom},
+          'state': _state,
+          'back': (_state?['pair'] as Map?)?['back'],
+          'table': (_state?['pair'] as Map?)?['table'],
+        };
+      case 'ready':
+        _ready = true;
+        _broken = false;
+        if (!(_readyWait?.isCompleted ?? true)) _readyWait!.complete(true);
+        if (!_waiting) unawaited(_sleep());
+        notifyListeners();
+      case 'shown':
+        atTable = _shown = true;
+        _waiting = false;
+        notifyListeners();
+      case 'leaving':
+        onLeaving?.call();
+      case 'chest':
+        atTable = _shown = false;
+        notifyListeners();
+        unawaited(_sleep());
+      case 'close':
+        onClose?.call();
+      case 'dot':
+        _dot = d == true;
+        notifyListeners();
+      case 'api':
+        if (d is Map) return FortuneService.instance.api(host.groupId, Map<String, dynamic>.from(d));
+      case 'ad':
+        final r = await host.showAd();
+        return {'ok': r.ok, 'plus': r.plus, 'text': r.text};
+      case 'plus':
+        return {'plus': await host.openPlus()};
+      case 'haptic':
+        unawaited(FortuneHaptics.play(d));
+      case 'photo':
+        return _photo();
+      case 'img':
+        return _picture(d?.toString() ?? '');
+    }
+    return null;
+  }
+
+  static String dayKey(DateTime t) =>
+      '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+  Future<Map<String, Object?>?> _photo() async {
+    final f = await safePick(
+        () => ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1400, maxHeight: 1400, imageQuality: 86));
+    if (f == null) return null;
+    final url = await PbMediaService.instance.uploadFile(f.path,
+        uid: PocketBaseService().userId, groupId: host.groupId, kind: 'fortune');
+    if (url == null) return {'text': 'Фото не загрузилось, попробуй ещё раз'};
+    return {'url': url, 'src': _dataUrl(await f.readAsBytes())};
+  }
+
+  Future<String?> _picture(String ref) async {
+    if (!ref.startsWith('pb://')) return null;
+    try {
+      final url = await PbMediaService.instance.resolveUrlAuthed(ref);
+      if (url == null) return null;
+      final f = await OfflineImageCacheManager.instance.getSingleFile(url, key: ref);
+      return _dataUrl(await f.readAsBytes());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _dataUrl(Uint8List b) {
+    final mime = b.length > 3 && b[0] == 0x89 ? 'png' : (b.length > 3 && b[0] == 0x52 ? 'webp' : 'jpeg');
+    return 'data:image/$mime;base64,${base64Encode(b)}';
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_shown) atTable = false;
+    unawaited(_unsub?.call());
+    super.dispose();
+  }
+}
+
+/// Вибрация страницы. В браузере силы нет, мягкость там — длина импульса, а
+/// здесь у импульса своя сила: короткий «тик» тихий, долгий — в полную.
+abstract final class FortuneHaptics {
+  static const _channel = MethodChannel('love_app/fx_haptics');
+
+  static ({List<int> timings, List<int> amps}) wave(dynamic v) {
+    final raw = v is num ? [v] : (v is List ? v.whereType<num>().toList() : const <num>[]);
+    final timings = <int>[];
+    final amps = <int>[];
+    for (var i = 0; i < raw.length && i < 24; i++) {
+      final ms = raw[i].round().clamp(0, 400);
+      if (ms == 0) continue;
+      timings.add(ms < 6 && i.isEven ? 6 : ms);
+      amps.add(i.isOdd ? 0 : (ms <= 8 ? 70 : ms <= 16 ? 110 : ms <= 30 ? 165 : ms <= 50 ? 210 : 255));
+    }
+    return (timings: timings, amps: amps);
+  }
+
+  static Future<void> play(dynamic v) async {
+    final w = wave(v);
+    if (w.timings.isEmpty) return;
+    try {
+      await _channel.invokeMethod<bool>('play', {'timings': w.timings, 'amps': w.amps});
+    } catch (_) {
+      // Нет канала (тест, старое устройство) — без вибрации.
+    }
+  }
+}
+
+/// Окно страницы. Стоит под экраном сундука и грузится там: невидимому окну
+/// браузер не даёт кадров.
+class FortuneLayer extends StatefulWidget {
+  const FortuneLayer({super.key, required this.controller});
+
+  final FortuneController controller;
+
+  @override
+  State<FortuneLayer> createState() => _FortuneLayerState();
+}
+
+class _FortuneLayerState extends State<FortuneLayer> {
+  EdgeInsets _pad = EdgeInsets.zero;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = MediaQuery.viewPaddingOf(context);
+    if (p != _pad) {
+      _pad = p;
+      widget.controller.insets(p);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return ColoredBox(
+      color: const Color(0xFF1B0712),
+      child: ListenableBuilder(
+        listenable: c,
+        builder: (context, _) {
+          final page = c.page;
+          if (page == null) return const SizedBox.expand();
+          return InAppWebView(
+            key: ValueKey('fortune-$page-${c.generation}'),
+            initialUrlRequest: URLRequest(url: WebUri(FortuneService.pageUrl(page, still: still))),
+            initialSettings: InAppWebViewSettings(
+              javaScriptEnabled: true,
+              domStorageEnabled: true,
+              supportZoom: false,
+              disableContextMenu: true,
+              disableVerticalScroll: true,
+              disableHorizontalScroll: true,
+              verticalScrollBarEnabled: false,
+              horizontalScrollBarEnabled: false,
+              overScrollMode: OverScrollMode.NEVER,
+              // Папка версии неизменна: всё, что скачано, берётся с телефона,
+              // и стол открывается без сети.
+              cacheMode: CacheMode.LOAD_CACHE_ELSE_NETWORK,
+              useShouldOverrideUrlLoading: true,
+              useOnRenderProcessGone: true,
+              useHybridComposition: PerfAblate.off('fortunehc'),
+              isInspectable: kProfileMode || kDebugMode,
+            ),
+            onWebViewCreated: (w) {
+              c._web = w;
+              w.addJavaScriptHandler(
+                handlerName: 'tg',
+                callback: (args) =>
+                    c.handle(args.isEmpty ? '' : args.first.toString(), args.length > 1 ? args[1] : null, _pad),
+              );
+            },
+            // Со страницы гадания уходить некуда.
+            shouldOverrideUrlLoading: (_, a) async => (a.request.url?.path ?? '').startsWith('/fortune/')
+                ? NavigationActionPolicy.ALLOW
+                : NavigationActionPolicy.CANCEL,
+            onReceivedError: (_, req, _) {
+              if (req.isForMainFrame != false) c._failed();
+            },
+            onReceivedHttpError: (_, req, _) {
+              if (req.isForMainFrame != false) c._failed();
+            },
+            onRenderProcessGone: (_, _) {
+              if (!mounted) return;
+              c.generation++;
+              c._failed();
+              c._broken = false;
+            },
+          );
+        },
+      ),
+    );
+  }
+}

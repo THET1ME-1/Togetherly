@@ -1073,7 +1073,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
         );
-      case 'chest' when paired:
+      case 'chest' || 'fortune' when paired:
         Navigator.push(
           context,
           MaterialPageRoute<void>(
@@ -1084,6 +1084,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               partnerName: _pairData.partnerDisplayName,
               onCoins: widget.userData.applyServerCoins,
               userData: widget.userData,
+              openFortune: screen == 'fortune',
             ),
           ),
         );

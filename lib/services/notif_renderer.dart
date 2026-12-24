@@ -39,6 +39,8 @@ class NotifRenderer {
     'reels', 'badge',
     // Совместная карта: просьба показать место и «партнёр в вашем месте».
     'live_ask', 'place_arrive',
+    // Гадание: партнёр ждёт вторую карту.
+    'fortune',
     // Свои уведомления по расписанию.
     'capsule', 'celebration', 'mascot_miss', 'invite', 'days',
   ];

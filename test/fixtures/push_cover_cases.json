@@ -572,6 +572,43 @@
    }
   },
   {
+   "kind": "fortune",
+   "lang": "ru",
+   "ctx": {
+    "from_name": "Алина",
+    "group_id": "g1",
+    "from_uid": "u1"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "fortune",
+    "failed": "Не отправилось, открой приложение",
+    "group": "g1",
+    "kicker": "Гадание · Алина",
+    "title": "Алина гадает на вас двоих",
+    "body": "Вытяни свою карту, без неё ответ неполный",
+    "tone": "date",
+    "art": {
+     "url": "https://togetherly.day/fortune/push.png"
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Вытянуть карту",
+      "link": "loveapp://open/fortune"
+     }
+    ],
+    "link": "loveapp://open/fortune",
+    "person": {
+     "uid": "u1",
+     "name": "Алина",
+     "avatar": "",
+     "frame": "",
+     "frame_hole": 31
+    }
+   }
+  },
+  {
    "kind": "place_arrive",
    "lang": "ru",
    "ctx": {

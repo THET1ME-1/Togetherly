@@ -349,6 +349,10 @@ English»). Теперь приложение кладёт код языка в 
         "es": "Mapa compartido", "it": "Mappa condivisa", "pt": "Mapa compartilhado", "zh": "共享地图",
         "uk": "Спільна карта",
     },
+    "c_fortune": {
+        "ru": "Гадание", "en": "Fortune", "de": "Wahrsagen", "fr": "Voyance", "es": "Adivinación",
+        "it": "Predizione", "pt": "Adivinhação", "zh": "占卜", "uk": "Ворожіння",
+    },
     "c_evening": {
         "ru": "Вечернее напоминание", "en": "Evening reminder", "de": "Abenderinnerung",
         "fr": "Rappel du soir", "es": "Recordatorio de la noche", "it": "Promemoria serale",
@@ -419,6 +423,11 @@ English»). Теперь приложение кладёт код языка в 
     "a_show_place": {
         "ru": "Показать", "en": "Show", "de": "Zeigen", "fr": "Montrer", "es": "Mostrar",
         "it": "Mostra", "pt": "Mostrar", "zh": "共享", "uk": "Показати",
+    },
+    "a_draw_card": {
+        "ru": "Вытянуть карту", "en": "Draw a card", "de": "Karte ziehen", "fr": "Tirer une carte",
+        "es": "Sacar una carta", "it": "Pesca una carta", "pt": "Tirar uma carta", "zh": "抽一张牌",
+        "uk": "Витягти карту",
     },
     "a_throw": {
         "ru": "Кинуть в ответ", "en": "Throw back", "de": "Zurückwerfen", "fr": "Renvoyer",

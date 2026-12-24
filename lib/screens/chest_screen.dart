@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../debug/perf_ablate.dart';
 import '../dict_strings.dart' show ruEn, trKey;
 import '../l10n/xmas_text.dart';
 import '../services/xmas_tree_service.dart';
@@ -41,8 +45,11 @@ import '../widgets/gifts/gift_note_sheet.dart';
 import '../widgets/chest/chest_rays.dart';
 import '../widgets/chest/chest_stash_sheet.dart';
 import '../widgets/chest/season_glitch.dart';
+import '../widgets/fortune/fortune_layer.dart';
+import '../widgets/fortune/fortune_tabs.dart';
 import '../widgets/unfold/unfold_route.dart';
 import 'chest_prize_screen.dart';
+import 'plus_screen.dart';
 import '../services/tu_wear_service.dart';
 import 'chest_share_screen.dart';
 
@@ -84,7 +91,16 @@ class ChestScreen extends StatefulWidget {
     this.debugPage = 0,
     this.initialSeason,
     this.initialSeasonState,
+    this.openFortune = false,
+    this.debugFortune,
   });
+
+  /// Сразу за стол гадания: уведомление «партнёр гадает на вас двоих».
+  final bool openFortune;
+
+  /// Превью и тесты: гадание без сервера и браузера.
+  @visibleForTesting
+  final FortuneController? debugFortune;
 
   /// Сезонный сундук, на котором открыться: главная показывает его вместо
   /// обычного (`home` у сезона). Обычный остаётся в ленте слева.
@@ -243,6 +259,12 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
 
   _Slot get _s => _slots[_shown];
 
+  /// Гадание за тем же экраном: страница с сервера под сундуком (24.12.2026).
+  late final FortuneController _fortune = widget.debugFortune ?? FortuneController(host: _fortuneHost());
+  final GlobalKey _shot = GlobalKey();
+  Future<Uint8List?>? _shotReady;
+  bool _telling = false;
+
   bool get _free => PlusService.instance.active;
 
   /// Сервер видит человека там, где рекламы нет (Украина): открываем без
@@ -296,6 +318,119 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     _restorePending(main);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     if (!_s.isMain) _startMusic(_s);
+    _fortune
+      ..onClose = _closeScreen
+      ..onLeaving = _leaveFortune
+      ..addListener(_onFortune);
+    // Гадание только по-русски: вопросы, фразы карт и отказ про здоровье
+    // написаны на нём.
+    if (widget.debugFortune == null &&
+        widget.debugSeasons == null &&
+        widget.groupId.isNotEmpty &&
+        LocaleService.instance.isRussian) {
+      unawaited(_fortune.start());
+    }
+  }
+
+  FortuneHost _fortuneHost() => FortuneHost(
+        groupId: widget.groupId,
+        partnerName: widget.partnerName ?? '',
+        plus: () => _free,
+        noAd: () => !_free && (_slots.first.state?.noAd ?? false),
+        showAd: _fortuneAd,
+        openPlus: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              settings: const RouteSettings(name: '/plus'),
+              builder: (_) => PlusScreen(scheme: ProfileTheme.themeFor(widget.theme).colorScheme),
+            ),
+          );
+          return _free;
+        },
+      );
+
+  /// Ролик за вопрос или камень. Награда — сам ход, её даёт страница.
+  Future<FortuneAd> _fortuneAd() async {
+    if (_free) return const FortuneAd(ok: true, plus: true);
+    // Сборка для замеров: рекламу без человека не показываем.
+    if (PerfAblate.off('ads')) return const FortuneAd(ok: true);
+    if (!await ensureAdReady(_ad)) return FortuneAd(text: LocaleService.current.streakRestoreNoAd);
+    final earned = await _ad.show(uid: PocketBaseService().userId ?? '');
+    _ad.load();
+    final coins = _ad.lastServerCoins;
+    if (coins != null) widget.onCoins?.call(coins);
+    await untilAppVisible();
+    if (mounted && _telling) _tellBars();
+    return earned ? const FortuneAd(ok: true) : FortuneAd(text: trKey('adNotEarned'));
+  }
+
+  /// Кнопки навигации Android поверх стола закрывали бы нарисованные кнопки.
+  void _tellBars() {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: const [SystemUiOverlay.top]));
+    }
+  }
+
+  void _usualBars() {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
+  }
+
+  bool _openedFromPush = false;
+
+  void _onFortune() {
+    if (!mounted) return;
+    final tell = _fortune.shown;
+    if (tell != _telling) {
+      if (tell) {
+        _tellBars();
+        unawaited(SeasonMusic.instance.stop());
+        unawaited(ChestSound.instance.stop());
+      } else {
+        _usualBars();
+        if (!_s.isMain) _startMusic(_s);
+      }
+      _telling = tell;
+    }
+    setState(() {});
+    if (widget.openFortune && !_openedFromPush && _fortune.open) {
+      _openedFromPush = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _toFortune());
+    }
+  }
+
+  /// Метель закрыла экран: кнопки навигации возвращаются под ней.
+  void _leaveFortune() => Future<void>.delayed(const Duration(milliseconds: 800), () {
+        if (mounted) _usualBars();
+      });
+
+  void _closeScreen() {
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
+  /// Экран сундука картинкой: страница закрутит его в шар.
+  Future<Uint8List?> _snapshot() async {
+    try {
+      final box = _shot.currentContext?.findRenderObject();
+      if (box is! RenderRepaintBoundary) return null;
+      final img = await box.toImage(pixelRatio: math.min(2, View.of(context).devicePixelRatio));
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+      img.dispose();
+      return bytes?.buffer.asUint8List();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool get _chestBusy => _busy || _anyAnimating || _curtain != null;
+
+  Future<void> _toFortune() async {
+    if (_chestBusy || _fortune.waiting || !mounted) return;
+    final ready = _shotReady;
+    _shotReady = null;
+    final ok = await _fortune.enter(() => ready ?? _snapshot());
+    if (!ok && mounted && _fortune.open) _snack('Гадание не загрузилось. Проверь интернет и попробуй ещё раз');
   }
 
   void _onJar() {
@@ -308,6 +443,9 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     PairJarService.instance.removeListener(_onJar);
     CatalogService.instance.removeListener(_onJar);
     ChestSound.instance.removeListener(_onJar);
+    if (_telling) _usualBars();
+    _fortune.removeListener(_onFortune);
+    if (widget.debugFortune == null) _fortune.dispose();
     unawaited(ChestSound.instance.stop());
     unawaited(SeasonMusic.instance.release());
     for (final s in _slots) {
@@ -329,7 +467,9 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     // Свёрнутое приложение не играет музыку сезона, а вернувшееся — снова.
     if (state == AppLifecycleState.resumed) {
       _foreground = true;
-      if (!_s.isMain) _startMusic(_s);
+      if (!_s.isMain && !_telling) _startMusic(_s);
+      if (_telling) _tellBars();
+      unawaited(_fortune.refresh());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _foreground = false;
       unawaited(SeasonMusic.instance.stop());
@@ -1045,7 +1185,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     final slot = _s;
     final curtain = _curtain;
     final size = MediaQuery.sizeOf(context);
-    return Stack(
+    final chest = Stack(
       children: [
         Theme(
           data: ProfileTheme.data(cs),
@@ -1067,15 +1207,28 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
                 ),
                 const SizedBox(width: 4),
               ],
-              title: Text(
-                trKey('chestTitle'),
-                style: TextStyle(
-                  fontFamily: ProfileTheme.displayFont,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: cs.onSurface,
-                ),
-              ),
+              centerTitle: _fortune.open ? true : null,
+              titleSpacing: _fortune.open ? 0 : null,
+              title: _fortune.open
+                  ? FortuneTabs(
+                      chest: trKey('chestTitle'),
+                      fortune: 'Гадание',
+                      telling: _fortune.waiting,
+                      dot: _fortune.dot,
+                      onFortuneDown: () {
+                        if (!_chestBusy && _fortune.ready) _shotReady = _snapshot();
+                      },
+                      onFortune: () => unawaited(_toFortune()),
+                    )
+                  : Text(
+                      trKey('chestTitle'),
+                      style: TextStyle(
+                        fontFamily: ProfileTheme.displayFont,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                      ),
+                    ),
             ),
             // SingleChildScrollView, а не ListView: ListView выгружает то, что
             // ушло за край, и долистав до призов, человек терял ленту — она
@@ -1108,6 +1261,32 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         ),
         if (curtain != null) Positioned.fill(child: IgnorePointer(child: _curtainLayer(curtain, base, size))),
       ],
+    );
+    // Страница гадания грузится под сундуком и открывается, когда сама
+    // нарисовала его у себя: подмена не видна.
+    return PopScope(
+      canPop: !_telling,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) unawaited(_fortune.back());
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Stack(
+          children: [
+            // Место слоя постоянное: иначе с его приходом сундук пересоздался бы.
+            Positioned.fill(child: _fortune.open ? FortuneLayer(controller: _fortune) : const SizedBox.shrink()),
+            Positioned.fill(
+              child: Offstage(
+                offstage: _telling,
+                child: TickerMode(
+                  enabled: !_telling,
+                  child: RepaintBoundary(key: _shot, child: chest),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

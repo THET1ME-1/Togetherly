@@ -24,6 +24,7 @@ import '../l10n/push_cover_texts.dart';
 import 'chat_service.dart';
 import '../models/cloud_mascot.dart' show CloudEvent;
 import '../widgets/mascot/cloud_mascot_view.dart' show CloudEvents;
+import '../widgets/fortune/fortune_layer.dart';
 import 'centrifugo_service.dart';
 import 'locale_service.dart';
 import 'pocketbase_service.dart';
@@ -292,6 +293,22 @@ class PbPushService {
             thread: 'live_ask', cover: {'from_name': partner});
       } catch (err) {
         debugPrint('PbPush live_ask callback error: $err');
+      }
+    }));
+
+    // 3в′) Гадание: партнёр вытянул карту и зовёт. За столом звать не надо —
+    //      там его гадание начинается само (`FortuneController`).
+    _subs.add(await CentrifugoService.instance
+        .subscribeDelta('pair:$groupId', 'fortunes', (e) {
+      try {
+        final r = e.record;
+        if (r == null || r.id != 'call' || r.data['by'] != partnerUid) return;
+        if (FortuneController.atTable || !LocaleService.instance.isRussian) return;
+        _notify('fortune$groupId'.hashCode, '$partner гадает на вас двоих',
+            'Вытяни свою карту, без неё ответ неполный',
+            thread: 'fortune', cover: {'from_name': partner});
+      } catch (err) {
+        debugPrint('PbPush fortune callback error: $err');
       }
     }));
 

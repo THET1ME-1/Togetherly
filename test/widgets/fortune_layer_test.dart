@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/services/fortune_service.dart';
+import 'package:love_app/widgets/fortune/fortune_layer.dart';
+import 'package:love_app/widgets/fortune/fortune_tabs.dart';
+import 'package:pocketbase/pocketbase.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Гадание в приложении (24.12.2026): договор со страницей и вкладки.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  tearDown(() => FortuneService.instance.debugSend = null);
+
+  FortuneController make({bool plus = false}) => FortuneController(
+        host: FortuneHost(
+          groupId: 'g1',
+          partnerName: 'Катя',
+          plus: () => plus,
+          noAd: () => false,
+          showAd: () async => const FortuneAd(text: 'Нет ролика'),
+          openPlus: () async => true,
+        ),
+      );
+
+  Map<String, dynamic> item(String uid, List<String> who, {int age = 0}) => {
+        'id': 'r1',
+        'uid': uid,
+        'c': [for (final w in who) {'id': 'sun', 'w': w, 'k': 'love'}],
+        'at': DateTime.now().millisecondsSinceEpoch - age,
+      };
+
+  test('гадание открыто, только когда сервер назвал страницу', () {
+    expect(FortuneService.isOpen({'on': true, 'page': 'v0123456789ab'}), isTrue);
+    expect(FortuneService.isOpen({'on': true, 'page': ''}), isFalse);
+    expect(FortuneService.isOpen({'on': true, 'page': '../x'}), isFalse);
+    expect(FortuneService.isOpen({'on': false, 'page': 'v0123456789ab'}), isFalse);
+    expect(FortuneService.isOpen(null), isFalse);
+  });
+
+  test('обрыв связи и отказ сервера страница различает', () async {
+    FortuneService.instance.debugSend = (_) async => throw ClientException(statusCode: 0);
+    expect(await FortuneService.instance.api('g1', {'op': 'ask'}), {'net': true});
+    FortuneService.instance.debugSend = (_) async => throw ClientException(statusCode: 502);
+    expect(await FortuneService.instance.api('g1', {'op': 'ask'}), {'net': true});
+    FortuneService.instance.debugSend =
+        (_) async => throw ClientException(statusCode: 400, response: {'error': 'bad stone'});
+    expect(await FortuneService.instance.api('g1', {'op': 'ask'}), {'error': 'bad stone'});
+  });
+
+  test('пара и пояс добавляются к запросу страницы, подменить пару она не может', () async {
+    Map<String, dynamic>? sent;
+    FortuneService.instance.debugSend = (b) async {
+      sent = b;
+      return {'ok': true};
+    };
+    await FortuneService.instance.api('g1', {'op': 'card', 'groupId': 'чужая'});
+    expect(sent!['groupId'], 'g1');
+    expect(sent!['tz'], DateTime.now().timeZoneOffset.inMinutes);
+  });
+
+  test('состояние остаётся на телефоне: стол открывается без сети', () async {
+    FortuneService.instance.debugSend = (_) async => {'on': true, 'page': 'v0123456789ab', 'day': '2026-12-24'};
+    await FortuneService.instance.api('g1', {'op': 'state'});
+    await pumpEventQueue();
+    expect((await FortuneService.instance.cached('g1'))!['day'], '2026-12-24');
+    expect(await FortuneService.instance.cached('g2'), isNull);
+  });
+
+  test('точка: партнёр вытянул карту, а моей нет', () {
+    final now = DateTime.now();
+    bool dot(List<Map<String, dynamic>> items) => FortuneController.dotOf({'items': items}, 'me', now);
+    expect(dot([item('her', ['her'])]), isTrue);
+    expect(dot([item('her', ['her', 'me'])]), isFalse);
+    expect(dot([item('me', ['me'])]), isFalse);
+    expect(dot([item('her', ['her'], age: const Duration(days: 4).inMilliseconds)]), isFalse);
+  });
+
+  test('страница получает имя, Плюс, день и прошлое состояние, но не токен', () async {
+    final b = await make(plus: true).handle('boot', null, const EdgeInsets.only(top: 40, bottom: 20)) as Map;
+    expect(b['partner'], 'Катя');
+    expect(b['plus'], isTrue);
+    expect(b['pair'], 'g1');
+    expect(b['insets'], {'top': 40.0, 'bottom': 20.0});
+    expect(b['today'], FortuneController.dayKey(DateTime.now()));
+    expect(b.keys.any((k) => k.toString().toLowerCase().contains('token')), isFalse);
+  });
+
+  test('ролика нет — страница узнаёт почему', () async {
+    final r = await make().handle('ad', null, EdgeInsets.zero) as Map;
+    expect(r['ok'], isFalse);
+    expect(r['text'], 'Нет ролика');
+  });
+
+  test('показ и уход страницы', () async {
+    final c = make();
+    var leaving = 0;
+    c.onLeaving = () => leaving++;
+    await c.handle('ready', null, EdgeInsets.zero);
+    expect(c.ready, isTrue);
+    await c.handle('shown', null, EdgeInsets.zero);
+    expect(c.shown && FortuneController.atTable, isTrue);
+    await c.handle('leaving', null, EdgeInsets.zero);
+    await c.handle('chest', null, EdgeInsets.zero);
+    expect(c.shown || FortuneController.atTable, isFalse);
+    expect(leaving, 1);
+    await c.handle('dot', true, EdgeInsets.zero);
+    expect(c.dot, isTrue);
+  });
+
+  test('вибрация: паузы молчат, короткое тише долгого', () {
+    final w = FortuneHaptics.wave([30, 40, 70]);
+    expect(w.timings, [30, 40, 70]);
+    expect(w.amps[1], 0);
+    expect(w.amps[0], lessThan(w.amps[2]));
+    expect(FortuneHaptics.wave(8).amps.single, lessThan(100));
+    expect(FortuneHaptics.wave('x').timings, isEmpty);
+    expect(FortuneHaptics.wave([0]).timings, isEmpty);
+  });
+
+  for (final width in [320.0, 412.0]) {
+    testWidgets('вкладки не вылезают: $width, шрифт 1,3', (tester) async {
+      tester.view.physicalSize = Size(width, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var taps = 0;
+      await tester.pumpWidget(MaterialApp(
+        builder: (c, child) =>
+            MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!),
+        home: Scaffold(
+          appBar: AppBar(
+            leading: const BackButton(),
+            centerTitle: true,
+            titleSpacing: 0,
+            actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.volume_up_rounded))],
+            title: FortuneTabs(chest: 'Сундук', fortune: 'Гадание', telling: false, dot: true, onFortune: () => taps++),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Гадание'));
+      expect(taps, 1);
+    });
+  }
+}
