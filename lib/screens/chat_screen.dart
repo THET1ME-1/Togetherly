@@ -56,6 +56,7 @@ import '../models/chat_sticker.dart';
 import 'plus_screen.dart';
 import '../widgets/chat/sticker_bubble.dart';
 import '../widgets/chat/sticker_fx/sticker_fx.dart';
+import '../widgets/chat/sticker_fx/sticker_fx_queue.dart';
 import '../services/chat/chat_attach_flow.dart';
 import '../services/chat/chat_limits.dart';
 import '../services/chat/picked_media.dart';
@@ -225,11 +226,44 @@ class _ChatScreenState extends State<ChatScreen> {
   /// сами при первом показе.
   final int _openedAtMs = DateTime.now().millisecondsSinceEpoch;
 
-  /// Сыграть эффект стикера сообщения [msg]. [auto] — играет сам, без касания.
-  Future<void> _playSticker(ChatMsg msg, ChatAttachment att, {bool auto = false}) async {
+  /// Оба скинули стикеры разом — эффекты идут по очереди.
+  late final StickerFxQueue _fxQueue = StickerFxQueue(
+    start: _playSticker,
+    cancel: _fx.cancel,
+    onScreen: _stickerOnScreen,
+    playing: _fx.playing,
+  );
+  Timer? _fxRetry;
+
+  bool _stickerOnScreen(String msgId) {
+    Rect? rect(GlobalKey? k) {
+      final ro = k?.currentContext?.findRenderObject();
+      return ro is RenderBox && ro.attached && ro.hasSize ? ro.localToGlobal(Offset.zero) & ro.size : null;
+    }
+
+    final s = rect(_stickerKeys[msgId]), f = rect(_feedKey);
+    return s != null && f != null && s.top >= f.top - 1 && s.bottom <= f.bottom + 1;
+  }
+
+  /// Касание стикера. Разовый бесплатный эффект, который здесь уже видели, —
+  /// с Togetherly+; не видели — играет.
+  void _tapSticker(ChatMsg msg, ChatAttachment att) {
     if (att.fx.isEmpty) return;
-    final key = _stickerKeys[msg.id];
-    if (key == null) return;
+    if (att.once && !PlusService.instance.active && _fx.seen.value.contains(msg.id)) {
+      if (_fx.playing.value != msg.id) _stickerTip(trKey('st.tipAgain'));
+      return;
+    }
+    _fxQueue.tap(msg.id);
+  }
+
+  /// Сыграть эффект стикера сообщения [id]. [auto] — играет сам, без касания.
+  Future<bool> _playSticker(String id, {required bool auto}) async {
+    if (!mounted) return false;
+    // Сообщение берём свежее: сервер мог снять эффект, пока шла очередь.
+    final msg = _lastMessages.where((m) => m.id == id).firstOrNull;
+    final att = msg?.attachments.where((a) => a.kind == ChatAttachKind.sticker).firstOrNull;
+    final key = _stickerKeys[id];
+    if (msg == null || msg.deleted || att == null || att.fx.isEmpty || key == null) return false;
     final played = await _fx.play(
       msgId: msg.id,
       fx: att.fx,
@@ -239,26 +273,30 @@ class _ChatScreenState extends State<ChatScreen> {
       pixels: () => _scrollController.hasClients ? _scrollController.position.pixels : 0,
       waitStill: auto,
     );
-    // Не показался (лента пролистана выше) — сыграет сам в другой раз.
-    if (played || !auto) unawaited(_fx.markPlayed([msg.id]));
+    // Не показался (лента пролистана выше) — сыграет, когда долистают.
+    if (played) unawaited(_fx.markPlayed([msg.id]));
+    return played;
   }
 
   /// Стикер с эффектом в ленте: страницы проигрывателя заводятся заранее,
   /// а свежий, ещё не сыгранный — играет сам (один раз на этом телефоне).
-  /// Свежий — пришёл не раньше чем за сутки до входа в чат и стоит среди
-  /// последних трёх сообщений: открыл чат через день — сыграет последний.
+  /// Свежий — непрочитанный от партнёра (сколько бы его ни ждали: зашёл в
+  /// чат через неделю — увидит) или из последних трёх сообщений за сутки.
   final Set<String> _fxChecked = {};
   void _maybeAutoPlay(ChatMsg msg, ChatAttachment att) {
     if (att.fx.isEmpty || !_fxChecked.add(msg.id)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       _fx.prefetch(att.fx, sticker: _stickerKeys[msg.id]);
+      if (MediaQuery.of(context).disableAnimations) return;
+      final lastRead = await _readBeforeOpen.future;
+      if (!mounted) return;
+      final unread = msg.uid != _myUid && lastRead > 0 && msg.ts > lastRead;
       final recent = msg.ts > _openedAtMs - const Duration(days: 1).inMilliseconds;
       final tail = _lastMessages.length <= 3 || _lastMessages.sublist(_lastMessages.length - 3).any((m) => m.id == msg.id);
-      if (!recent || !tail || MediaQuery.of(context).disableAnimations) return;
+      if (!unread && !(recent && tail)) return;
       if (await _fx.wasPlayed(msg.id) || !mounted) return;
-      if (_fx.playing.value != null) return;
-      await _playSticker(msg, att, auto: true);
+      _fxQueue.add(msg.id, msg.ts);
     });
   }
   final FocusNode _focusNode = FocusNode();
@@ -555,6 +593,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _loadChatBackground();
     // Список стикеров Ту: стикеры в ленте берут из него свежие адреса.
     StickerCatalog.instance.refresh();
+    unawaited(_fx.loadPlayed());
     unawaited(StickerCatalog.instance.loadTried(_myUid, fetch: () => PocketBaseService()
         .pb.send<Object?>('/api/chat/limits').timeout(const Duration(seconds: 8))));
     _noteFinishedSub =
@@ -587,8 +626,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Фиксируем ts последнего прочтения ДО того, как markRead его перезапишет —
   /// нужно для разделителя «Новые сообщения».
+  final Completer<int> _readBeforeOpen = Completer<int>();
   Future<void> _captureUnreadAnchor() async {
-    final ts = await _chat.lastReadTs(_groupId);
+    var ts = 0;
+    try {
+      ts = await _chat.lastReadTs(_groupId);
+    } finally {
+      if (!_readBeforeOpen.isCompleted) _readBeforeOpen.complete(ts);
+    }
     if (mounted) setState(() => _openLastRead = ts);
   }
 
@@ -665,6 +710,8 @@ class _ChatScreenState extends State<ChatScreen> {
     VoicePlayerService.instance.stop();
     _controller.dispose();
     _scrollController.dispose();
+    _fxRetry?.cancel();
+    _fxQueue.dispose();
     _fx.dispose();
     _focusNode.dispose();
     if (_lastMessageTs > 0) _chat.markRead(_groupId, _lastMessageTs);
@@ -678,6 +725,9 @@ class _ChatScreenState extends State<ChatScreen> {
     final pos = _scrollController.position;
     // Эффект стикера едет за лентой.
     _fx.scrolled(pos.pixels);
+    // Долистали до стикера, который ещё не показался, — играет.
+    _fxRetry?.cancel();
+    _fxRetry = Timer(const Duration(milliseconds: 250), _fxQueue.retryMissed);
     // Кнопка «вниз» — когда заметно отлистали от низа.
     final show = (pos.maxScrollExtent - pos.pixels) > 320;
     if (show != _showScrollDown) setState(() => _showScrollDown = show);
@@ -1859,7 +1909,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final plus = PlusService.instance.active;
     final plays = plus || catalog.playsFree(s.id);
     final firstFree = plays && !plus && stickerFxNeedsPlus(s.id);
-    final att = ChatAttachment(kind: ChatAttachKind.sticker, sid: s.id, fx: plays ? s.id : '');
+    final att = ChatAttachment(kind: ChatAttachKind.sticker, sid: s.id, fx: plays ? s.id : '', once: firstFree);
     final reply = _replyingTo;
     setState(() => _replyingTo = null);
     final id = await _chat.sendAttachments(
@@ -1895,9 +1945,10 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _firstFxTipShown = false;
 
   /// Дождаться, пока эффект сообщения доиграет: подсказка поверх него
-  /// мешала бы смотреть. Не заиграл за 8 секунд («меньше движения», нет
-  /// сети) — не ждём.
+  /// мешала бы смотреть. Перед ним в очереди может стоять стикер партнёра,
+  /// поэтому ждём до 20 секунд. «Меньше движения» — сам не играет.
   Future<void> _fxFinished(String msgId) async {
+    if (MediaQuery.of(context).disableAnimations) return;
     final done = Completer<void>();
     var started = false;
     void watch() {
@@ -1910,12 +1961,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
     _fx.playing.addListener(watch);
     watch();
-    await Future.any([done.future, Future<void>.delayed(const Duration(seconds: 8))]);
+    await Future.any([done.future, Future<void>.delayed(const Duration(seconds: 20))]);
     _fx.playing.removeListener(watch);
   }
 
   void _stickerTip(String text) {
     final cs = ProfileTheme.themeFor(_t).colorScheme;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(text),
@@ -4441,7 +4493,9 @@ class _ChatScreenState extends State<ChatScreen> {
               messageId: msg.id,
               imageKey: _stickerKeys.putIfAbsent(msg.id, () => GlobalKey(debugLabel: 'stk-${msg.id}')),
               playing: _fx.playing,
-              onTap: () => _playSticker(msg, stickerAtt),
+              seen: _fx.seen,
+              plus: PlusService.instance.active,
+              onTap: () => _tapSticker(msg, stickerAtt),
             );
           }),
           _metaRow(msg, isMine, meta),

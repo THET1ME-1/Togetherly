@@ -47,6 +47,7 @@ class ПервыйЭффект(unittest.TestCase):
     def отправить(self, fx, msg, новое=True, uid="u1"):
         v = ca.valid_attachments({"items": [{"kind": "sticker", "sid": fx, "fx": fx}]})
         asyncio.run(self.среда["_платный_эффект_стикера"](v, uid, msg, новое))
+        self.раз = v["items"][0].get("once")
         return v["items"][0].get("fx")
 
     def test_первый_раз_с_эффектом_второй_без(self):
@@ -69,6 +70,23 @@ class ПервыйЭффект(unittest.TestCase):
     def test_правкой_старого_сообщения_эффект_не_взять(self):
         self.assertIsNone(self.отправить("love", "m1", новое=False))
         self.assertEqual(self.pg.строки, {})
+
+    def test_бесплатный_эффект_помечен_разовым(self):
+        self.отправить("love", "m1")
+        self.assertEqual(self.раз, 1)
+        self.отправить("love", "m1", новое=False)
+        self.assertEqual(self.раз, 1)
+        self.отправить("love", "m2")
+        self.assertIsNone(self.раз)
+        self.отправить("hello", "m3")
+        self.assertIsNone(self.раз)
+        self.плюс = True
+        self.отправить("kiss", "m4")
+        self.assertIsNone(self.раз)
+
+    def test_пометку_телефону_не_верим(self):
+        v = ca.valid_attachments({"items": [{"kind": "sticker", "sid": "love", "fx": "love", "once": 1}]})
+        self.assertNotIn("once", v["items"][0])
 
     def test_с_плюсом_первый_раз_не_тратится(self):
         self.плюс = True

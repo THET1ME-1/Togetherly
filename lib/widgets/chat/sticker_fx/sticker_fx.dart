@@ -404,6 +404,12 @@ class StickerFxController extends ChangeNotifier {
     }
   }
 
+  /// Оборвать и то, что ещё готовится: [stop] гасит только играющее.
+  void cancel() {
+    _seq++;
+    stop();
+  }
+
   void stop() {
     for (final t in _timers) {
       t.cancel();
@@ -457,16 +463,27 @@ class StickerFxController extends ChangeNotifier {
   static const _playedKey = 'sticker_fx_played_v1';
   Set<String>? _played;
 
+  /// То же множество для ленты: разовый эффект после показа — живой Ту.
+  final ValueNotifier<Set<String>> seen = ValueNotifier(const {});
+
   /// Сыгран ли уже эффект этого сообщения на этом телефоне (сам при первом
   /// показе играет один раз, дальше — только касанием).
   Future<bool> wasPlayed(String msgId) async {
-    _played ??= ((await SharedPreferences.getInstance()).getStringList(_playedKey) ?? const <String>[]).toSet();
+    await loadPlayed();
     return _played!.contains(msgId);
   }
 
+  Future<void> loadPlayed() async {
+    if (_played != null) return;
+    final saved = (await SharedPreferences.getInstance()).getStringList(_playedKey) ?? const <String>[];
+    _played ??= saved.toSet();
+    if (!_disposed) seen.value = {..._played!};
+  }
+
   Future<void> markPlayed(Iterable<String> ids) async {
-    _played ??= ((await SharedPreferences.getInstance()).getStringList(_playedKey) ?? const <String>[]).toSet();
+    await loadPlayed();
     _played!.addAll(ids);
+    if (!_disposed) seen.value = {..._played!};
     // Хранится последние 400: старее автопоказ и так не трогает.
     final list = _played!.toList();
     final keep = list.length > 400 ? list.sublist(list.length - 400) : list;
@@ -480,6 +497,7 @@ class StickerFxController extends ChangeNotifier {
     stop();
     _ticker?.dispose();
     playing.dispose();
+    seen.dispose();
     showing.dispose();
     showingUnder.dispose();
     frame.dispose();

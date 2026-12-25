@@ -18,6 +18,14 @@ void main() {
       expect(b.fx, 'love');
     });
 
+    test('разовый эффект туда и обратно', () {
+      const a = ChatAttachment(kind: ChatAttachKind.sticker, sid: 'love', fx: 'love', once: true);
+      expect(a.toJson(), {'kind': 'sticker', 'sid': 'love', 'fx': 'love', 'once': 1});
+      expect(ChatAttachment.fromJson(a.toJson())!.once, isTrue);
+      expect(a.copyWith(until: 5).once, isTrue);
+      expect(ChatAttachment.fromJson({'kind': 'sticker', 'sid': 'love', 'fx': 'love'})!.once, isFalse);
+    });
+
     test('стикер не плитка альбома', () {
       const a = ChatAttachment(kind: ChatAttachKind.sticker, sid: 'ok');
       expect(a.isVisual, isFalse);

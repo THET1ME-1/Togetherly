@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/chat_attachment.dart';
@@ -43,6 +44,29 @@ void main() {
 
   testWidgets('с эффектом — неподвижная картинка', (tester) async {
     await show(tester, const ChatAttachment(kind: ChatAttachKind.sticker, sid: 'bday', fx: 'bday'));
+    expect(find.byType(AmbientNetworkImage), findsNothing);
+  });
+
+  testWidgets('разовый эффект: до показа картинка, после — живой Ту, с Togetherly+ — картинка', (tester) async {
+    const once = ChatAttachment(kind: ChatAttachKind.sticker, sid: 'bday', fx: 'bday', once: true);
+    final seen = ValueNotifier<Set<String>>({});
+    final playing = ValueNotifier<String?>(null);
+    Future<void> put({bool plus = false}) => tester.pumpWidget(MaterialApp(
+          home: Center(
+            child: ChatStickerBubble(att: once, messageId: 'm', seen: seen, playing: playing, plus: plus),
+          ),
+        ));
+    await put();
+    expect(find.byType(AmbientNetworkImage), findsNothing);
+    // Эффект пошёл: Ту рисует страница, круг начнётся с первого кадра после него.
+    playing.value = 'm';
+    seen.value = {'m'};
+    await tester.pump();
+    expect(find.byType(AmbientNetworkImage), findsNothing);
+    playing.value = null;
+    await tester.pump();
+    expect(find.byType(AmbientNetworkImage), findsOneWidget);
+    await put(plus: true);
     expect(find.byType(AmbientNetworkImage), findsNothing);
   });
 

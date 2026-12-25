@@ -172,4 +172,5 @@ const Map<String, String> chatAttachUk = {
   'st.retry': 'Повторити',
   'st.tipPlain': 'Стікер пішов без ефекту: на весь екран — з Togetherly+',
   'st.tipFirst': 'Перший ефект кожного стікера безкоштовний, далі — з Togetherly+',
+  'st.tipAgain': 'Безкоштовний ефект показується один раз, повторити — з Togetherly+',
 };

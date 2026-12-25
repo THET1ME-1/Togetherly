@@ -172,4 +172,5 @@ const Map<String, String> chatAttachZh = {
   'st.retry': '重试',
   'st.tipPlain': '已发送，但没有特效：全屏特效需要 Togetherly+',
   'st.tipFirst': '每个贴纸的首次特效免费，之后需要 Togetherly+',
+  'st.tipAgain': '免费特效只播放一次，重播需要 Togetherly+',
 };

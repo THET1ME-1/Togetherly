@@ -671,9 +671,14 @@ async def _платный_эффект_стикера(проверенные: di
         a["fx"] for a in проверенные.get("items") or []
         if a.get("kind") == "sticker" and a.get("fx") and a["fx"] not in БЕСПЛАТНЫЕ_ЭФФЕКТЫ), None)
     if платный:
-        можно = (await asyncio.to_thread(_user_has_plus, uid)
-                 or await _первый_эффект(uid, платный, rid, новое))
-        strip_paid_fx(проверенные, можно)
+        if await asyncio.to_thread(_user_has_plus, uid):
+            return
+        первый = await _первый_эффект(uid, платный, rid, новое)
+        strip_paid_fx(проверенные, первый)
+        if первый:
+            # Каждый из двоих видит его один раз, повтор — с Togetherly+.
+            for a in проверенные["items"]:
+                a["once"] = 1
 
 
 def _lite_user(uid: str) -> tuple[str, frozenset] | None:

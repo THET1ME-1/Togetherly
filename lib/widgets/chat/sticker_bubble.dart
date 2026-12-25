@@ -24,6 +24,8 @@ class ChatStickerBubble extends StatefulWidget {
     this.onTap,
     this.imageKey,
     this.playing,
+    this.seen,
+    this.plus = false,
     this.messageId = '',
   });
 
@@ -36,6 +38,11 @@ class ChatStickerBubble extends StatefulWidget {
 
   /// Какое сообщение сейчас играет эффект.
   final ValueListenable<String?>? playing;
+
+  /// Сообщения, чей эффект на этом телефоне уже показан, и есть ли
+  /// Togetherly+: разовый эффект без него второй раз не играет.
+  final ValueListenable<Set<String>>? seen;
+  final bool plus;
   final String messageId;
 
   @override
@@ -52,9 +59,14 @@ class _ChatStickerBubbleState extends State<ChatStickerBubble> with SingleTicker
     super.dispose();
   }
 
+  /// Эффекта у стикера нет или больше нет.
+  bool get _plain =>
+      widget.att.fx.isEmpty ||
+      (widget.att.once && !widget.plus && (widget.seen?.value.contains(widget.messageId) ?? false));
+
   void _tap() {
     // Без эффекта — мягкое покачивание, как в макете.
-    if (widget.att.fx.isEmpty && !MediaQuery.of(context).disableAnimations) _wig.forward(from: 0);
+    if (_plain && !MediaQuery.of(context).disableAnimations) _wig.forward(from: 0);
     widget.onTap?.call();
   }
 
@@ -128,12 +140,15 @@ class _ChatStickerBubbleState extends State<ChatStickerBubble> with SingleTicker
     if (att.sid.isNotEmpty) {
       final calm = MediaQuery.of(context).disableAnimations;
       // Список стикеров приходит и позже ленты: тогда картинка оживает.
-      img = ValueListenableBuilder(
-        valueListenable: StickerCatalog.instance.stickers,
-        builder: (context, _, _) {
+      img = ListenableBuilder(
+        listenable: Listenable.merge([StickerCatalog.instance.stickers, widget.seen, widget.playing]),
+        builder: (context, _) {
           final info = StickerCatalog.instance.byId(att.sid);
           final box = info?.live;
-          if (info != null && box != null && att.fx.isEmpty && !calm) return _live(info, box);
+          // Пока эффект играет, круг не заводим: после него он начнётся с
+          // той позы, в которой Ту остановился.
+          final busy = widget.playing?.value == widget.messageId && widget.messageId.isNotEmpty;
+          if (info != null && box != null && _plain && !busy && !calm) return _live(info, box);
           return _still(info?.stillUrl ?? '$kStickerBase${att.sid}/still.png');
         },
       );

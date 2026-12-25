@@ -38,6 +38,7 @@ class ChatAttachment {
     this.until = 0,
     this.sid = '',
     this.fx = '',
+    this.once = false,
   });
 
   final ChatAttachKind kind;
@@ -91,9 +92,14 @@ class ChatAttachment {
   /// пусто, картинка — в [url].
   final String sid;
 
-  /// Стикер: эффект на весь экран, с которым ушёл (пусто — картинкой).
-  /// Платный без Плюса сервер снимает сам.
+  /// Стикер: эффект на весь экран, с которым ушёл (пусто — без него).
+  /// Платный без Togetherly+ сервер снимает сам.
   final String fx;
+
+  /// Стикер: эффект ушёл бесплатно, первый раз у этого стикера. Каждый из
+  /// двоих видит его один раз, повтор — с Togetherly+ (25.12.2026). Ставит
+  /// сервер.
+  final bool once;
 
   bool get isVisual => kVisualKinds.contains(kind);
 
@@ -125,6 +131,7 @@ class ChatAttachment {
         until: until ?? this.until,
         sid: sid,
         fx: fx,
+        once: once,
       );
 
   /// Пустые поля не пишем: сообщение уходит в пуш и в канал пары, лишние
@@ -151,6 +158,7 @@ class ChatAttachment {
         if (until > 0) 'until': until,
         if (sid.isNotEmpty) 'sid': sid,
         if (fx.isNotEmpty) 'fx': fx,
+        if (once) 'once': 1,
       };
 
   /// null — вид незнакомый (запись от будущей сборки) или мусор.
@@ -185,6 +193,7 @@ class ChatAttachment {
       until: i('until'),
       sid: s('sid'),
       fx: s('fx'),
+      once: i('once') == 1,
     );
   }
 }
