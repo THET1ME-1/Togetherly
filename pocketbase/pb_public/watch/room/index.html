@@ -136,6 +136,12 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
     </div>
   </div>
 
+  <!-- Видео партнёра догружается: фильм ждёт на паузе (waiting.js). -->
+  <div class="hold" id="hold" role="status" aria-live="polite" hidden>
+    <span id="holdText"></span>
+    <button class="btn btn--ghost" id="holdSkip" type="button" data-word="holdSkip"></button>
+  </div>
+
   <aside class="side">
     <div class="side__head">
       <h2 data-i18n="room.chat">Чат</h2>
@@ -275,6 +281,7 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
      только когда включают ролик с ютуба. Стережёт tests/room-youtube-hang.test.js. -->
 <script src="../pair.js?v=20261212"></script>
 <script src="words.js?v=20261225"></script>
+<script src="waiting.js?v=20261225"></script>
 <script src="room.js?v=20261225"></script>
 </body>
 </html>

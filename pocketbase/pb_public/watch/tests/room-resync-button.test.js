@@ -43,12 +43,13 @@ async function local(ctx) {
   const files = {
     '/watch/room/room.js': ['room/room.js', 'text/javascript; charset=utf-8'],
     '/watch/room/words.js': ['room/words.js', 'text/javascript; charset=utf-8'],
+    '/watch/room/waiting.js': ['room/waiting.js', 'text/javascript; charset=utf-8'],
     '/watch/room/room.css': ['room/room.css', 'text/css; charset=utf-8'],
     '/watch/room/': ['room/index.html', 'text/html; charset=utf-8'],
     '/watch/room/index.html': ['room/index.html', 'text/html; charset=utf-8'],
     '/watch/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'],
   };
-  await ctx.route(/togetherly\.day\/watch\/(room\/(room\.js|words\.js|room\.css|index\.html)?|i18n\.js)(\?.*)?$/, (route) => {
+  await ctx.route(/togetherly\.day\/watch\/(room\/(room\.js|words\.js|waiting\.js|room\.css|index\.html)?|i18n\.js)(\?.*)?$/, (route) => {
     const p = new URL(route.request().url()).pathname;
     const f = files[p];
     if (!f) return route.continue();

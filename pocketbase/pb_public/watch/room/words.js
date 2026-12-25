@@ -17,6 +17,25 @@ window.RoomWords = (() => {
       uk: 'Тихіше, коли говорите', zh: '说话时调低视频', de: 'Leiser, wenn ihr redet',
       fr: 'Moins fort quand vous parlez', es: 'Bajar cuando habláis', it: 'Più basso quando parlate',
     },
+    holdPeer: {
+      ru: '{name}: видео догружается', en: '{name}: video is loading', pt: '{name}: o vídeo está carregando',
+      uk: '{name}: відео довантажується', zh: '{name}：视频加载中', de: '{name}: Video lädt noch',
+      fr: '{name} : la vidéo charge', es: '{name}: el vídeo está cargando', it: '{name}: il video sta caricando',
+    },
+    holdMe: {
+      ru: 'Видео догружается, партнёр ждёт', en: 'Loading, your partner is waiting',
+      pt: 'Carregando, seu par está esperando', uk: 'Відео довантажується, партнер чекає', zh: '加载中，对方在等你',
+      de: 'Video lädt, drüben wird gewartet', fr: 'Chargement, on t’attend',
+      es: 'Cargando, tu pareja te espera', it: 'Caricamento, il partner ti aspetta',
+    },
+    holdSkip: {
+      ru: 'Смотреть дальше', en: 'Keep playing', pt: 'Continuar', uk: 'Дивитися далі', zh: '继续播放',
+      de: 'Weiterschauen', fr: 'Continuer', es: 'Seguir viendo', it: 'Continua',
+    },
+    partner: {
+      ru: 'Партнёр', en: 'Partner', pt: 'Seu par', uk: 'Партнер', zh: '对方',
+      de: 'Drüben', fr: 'Partenaire', es: 'Tu pareja', it: 'Partner',
+    },
     otherVideo: {
       ru: 'Партнёр смотрит другое видео', en: 'Your partner is watching something else',
       pt: 'Seu par está vendo outro vídeo', uk: 'Партнер дивиться інше відео', zh: '对方正在看别的视频',

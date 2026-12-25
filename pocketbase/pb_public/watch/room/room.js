@@ -279,6 +279,9 @@
       send(cmd, v.currentTime);
     };
     v.addEventListener('play', () => tell('play'));
+    // Загрузка: `waiting` — кадров не хватает, `playing` — пошло дальше.
+    v.addEventListener('waiting', () => { if (!v.paused) waiting.mine(true); });
+    ['playing', 'pause', 'ended', 'error'].forEach((ev) => v.addEventListener(ev, () => waiting.mine(false)));
     // Конец файла браузер тоже объявляет паузой. Своей волей её никто не
     // нажимал, а партнёр, получив её, улетал в конец фильма.
     v.addEventListener('pause', () => { if (!v.ended) tell('pause'); });
@@ -355,6 +358,7 @@
   }
 
   function mountPlayer(src, url) {
+    waiting.reset();
     if (src.kind === 'yadisk') {
       state.kind = 'yadisk';
       setManual(false);
@@ -418,6 +422,7 @@
               state.pending = null;
             },
             onStateChange: (e) => {
+              waiting.mine(e.data === YT.PlayerState.BUFFERING);
               if (state.applying) return;
               if (e.data === YT.PlayerState.PLAYING) { leadHere(); send('play', ytTime()); }
               if (e.data === YT.PlayerState.PAUSED) { leadHere(); send('pause', ytTime()); }
@@ -437,7 +442,7 @@
         // не раньше, чем поднимется сам. Ловить единственный момент готовности
         // ненадёжно, поэтому просим несколько раз: лишняя подписка безвредна.
         const subscribe = () => {
-          ['ready', 'play', 'pause', 'playProgress', 'seeked'].forEach((ev) => {
+          ['ready', 'play', 'pause', 'playProgress', 'seeked', 'bufferstart', 'bufferend'].forEach((ev) => {
             talk(JSON.stringify({ method: 'addEventListener', value: ev }));
           });
         };
@@ -589,6 +594,33 @@
     } catch (_) { /* приложения рядом нет */ }
   }
 
+  // ── ждём, пока догрузится (TOG-130) ──────────────────────────────────────
+
+  const waiting = RoomWaiting({
+    pause: () => apply('pause', ytTime()),
+    play: () => apply('play', ytTime()),
+    playing: () => !MANUAL[state.kind] && isPlaying(),
+    send: (on) => { if (state.viewers > 1 || !on) send('load', ytTime(), { on: on, name: state.name }); },
+    show: (view) => {
+      const box = $('#hold');
+      // Ждущему одному человеку говорить не о чем: крутилку рисует плеер.
+      const on = !!view && state.viewers > 1;
+      box.hidden = !on;
+      if (!on) return;
+      box.classList.toggle('hold--me', view.who === 'me');
+      $('#holdText').textContent = view.who === 'me'
+        ? RoomWords.t('holdMe')
+        : RoomWords.t('holdPeer', { name: view.name || RoomWords.t('partner') });
+    },
+  });
+
+  /** Точка у «смотрят: 2»: фильм идёт у обоих, и последний такт сошёлся. */
+  function togetherDot() {
+    const near = state.lead || Date.now() - (state.pacedAt || 0) < 3 * HEARTBEAT;
+    const on = state.viewers > 1 && !!state.kind && !MANUAL[state.kind] && isPlaying() && $('#hold').hidden && near;
+    $('#viewers').classList.toggle('is-together', on);
+  }
+
   // ── чужие плееры ─────────────────────────────────────────────────────────
   //
   // VK принимает объекты {method:'play'}, Rutube — строку {type:'player:play'}.
@@ -631,6 +663,10 @@
       const d = msg.data || {};
       if (typeof d.seconds === 'number') time = d.seconds;
       if (msg.event === 'ready') { state.remote.ready = true; applyVolume(); flushPending(); return; }
+      if (msg.event === 'bufferstart' || msg.event === 'bufferend') {
+        waiting.mine(msg.event === 'bufferstart' && state.remote.playing);
+        return;
+      }
       if (msg.event === 'play' || msg.event === 'playProgress') playing = true;
       if (msg.event === 'pause' || msg.event === 'ended') playing = false;
       if (msg.event === 'seeked') playing = state.remote.playing;
@@ -640,6 +676,7 @@
       if (typeof d.currentTime === 'number') time = d.currentTime;
       if (msg.type === 'player:ready') { state.remote.ready = true; applyVolume(); flushPending(); return; }
       if (msg.type === 'player:changeState') {
+        waiting.mine(d.state === 'buffering' && state.remote.playing);
         // Пока крутится реклама, плеер отвечает за неё, а не за фильм.
         if (d.state === 'advert' || d.state === 'buffering' || d.state === 'seeking') return;
         if (d.state === 'playing') { playing = true; state.remote.ready = true; flushPending(); }
@@ -737,7 +774,7 @@
   // следующего действия — это лучше, чем двое, тянущие друг друга.
 
   /** Я тронул плеер: дальше комната равняется на меня. */
-  function leadHere() { state.lead = true; state.actedAt = Date.now(); }
+  function leadHere() { state.lead = true; state.actedAt = Date.now(); waiting.touched(); }
 
   /** Скомандовал кто-то другой: равняюсь на него. */
   function followHere() { state.lead = false; }
@@ -783,6 +820,7 @@
     switch (data.t) {
       case 'play':
       case 'pause':
+        waiting.touched();
         yieldTo(data.from);
         apply(data.t, data.at, data.stay === true);
         if (data.resync === true) addSystem(I18N.t('room.syncGot'));
@@ -816,14 +854,20 @@
         // Ведущий чужое время не догоняет: иначе двое подтягивают друг друга
         // по очереди и ролик дёргается у обоих.
         if (state.lead) break;
+        // Стоим и ждём, пока у него догрузится: такт завёл бы фильм раньше.
+        if (waiting.held()) break;
         // Свой файл ещё не дошёл до прошлой цели (телефон с тяжёлым файлом):
         // такт ведущего раз в три секунды начинал бы долгую перемотку заново,
         // и плеер так и не доезжал бы никуда. Ждём, пока дойдёт, или новой
         // команды — её `play`/`pause` выполнят как обычно.
         if (state.kind === 'video' && state.aimAt !== null) break;
-        if (state.kind && Math.abs(ytTime() - data.at) > DRIFT) {
+        if (state.kind && Math.abs(ytTime() - data.at) <= DRIFT) state.pacedAt = Date.now();
+        else if (state.kind) {
           apply(data.playing ? 'play' : 'pause', data.at);
         }
+        break;
+      case 'load':
+        waiting.theirs(data.on === true, data.name);
         break;
       case 'countdown':
         showCountdown(3);
@@ -938,6 +982,8 @@
     state.viewers = n;
     state.counted = true;
     inviteRefresh();
+    // Ждать больше некого: партнёр вышел.
+    if (n <= 1) waiting.skip();
     const el = $('#viewers');
     if (el) el.textContent = n === 1 ? I18N.t('room.alone') : I18N.t('room.viewers', { n });
     // Комната открыта сразу, поэтому приход партнёра отмечаем строкой в чате.
@@ -1754,6 +1800,8 @@
     cinChat.mount();
     voiceBridge();
     RoomWords.mount();
+    $('#holdSkip').addEventListener('click', () => waiting.skip());
+    setInterval(togetherDot, 1000);
     inviteMount();
     volumeControls();
     $('#chat').dataset.empty = I18N.t('room.chatEmpty');
