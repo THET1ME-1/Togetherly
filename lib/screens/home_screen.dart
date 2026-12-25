@@ -71,6 +71,7 @@ import '../widgets/rank/oldtimer_dialog.dart';
 import '../widgets/mascot/pixel_mascot_view.dart';
 import '../widgets/home/quiet_partner_card.dart';
 import '../widgets/home/daily_tasks_card.dart';
+import '../widgets/home/home_block_slot.dart';
 import '../widgets/chest/chest_home_card.dart';
 import '../widgets/home/wishes_card.dart';
 import '../services/shared_link_service.dart';
@@ -2936,7 +2937,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ? ReorderableDelayedDragStartListener(
                   key: ValueKey(b),
                   index: i,
-                  child: items[i],
+                  child: HomeBlockSlot(child: items[i]),
                 )
               : GestureDetector(
                   key: ValueKey(b),
@@ -2944,7 +2945,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   onLongPress: homeLayoutAvailable
                       ? () => showHomeLayoutPlusPitch(context)
                       : null,
-                  child: items[i],
+                  child: HomeBlockSlot(child: items[i]),
                 );
         },
       ),

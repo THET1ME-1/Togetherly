@@ -9,6 +9,15 @@ import 'hint_calm.dart';
 import 'mascot_guide_service.dart';
 import 'ui_prefs.dart';
 
+/// Есть ли на экране место, у которого вставать подсказке. Блок главной за
+/// краем экрана живёт, но не разложен (`HomeBlockSlot`): преобразование у него
+/// нулевое, и подсказка выскочила бы в левом верхнем углу.
+bool hintTargetLaid(GlobalKey key) {
+  final box = key.currentContext?.findRenderObject();
+  if (box == null) return false;
+  return box.getTransformTo(null).storage.any((v) => v != 0);
+}
+
 /// Очередь одноразовых подсказок о новых функциях.
 ///
 /// Подсказок стало несколько, и показывать их разом нельзя: три пузыря на
@@ -128,7 +137,7 @@ class HintQueue {
         bool ready() =>
             hint.context.mounted &&
             (hint.ready == null || hint.ready!()) &&
-            hint.targetKey.currentContext != null;
+            hintTargetLaid(hint.targetKey);
         final calm = await (waitCalm ?? HintCalm.instance.waitCalm)(ready);
         if (!calm || !hint.context.mounted) continue;
 
