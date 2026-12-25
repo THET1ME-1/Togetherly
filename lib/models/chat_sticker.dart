@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -12,19 +13,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// эффектом, номер версии) и папка на стикер: `still.png` (картинка в чате),
 /// `preview.webp` (живой Ту для плитки листа), `hero.webp` (полное видео
 /// Ту для эффекта на весь экран),
+/// `live.webp` (живой Ту в ленте у стикера без эффекта),
 /// `sticker.json` (вырез, рамка, длина, вибрация, дрожь). Новый стикер
 /// доезжает без сборки: залить папку и строку в `index.json`.
 const String kStickerBase = 'https://togetherly.day/stickers/';
 
-/// Эффекты на весь экран без Плюса (решение владельца 16.12.2026). Сервер
-/// держит тот же список (`БЕСПЛАТНЫЕ_ЭФФЕКТЫ` в `chat_attachments.py`) и
-/// снимает платный эффект сам.
+/// Эффекты на весь экран, бесплатные всегда (решение владельца 16.12.2026).
+/// У прочих бесплатна только первая отправка, дальше — с Togetherly+
+/// (25.12.2026, [StickerCatalog.playsFree]). Сервер держит тот же список
+/// (`БЕСПЛАТНЫЕ_ЭФФЕКТЫ` в `chat_attachments.py`), сам помнит первые отправки
+/// и снимает платный эффект.
 const Set<String> kFreeStickerFx = {'laugh', 'hello', 'ok', 'spoki'};
 
 bool stickerFxNeedsPlus(String fx) => fx.isNotEmpty && !kFreeStickerFx.contains(fx);
 
 class ChatStickerInfo {
-  const ChatStickerInfo({required this.id, required this.names, this.version = 1, this.isNew = false});
+  const ChatStickerInfo({required this.id, required this.names, this.version = 1, this.isNew = false, this.live});
 
   /// Имя стикера латиницей: `love`, `hello`…
   final String id;
@@ -39,6 +43,10 @@ class ChatStickerInfo {
   /// не отправлял, — [StickerCatalog.showsNew].
   final bool isNew;
 
+  /// Где видео живого Ту стоит на стикере, в долях стороны стикера: оно
+  /// шире картинки, чтобы Ту не обрезался в движении. null — видео нет.
+  final Rect? live;
+
   String nameFor(String lang) => names[lang] ?? names['en'] ?? names['ru'] ?? id;
   String get stillUrl => '$kStickerBase$id/still.png?v=$version';
   String get heroUrl => '$kStickerBase$id/hero.webp?v=$version';
@@ -46,6 +54,9 @@ class ChatStickerInfo {
   /// Живой Ту для плитки листа: 160 точек, 20 к/с, около 250 КБ (полное
   /// видео — 2–3,5 МБ, оно только для эффекта на весь экран).
   String get previewUrl => '$kStickerBase$id/preview.webp?v=$version';
+
+  /// Живой Ту для ленты чата: 360 точек, 30 к/с, по кругу.
+  String get liveUrl => '$kStickerBase$id/live.webp?v=$version';
   String get metaUrl => '$kStickerBase$id/sticker.json?v=$version';
 
   static ChatStickerInfo? fromJson(Object? raw) {
@@ -59,11 +70,21 @@ class ChatStickerInfo {
         if (v is String && v.isNotEmpty) names[k.toString()] = v;
       });
     }
+    final box = raw['live'];
+    final hasLive = box is List && box.length == 4 && box.every((v) => v is num);
     return ChatStickerInfo(
       id: id,
       names: names,
       version: (raw['v'] is num) ? (raw['v'] as num).toInt() : 1,
       isNew: raw['new'] == true,
+      live: hasLive
+          ? Rect.fromLTWH(
+              (box[0] as num).toDouble(),
+              (box[1] as num).toDouble(),
+              (box[2] as num).toDouble(),
+              (box[3] as num).toDouble(),
+            )
+          : null,
     );
   }
 }
@@ -140,6 +161,53 @@ class StickerCatalog {
   void debugForgetUsed() {
     used.value = const {};
     _usedLoading = null;
+  }
+
+  /// Стикеры, чей первый бесплатный эффект человек уже потратил. Помнит
+  /// сервер (`fx_tried` в `/api/chat/limits`), телефон держит копию.
+  final ValueNotifier<Set<String>> triedFx = ValueNotifier(const {});
+  String _triedUid = '';
+
+  String get _triedKey => 'sticker_fx_tried_v1:$_triedUid';
+
+  /// Сыграет ли эффект без Togetherly+: бесплатный — всегда, прочий — при
+  /// первой отправке этого стикера.
+  bool playsFree(String id) => !stickerFxNeedsPlus(id) || !triedFx.value.contains(id);
+
+  /// Копия с телефона сразу, потом ответ сервера ([fetch]). Своё не
+  /// выбрасываем: отправленное минуту назад могло ещё стоять в очереди.
+  Future<void> loadTried(String uid, {Future<Object?> Function()? fetch}) async {
+    final p = await SharedPreferences.getInstance();
+    if (_triedUid != uid) {
+      _triedUid = uid;
+      triedFx.value = {...?p.getStringList(_triedKey)};
+    }
+    if (fetch == null) return;
+    try {
+      final res = await fetch();
+      final list = res is Map ? res['fx_tried'] : null;
+      if (list is! List || _triedUid != uid) return;
+      await _addTried(list.whereType<String>());
+    } catch (e) {
+      debugPrint('StickerCatalog.loadTried: $e');
+    }
+  }
+
+  /// Эффект ушёл бесплатно: следующий такой же — уже с Togetherly+.
+  Future<void> markTried(String id) => _addTried([id]);
+
+  Future<void> _addTried(Iterable<String> ids) async {
+    if (triedFx.value.containsAll(ids)) return;
+    triedFx.value = {...triedFx.value, ...ids};
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList(_triedKey, triedFx.value.toList()..sort());
+  }
+
+  /// Только для тестов: как после перезапуска приложения.
+  @visibleForTesting
+  void debugForgetTried() {
+    triedFx.value = const {};
+    _triedUid = '';
   }
 
   ChatStickerInfo? byId(String id) {

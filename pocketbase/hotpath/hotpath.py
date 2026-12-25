@@ -647,14 +647,33 @@ def _user_has_plus(uid: str) -> bool:
         return False
 
 
-async def _платный_эффект_стикера(проверенные: dict, uid: str) -> None:
-    """Стикер с платным эффектом от человека без Плюса уходит картинкой.
-    Плюс спрашиваем, только когда в сообщении есть такой эффект."""
-    платный = any(
-        a.get("kind") == "sticker" and a.get("fx") and a["fx"] not in БЕСПЛАТНЫЕ_ЭФФЕКТЫ
-        for a in проверенные.get("items") or [])
+async def _первый_эффект(uid: str, fx: str, rid: str, новое: bool) -> bool:
+    """Первая отправка стикера с платным эффектом — бесплатно, у каждого
+    стикера своя (25.12.2026, `sticker_fx_tried.sql`). Повтор той же отправки
+    из очереди телефона — всё ещё первая; правка старого сообщения — нет."""
+    try:
+        if новое:
+            await pg.execute(
+                "INSERT INTO sticker_fx_tried (uid, fx, msg_id) VALUES ($1, $2, $3) "
+                "ON CONFLICT (uid, fx) DO NOTHING", uid, fx, rid)
+        return await pg.fetchval(
+            "SELECT msg_id FROM sticker_fx_tried WHERE uid = $1 AND fx = $2", uid, fx) == rid
+    except asyncpg.PostgresError as e:
+        log.warning("первый эффект стикера: %s", e)
+        return False
+
+
+async def _платный_эффект_стикера(проверенные: dict, uid: str, rid: str, новое: bool) -> None:
+    """Стикер с платным эффектом от человека без Плюса: первый раз — с
+    эффектом, дальше — без него. Плюс и прежние отправки спрашиваем, только
+    когда в сообщении есть такой эффект."""
+    платный = next((
+        a["fx"] for a in проверенные.get("items") or []
+        if a.get("kind") == "sticker" and a.get("fx") and a["fx"] not in БЕСПЛАТНЫЕ_ЭФФЕКТЫ), None)
     if платный:
-        strip_paid_fx(проверенные, await asyncio.to_thread(_user_has_plus, uid))
+        можно = (await asyncio.to_thread(_user_has_plus, uid)
+                 or await _первый_эффект(uid, платный, rid, новое))
+        strip_paid_fx(проверенные, можно)
 
 
 def _lite_user(uid: str) -> tuple[str, frozenset] | None:
@@ -2817,10 +2836,19 @@ def _ответ_загрузки(e: UploadError):
 
 @app.get("/api/chat/limits")
 async def chat_limits(request: Request):
-    """Пределы вложений: `{file_mb, video_min}`."""
-    if await _auth(request) is None:
+    """Пределы вложений и стикеры, чей первый бесплатный эффект человек уже
+    потратил: `{file_mb, video_min, fx_tried: [...]}`."""
+    auth = await _auth(request)
+    if auth is None:
         return _err(401, "The request requires valid record authorization token.")
-    return ORJSONResponse(await _пределы_чата())
+    ответ = dict(await _пределы_чата())
+    try:
+        ответ["fx_tried"] = [r["fx"] for r in await pg.fetch(
+            "SELECT fx FROM sticker_fx_tried WHERE uid = $1", auth[0])]
+    except asyncpg.PostgresError as e:
+        # Без поля приложение остаётся при своём прежнем списке.
+        log.warning("потраченные эффекты стикеров: %s", e)
+    return ORJSONResponse(ответ)
 
 
 @app.post("/api/upload/start")
@@ -6131,7 +6159,6 @@ async def create_record(col: str, request: Request):
         проверенные = valid_attachments(body["attachments"])
         if проверенные is None:
             return _err(400, "Failed to create record.")
-        await _платный_эффект_стикера(проверенные, uid)
         body["attachments"] = проверенные if проверенные["items"] else None
 
     scope = meta.get("scope", "group")
@@ -6195,6 +6222,9 @@ async def create_record(col: str, request: Request):
         # Сбитые часы телефона больше не перемешивают переписку: см.
         # время_сообщения.
         body["ts"] = время_сообщения(body.get("ts"), int(time.time() * 1000), body.get("sent_at"))
+        # После проверок доступа: отказ не тратит бесплатный первый эффект.
+        if body.get("attachments"):
+            await _платный_эффект_стикера(body["attachments"], uid, rid, новое=True)
     if col == "memories":
         # Запись с часами из будущего висела бы над всей лентой: см.
         # даты_воспоминания.
@@ -6345,7 +6375,7 @@ async def update_record(col: str, rid: str, request: Request):
             проверенные = valid_attachments(body["attachments"])
             if проверенные is None:
                 return _err(400, "Failed to update record.")
-            await _платный_эффект_стикера(проверенные, uid)
+            await _платный_эффект_стикера(проверенные, uid, rid, новое=False)
             body["attachments"] = проверенные if проверенные["items"] else None
 
     # Страж желаний (перенос wishes_guard.pb.js): не-автор только ставит

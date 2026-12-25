@@ -170,5 +170,6 @@ const Map<String, String> chatAttachUk = {
   'st.badgePlus': 'Togetherly+',
   'st.failed': 'Стікери не завантажились. Перевірте інтернет',
   'st.retry': 'Повторити',
-  'st.tipPlain': 'Стікер пішов картинкою: ефект на весь екран — у Togetherly+',
+  'st.tipPlain': 'Стікер пішов без ефекту: на весь екран — з Togetherly+',
+  'st.tipFirst': 'Перший ефект кожного стікера безкоштовний, далі — з Togetherly+',
 };

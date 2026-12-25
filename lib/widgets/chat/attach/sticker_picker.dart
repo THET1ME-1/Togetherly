@@ -10,8 +10,8 @@ import '../chat_haptics.dart';
 /// Вкладка «Стикеры» листа скрепки (16.12.2026, макет
 /// https://claude.ai/artifact/FnZMxV61mcPeBoaiwmqu5N): ровные квадраты по
 /// три в ряд, Ту в плитке живой (его видео без эффектов на экран), под ним
-/// подпись. Сверху «Новые», ниже все. Метка «Плюс» — у стикеров с платным
-/// эффектом, когда Плюса нет: картинкой они уходят всё равно.
+/// подпись. Новые первыми. Метка «Togetherly+» — когда его нет, эффект платный и
+/// первый бесплатный раз потрачен: без эффекта стикер уходит всё равно.
 class StickerPickerBody extends StatefulWidget {
   const StickerPickerBody({super.key, required this.scheme, required this.plus, required this.onPick, this.debugArt});
 
@@ -39,7 +39,7 @@ class _StickerPickerBodyState extends State<StickerPickerBody> {
     final still = MediaQuery.of(context).disableAnimations;
     final catalog = StickerCatalog.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([catalog.stickers, catalog.failed, catalog.used]),
+      listenable: Listenable.merge([catalog.stickers, catalog.failed, catalog.used, catalog.triedFx]),
       builder: (context, _) {
         final list = catalog.stickers.value;
         if (list.isEmpty && catalog.failed.value) {
@@ -109,7 +109,7 @@ class _StickerPickerBodyState extends State<StickerPickerBody> {
                   _StickerTile(
                     info: s,
                     scheme: cs,
-                    locked: !widget.plus && stickerFxNeedsPlus(s.id),
+                    locked: !widget.plus && !catalog.playsFree(s.id),
                     still: still,
                     debugArt: widget.debugArt,
                     onTap: () {

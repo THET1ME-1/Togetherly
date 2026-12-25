@@ -555,6 +555,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _loadChatBackground();
     // Список стикеров Ту: стикеры в ленте берут из него свежие адреса.
     StickerCatalog.instance.refresh();
+    unawaited(StickerCatalog.instance.loadTried(_myUid, fetch: () => PocketBaseService()
+        .pb.send<Object?>('/api/chat/limits').timeout(const Duration(seconds: 8))));
     _noteFinishedSub =
         NotePlayerService.instance.finished.listen(_onNoteFinished);
     _voiceFinishedSub =
@@ -1847,12 +1849,16 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// Стикер Ту (16.12.2026): эффект на весь экран — с Плюсом или у
-  /// бесплатных; без Плюса платный уходит картинкой, одна строка подсказки.
-  /// Сервер снимает платный эффект сам, решение здесь — только для
-  /// подсказки и для показа у отправителя.
+  /// Стикер Ту (16.12.2026): эффект на весь экран — с Togetherly+, у
+  /// бесплатных и при первой отправке платного (25.12.2026); дальше платный
+  /// уходит живым Ту без эффекта, одна строка подсказки. Сервер снимает
+  /// платный эффект сам, решение здесь — только для подсказки и для показа
+  /// у отправителя.
   Future<void> _sendSticker(ChatStickerInfo s) async {
-    final plays = PlusService.instance.active || !stickerFxNeedsPlus(s.id);
+    final catalog = StickerCatalog.instance;
+    final plus = PlusService.instance.active;
+    final plays = plus || catalog.playsFree(s.id);
+    final firstFree = plays && !plus && stickerFxNeedsPlus(s.id);
     final att = ChatAttachment(kind: ChatAttachKind.sticker, sid: s.id, fx: plays ? s.id : '');
     final reply = _replyingTo;
     setState(() => _replyingTo = null);
@@ -1869,30 +1875,61 @@ class _ChatScreenState extends State<ChatScreen> {
       _toast(LocaleService.current.chatSendFailed);
       return;
     }
-    unawaited(StickerCatalog.instance.markUsed([s.id]));
+    unawaited(catalog.markUsed([s.id]));
     _jumpToBottom();
-    // Подсказка про Плюс — один раз за вход в чат, как в макете: строка и
-    // кнопка «Плюс». На каждую отправку она стала бы надоедать.
-    if (!plays && !_stickerTipShown) {
+    // Подсказка про Togetherly+ — один раз за вход в чат: строка и кнопка.
+    // На каждую отправку она стала бы надоедать.
+    if (firstFree) {
+      unawaited(catalog.markTried(s.id));
+      if (_firstFxTipShown) return;
+      _firstFxTipShown = true;
+      await _fxFinished(id);
+      if (mounted) _stickerTip(trKey('st.tipFirst'));
+    } else if (!plays && !_stickerTipShown) {
       _stickerTipShown = true;
-      final cs = ProfileTheme.themeFor(_t).colorScheme;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(trKey('st.tipPlain')),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(
-            label: trKey('st.badgePlus'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => PlusScreen(scheme: cs)),
-            ),
-          ),
-        ),
-      );
+      _stickerTip(trKey('st.tipPlain'));
     }
   }
 
   bool _stickerTipShown = false;
+  bool _firstFxTipShown = false;
+
+  /// Дождаться, пока эффект сообщения доиграет: подсказка поверх него
+  /// мешала бы смотреть. Не заиграл за 8 секунд («меньше движения», нет
+  /// сети) — не ждём.
+  Future<void> _fxFinished(String msgId) async {
+    final done = Completer<void>();
+    var started = false;
+    void watch() {
+      if (_fx.playing.value == msgId) {
+        started = true;
+      } else if (started && !done.isCompleted) {
+        done.complete();
+      }
+    }
+
+    _fx.playing.addListener(watch);
+    watch();
+    await Future.any([done.future, Future<void>.delayed(const Duration(seconds: 8))]);
+    _fx.playing.removeListener(watch);
+  }
+
+  void _stickerTip(String text) {
+    final cs = ProfileTheme.themeFor(_t).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: trKey('st.badgePlus'),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => PlusScreen(scheme: cs)),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Описать выбранное системным окном и отсеять видео длиннее предела.
   Future<List<PickedMedia>> _describe(List<XFile> files) async {

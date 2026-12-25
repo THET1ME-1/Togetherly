@@ -57,6 +57,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     StickerCatalog.instance.failed.value = false;
     StickerCatalog.instance.debugForgetUsed();
+    // Первый бесплатный эффект у всех потрачен: видны метки Togetherly+.
+    StickerCatalog.instance.triedFx.value = {for (final s in _demo()) s.id};
     StickerCatalog.instance.stickers.value = _demo();
   });
 
@@ -155,6 +157,15 @@ void main() {
     StickerCatalog.instance.debugForgetUsed();
     await open(tester);
     expect(find.text('Новый'), findsNothing);
+  });
+
+  testWidgets('пока первый эффект не потрачен, метки Togetherly+ нет', (tester) async {
+    StickerCatalog.instance.triedFx.value = {'love'};
+    await open(tester);
+    expect(find.text('Togetherly+'), findsOneWidget);
+    StickerCatalog.instance.triedFx.value = {'love', 'omw'};
+    await tester.pump();
+    expect(find.text('Togetherly+'), findsNWidgets(2));
   });
 
   testWidgets('с Плюсом меток нет', (tester) async {

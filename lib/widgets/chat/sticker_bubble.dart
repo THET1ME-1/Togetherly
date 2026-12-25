@@ -7,14 +7,15 @@ import 'package:flutter/material.dart';
 import '../../models/chat_attachment.dart';
 import '../../models/chat_sticker.dart';
 import '../../services/offline/media_view_cache.dart';
+import '../common/ambient_image.dart';
 import '../storage_image.dart';
 
 /// Стикер в ленте чата (16.12.2026): без пузыря, как крупные эмодзи, —
 /// картинка 150 точек. Наш — `still.png` набора с сервера, свой — своя
 /// картинка из хранилища пары. Эффект на весь экран играет поверх ленты
 /// (`StickerFxLayer`); пока он идёт, картинка спрятана — на её месте Ту
-/// рисует страница. Стикер без эффекта (ушёл картинкой) на касание
-/// покачивается.
+/// рисует страница. Стикер без эффекта стоит живым Ту по кругу, как в листе
+/// стикеров (25.12.2026), и на касание покачивается.
 class ChatStickerBubble extends StatefulWidget {
   const ChatStickerBubble({
     super.key,
@@ -57,33 +58,83 @@ class _ChatStickerBubbleState extends State<ChatStickerBubble> with SingleTicker
     widget.onTap?.call();
   }
 
+  /// Неподвижная картинка нашего стикера.
+  Widget _still(String url) => CachedNetworkImage(
+    key: ValueKey('$url#$_retry'),
+    imageUrl: url,
+    cacheManager: OfflineImageCacheManager.instance,
+    fit: BoxFit.contain,
+    memCacheWidth: 360,
+    fadeInDuration: Duration.zero,
+    placeholder: (_, _) => const SizedBox.shrink(),
+    errorWidget: (_, _, _) {
+      // Битый файл в кэше (приложение убили посреди загрузки — на диске
+      // остался пустой файл, кэш считает его скачанным): выкинуть и
+      // скачать заново, один раз.
+      if (_retry == 0) {
+        _retry = 1;
+        OfflineImageCacheManager.instance.removeFile(url).whenComplete(() {
+          if (mounted) setState(() {});
+        });
+        return const SizedBox.shrink();
+      }
+      return const Icon(Icons.image_not_supported_outlined);
+    },
+  );
+
+  /// Живой Ту на том же месте, что картинка: рамка видео [box] шире стикера,
+  /// поэтому выходит за его край. Пока видео качается и если не скачалось —
+  /// картинка; первый кадр у них один.
+  Widget _live(ChatStickerInfo info, Rect box) {
+    final side = widget.size;
+    final still = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -box.left * side,
+          top: -box.top * side,
+          width: side,
+          height: side,
+          child: _still(info.stillUrl),
+        ),
+      ],
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: box.left * side,
+          top: box.top * side,
+          width: box.width * side,
+          height: box.height * side,
+          child: RepaintBoundary(
+            child: AmbientNetworkImage(
+              info.liveUrl,
+              fit: BoxFit.fill,
+              decodeWidth: 360,
+              placeholder: still,
+              errorWidget: still,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final att = widget.att;
     final Widget img;
     if (att.sid.isNotEmpty) {
-      final info = StickerCatalog.instance.byId(att.sid);
-      final url = info?.stillUrl ?? '$kStickerBase${att.sid}/still.png';
-      img = CachedNetworkImage(
-        key: ValueKey('$url#$_retry'),
-        imageUrl: url,
-        cacheManager: OfflineImageCacheManager.instance,
-        fit: BoxFit.contain,
-        memCacheWidth: 360,
-        fadeInDuration: Duration.zero,
-        placeholder: (_, _) => const SizedBox.shrink(),
-        errorWidget: (_, _, _) {
-          // Битый файл в кэше (приложение убили посреди загрузки — на диске
-          // остался пустой файл, кэш считает его скачанным): выкинуть и
-          // скачать заново, один раз.
-          if (_retry == 0) {
-            _retry = 1;
-            OfflineImageCacheManager.instance.removeFile(url).whenComplete(() {
-              if (mounted) setState(() {});
-            });
-            return const SizedBox.shrink();
-          }
-          return const Icon(Icons.image_not_supported_outlined);
+      final calm = MediaQuery.of(context).disableAnimations;
+      // Список стикеров приходит и позже ленты: тогда картинка оживает.
+      img = ValueListenableBuilder(
+        valueListenable: StickerCatalog.instance.stickers,
+        builder: (context, _, _) {
+          final info = StickerCatalog.instance.byId(att.sid);
+          final box = info?.live;
+          if (info != null && box != null && att.fx.isEmpty && !calm) return _live(info, box);
+          return _still(info?.stillUrl ?? '$kStickerBase${att.sid}/still.png');
         },
       );
     } else {
