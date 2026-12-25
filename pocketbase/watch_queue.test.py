@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 
 BASE = os.environ.get("BASE", "https://togetherly.day")
-PAIR = os.path.expanduser("~/keys/togetherly-test-pair.txt")
+PAIR = os.environ.get("PAIR") or os.path.expanduser("~/keys/togetherly-test-pair.txt")
 MARK = f"https://example.com/tg-queue-{int(time.time())}/"
 bad = 0
 
@@ -66,6 +66,12 @@ def main():
     check(queue(None)[0] == 401, "без входа не пускает")
     check(queue(ta, where="aaaaaaaa")[0] == 403, "чужая комната — 403")
     check(queue(ta, where="abcdefghjk")[0] == 403, "открытая комната ничего не хранит")
+    # Зов: обе ручки отвечают, пуш при этом не уходит.
+    code, d = call("GET", "/api/watch/active?group_id=" + group, None, tb)
+    check(code == 200 and d.get("active") is False, "никто не зовёт", d)
+    code, d = call("POST", "/api/watch/invite", {"group_id": group, "stop": True}, ta)
+    check(code == 200 and d.get("ok") is True, "«вышел из комнаты» принято", d)
+    check(call("POST", "/api/watch/invite", {"group_id": "chuzhaya", "stop": True}, ta)[0] == 403, "в чужую пару не позвать")
     try:
         far = time.time() + 1000
         code, d = queue(ta, [{"url": MARK + str(n), "title": str(n), "ord": far + n} for n in (1, 2, 3)] + [{"url": "javascript:1"}])

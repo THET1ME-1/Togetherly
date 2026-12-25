@@ -693,13 +693,15 @@
   // ── очередь ──────────────────────────────────────────────────────────────
 
   /** Запрос от имени вошедшего; без входа, без связи и при отказе — null.
-   *  `keepalive` — правка доедет, даже если комнату тут же закрыли. */
+   *  `keepalive` — правка доедет, даже если комнату тут же закрыли. Тело такого
+   *  запроса не больше 64 КБ, поэтому длинная пачка уходит обычным. */
   async function asMe(path, body) {
     const auth = storedAuth();
     if (!auth) return null;
+    const text = body ? JSON.stringify(body) : '';
     try {
       const res = await fetch(path, body
-        ? { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: auth.token }, body: JSON.stringify(body) }
+        ? { method: 'POST', keepalive: text.length < 20000, headers: { 'Content-Type': 'application/json', Authorization: auth.token }, body: text }
         : { headers: { Authorization: auth.token } });
       return res.ok ? await res.json() : null;
     } catch (_) { return null; }
