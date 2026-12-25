@@ -149,6 +149,32 @@ const SHOT = '/tmp/claude-1000/s/801153113000/scratchpad/';
     const told = (await calls(a, 'watchProgress')).pop();
     check('пауза — место ушло приложению', !!told && told.at === 4323 && told.length === 7200 && !told.done && told.url === FILM, JSON.stringify(told));
   };
+  const pipCase = async () => {
+    const [a, b] = await pair();
+    const playing = (p) => p.evaluate(() => !document.querySelector('#player video').paused);
+    await a.evaluate(() => document.querySelector('#player video').play());
+    await a.waitForTimeout(2200);
+    check('приложение знает, что фильм играет', (await calls(a, 'watchPlaying')).pop()?.on === true);
+    await a.setViewportSize({ width: 240, height: 135 });
+    await a.evaluate(() => window.roomPip(true));
+    await a.waitForTimeout(400);
+    const only = await a.evaluate(() => {
+      const p = document.querySelector('#player').getBoundingClientRect();
+      const rest = [...document.querySelectorAll('.top, .side, .source, .composer, #cinChat, #cinReact, #reactBox')].some((e) => e.getBoundingClientRect().width > 0);
+      return p.left === 0 && p.top === 0 && Math.round(p.width) === innerWidth && Math.round(p.height) === innerHeight && !rest;
+    });
+    check('в окошке только кадр, во всю площадь', only);
+    await a.evaluate(() => window.roomToggle());
+    await b.waitForTimeout(1200);
+    check('пауза с окошка — у обоих', !(await playing(a)) && !(await playing(b)));
+    await a.waitForTimeout(1200);
+    await a.evaluate(() => window.roomToggle());
+    await b.waitForTimeout(1200);
+    check('«играть» с окошка — у обоих', (await playing(a)) && (await playing(b)));
+    await a.setViewportSize({ width: 393, height: 852 });
+    await a.evaluate(() => window.roomPip(false));
+    check('вернулись — комната на месте', await seen(a, '#message') && await seen(a, '#apply'));
+  };
   const long = (p) => p.evaluate(() => Object.defineProperty(document.querySelector('#player video'), 'duration', { get: () => 5400 }));
   const end = (p) => p.evaluate(() => document.querySelector('#player video').dispatchEvent(new Event('ended')));
   const finishCase = async () => {
@@ -193,7 +219,7 @@ const SHOT = '/tmp/claude-1000/s/801153113000/scratchpad/';
   };
 
   const run = (name, fn) => fn().catch((e) => check(name, false, String(e.message).split('\n')[0]));
-  await Promise.all([run('реакции', reactCase), run('узкий экран', narrowCase)]);
+  await Promise.all([run('реакции', reactCase), run('узкий экран', narrowCase), run('окошко', pipCase)]);
   await Promise.all([run('место', progressCase), run('досмотрели', finishCase), run('тихо', quietCase)]);
   await browser.close();
   srv.close();

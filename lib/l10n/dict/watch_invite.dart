@@ -26,4 +26,6 @@ const Map<String, Map<String, String>> watchInviteStrings = {
   'wl.eveningTitle': {'ru': 'Кино: {title}', 'en': 'Movie: {title}', 'pt': 'Filme: {title}', 'it': 'Film: {title}', 'es': 'Cine: {title}', 'fr': 'Film : {title}', 'de': 'Film: {title}'},
   'wl.remove': {'ru': 'Убрать из списка', 'en': 'Remove from list', 'pt': 'Tirar da lista', 'it': 'Togli dalla lista', 'es': 'Quitar de la lista', 'fr': 'Retirer de la liste', 'de': 'Von der Liste entfernen'},
   'wl.together': {'ru': 'Смотрели вместе', 'en': 'Watched together', 'pt': 'Assistimos juntos', 'it': 'Visto insieme', 'es': 'Lo vimos juntos', 'fr': 'Regardé ensemble', 'de': 'Zusammen geschaut'},
+  'wl.playFilm': {'ru': 'Играть', 'en': 'Play', 'pt': 'Reproduzir', 'it': 'Riproduci', 'es': 'Reproducir', 'fr': 'Lecture', 'de': 'Abspielen'},
+  'wl.pauseFilm': {'ru': 'Пауза', 'en': 'Pause', 'pt': 'Pausar', 'it': 'Pausa', 'es': 'Pausa', 'fr': 'Pause', 'de': 'Pause'},
 };

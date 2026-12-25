@@ -658,6 +658,32 @@
     note: (text) => note(text),
   });
 
+  // ── окошко поверх приложений (TOG-125) ───────────────────────────────────
+
+  /** Приложение свернулось в окошко: на странице остаётся один кадр. */
+  window.roomPip = (on) => {
+    document.body.classList.toggle('pip', on === true);
+    window.dispatchEvent(new Event('resize'));
+  };
+  /** Кнопка на окошке: пауза и «играть» у обоих, как в самой комнате. */
+  window.roomToggle = () => {
+    if (!state.kind || MANUAL[state.kind]) return;
+    const cmd = isPlaying() ? 'pause' : 'play';
+    const at = ytTime();
+    leadHere();
+    apply(cmd, at);
+    send(cmd, at);
+    playingTell();
+  };
+
+  let playingTold = false;
+  function playingTell() {
+    const on = !!state.kind && isPlaying();
+    if (on === playingTold) return;
+    playingTold = on;
+    askApp('watchPlaying', { on: on });
+  }
+
   /** Точка у «смотрят: 2»: фильм идёт у обоих, и последний такт сошёлся. */
   function togetherDot() {
     const near = state.lead || Date.now() - (state.pacedAt || 0) < 3 * HEARTBEAT;
@@ -1873,7 +1899,7 @@
     voiceBridge();
     RoomWords.mount();
     $('#holdSkip').addEventListener('click', () => waiting.skip());
-    setInterval(togetherDot, 1000);
+    setInterval(() => { togetherDot(); playingTell(); }, 1000);
     react.mount();
     finish.mount();
     inviteMount();

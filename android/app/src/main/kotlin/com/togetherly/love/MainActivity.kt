@@ -134,12 +134,26 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
 
+    // Фильм из комнаты остаётся окошком поверх других приложений (RoomPip.kt).
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        RoomPip.leaving(this)
+    }
+
+    override fun onPictureInPictureModeChanged(inWindow: Boolean, config: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inWindow, config)
+        // Человек в другом приложении: сообщения партнёра снова баннером.
+        PushArrivedBridge.onScreen = !inWindow
+        RoomPip.changed(this, inWindow)
+    }
+
     private var fortune: FortuneView? = null
 
     override fun onDestroy() {
         fortune?.destroy(false)
         fortune = null
         ReelsInviteBridge.detach()
+        RoomPip.detach(this)
         PushArrivedBridge.detach()
         // Показ места: движок Dart гибнет с активностью, служба без него не
         // нужна. Поворот экрана активность пересоздаёт — его пропускаем.
@@ -155,6 +169,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ReelsInviteBridge.attach(flutterEngine.dartExecutor.binaryMessenger)
         PushArrivedBridge.attach(flutterEngine.dartExecutor.binaryMessenger)
+        RoomPip.attach(flutterEngine.dartExecutor.binaryMessenger, this)
         // Показ места партнёру своей службой с режимом покоя (location/).
         com.togetherly.love.location.PairLocationBridge.attach(flutterEngine.dartExecutor.binaryMessenger, this)
         // Уведомления «А»: свои уведомления Dart рисует тем же видом, что пуш.

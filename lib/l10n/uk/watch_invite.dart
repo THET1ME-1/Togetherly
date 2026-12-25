@@ -22,4 +22,6 @@ const Map<String, String> watchInviteUk = {
   'wl.eveningTitle': 'Кіно: {title}',
   'wl.remove': 'Прибрати зі списку',
   'wl.together': 'Дивилися разом',
+  'wl.playFilm': 'Відтворити',
+  'wl.pauseFilm': 'Пауза',
 };

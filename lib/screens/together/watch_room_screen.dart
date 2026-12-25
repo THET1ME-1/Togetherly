@@ -30,6 +30,7 @@ import '../../services/watch_history_service.dart';
 import '../../services/watch_invite.dart';
 import '../../services/watch_memory.dart';
 import '../../services/watch_room_service.dart';
+import '../../services/room_pip.dart';
 import '../../services/screen_awake.dart';
 import '../../services/watch_voice_service.dart';
 import '../../utils/share_origin.dart';
@@ -158,6 +159,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
       unawaited(ReelsInvite.send(widget.pairId, widget.reelsSource));
     }
     _current = this;
+    RoomPip.listen(onMode: _onPip, onToggle: _onPipToggle);
     final title = widget.callTitle;
     if (title != null) unawaited(_callPartner(src: widget.videoUrl ?? '', title: title));
   }
@@ -182,6 +184,22 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
       WatchInviteResult.failed => 'wi.failed',
     }));
   }
+
+  /// Фильм идёт маленьким окном поверх других приложений (TOG-125): на экране
+  /// остаётся один кадр.
+  bool _pip = false;
+  bool _filmPlaying = false;
+
+  void _armPip({bool on = true}) => unawaited(RoomPip.arm(on: on && !widget.reels && !_native, playing: _filmPlaying));
+
+  void _onPip(bool on) {
+    if (!mounted || on == _pip) return;
+    setState(() => _pip = on);
+    unawaited(_web?.evaluateJavascript(source: 'window.roomPip && window.roomPip($on)') ?? Future<void>.value());
+  }
+
+  void _onPipToggle() =>
+      unawaited(_web?.evaluateJavascript(source: 'window.roomToggle && window.roomToggle()') ?? Future<void>.value());
 
   void _playHere(String url) {
     unawaited(_web?.evaluateJavascript(source: 'window.roomPlay && window.roomPlay(${jsonEncode(url)})') ??
@@ -578,7 +596,11 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
     if (widget.reels) unawaited(ReelsProxy.disable());
     if (_invited) unawaited(ReelsInvite.stop(widget.pairId));
     if (_called) unawaited(WatchInvite.stop(widget.pairId));
-    if (identical(_current, this)) _current = null;
+    if (identical(_current, this)) {
+      _current = null;
+      RoomPip.listen();
+      _armPip(on: false);
+    }
     super.dispose();
   }
 
@@ -606,7 +628,12 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
   Future<void> _share() async {
     // Без якоря на iPad лист не открывается вовсе, и кнопка выглядит мёртвой —
     // ровно за это прилетал реджект 2.1(a) по «Scan to Connect».
-    await Share.share(_inviteUrl, sharePositionOrigin: shareOriginFromContext(context));
+    // Системный лист — тоже уход из приложения: без этого фильм сворачивался
+    // бы в окошко на Android 11 и ниже.
+    final origin = shareOriginFromContext(context);
+    _armPip(on: false);
+    await Share.share(_inviteUrl, sharePositionOrigin: origin);
+    if (mounted) _armPip();
   }
 
   Future<void> _copy() async {
@@ -683,9 +710,9 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
         // берёт из `_insetScript`.
         // В «кино» страница ложится во весь экран, иначе по краям оставались
         // поля цвета фона (обращение 488).
-        top: !widget.reels && !_cinema,
-        left: !_cinema,
-        right: !_cinema,
+        top: !widget.reels && !_cinema && !_pip,
+        left: !_cinema && !_pip,
+        right: !_cinema && !_pip,
         bottom: false,
         // Нативное окно комнаты система показывает поверх этого экрана: под
         // ним остаётся только ожидание, пока окно открывается и закрывается.
@@ -818,6 +845,16 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
         final url = (info['url'] ?? '').toString();
         if (url.isEmpty || !mounted) return null;
         await Share.share(url, sharePositionOrigin: shareOriginFromContext(context));
+        return null;
+      },
+    );
+    // Играет ли ролик: от этого зависит, останется ли он окошком.
+    c.addJavaScriptHandler(
+      handlerName: 'watchPlaying',
+      callback: (args) {
+        final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
+        _filmPlaying = info['on'] == true;
+        _armPip();
         return null;
       },
     );

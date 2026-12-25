@@ -1084,3 +1084,17 @@
 .finish__next { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 56px; padding: 8px 18px; border: 0; border-radius: 20px; background: var(--bg-warm); color: var(--ink); text-align: left; cursor: pointer; }
 .finish__next small { display: block; font: 600 12.5px/1.3 'Onest'; color: var(--ink-soft); }
 .finish__next b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 15px/1.35 'Onest'; }
+
+/* ── окошко поверх приложений (TOG-125) ──────────────────────────────────── */
+/* Окошко размером с открытку: в нём только кадр. Реакции партнёра видны. */
+.room-body.pip > :not(.stage-wrap) { display: none !important; }
+.room-body.pip .stage-wrap {
+  padding: 0; gap: 0; max-width: none;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'player';
+}
+.room-body.pip .stage-wrap > :not(.player):not(.fly) { display: none !important; }
+.room-body.pip .player { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; background: #000; }
+:root.ny .room-body.pip .player { border-width: 0; }
+:root.ny .room-body.pip .player::after { display: none; }

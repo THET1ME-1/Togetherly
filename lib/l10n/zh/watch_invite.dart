@@ -22,4 +22,6 @@ const Map<String, String> watchInviteZh = {
   'wl.eveningTitle': '电影：{title}',
   'wl.remove': '移出清单',
   'wl.together': '一起看过',
+  'wl.playFilm': '播放',
+  'wl.pauseFilm': '暂停',
 };
