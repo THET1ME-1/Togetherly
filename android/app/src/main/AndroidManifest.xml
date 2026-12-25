@@ -447,6 +447,23 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="partner_notifications" />
 
+        <!-- Стол гадания живёт в своём процессе: браузер поднимается и рисует
+             там, и главная с сундуком его не ждут (fortune/). -->
+        <service
+            android:name=".fortune.FortuneRoom"
+            android:exported="false"
+            android:process=":fortune" />
+        <activity
+            android:name=".fortune.FortuneActivity"
+            android:exported="false"
+            android:process=":fortune"
+            android:taskAffinity=""
+            android:theme="@style/TgFortuneTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:enableOnBackInvokedCallback="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Реклама Яндекса не запускается сама вместе с процессом: её поднимает
              AdsStart (Dart), а с Togetherly+ не поднимает никто. Настройка из
              документации, а поставщик снят, чтобы от неё не зависеть. -->

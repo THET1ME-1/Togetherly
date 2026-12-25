@@ -98,6 +98,15 @@ class FortuneService {
     }
   }
 
+  /// Какую страницу телефон готовит ещё до Dart, при следующем запуске
+  /// (`FortuneDoor.ahead`). null — никакую: человек больше не гадает.
+  Future<void> warmNext(String? url) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      url == null ? await p.remove('fortune_warm') : await p.setString('fortune_warm', url);
+    } catch (_) {}
+  }
+
   static final _version = RegExp(r'^v[a-z0-9]{6,40}$');
 
   /// Живой шар для блока на главной: тот же, что на столе пары.

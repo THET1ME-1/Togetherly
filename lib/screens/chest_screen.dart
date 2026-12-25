@@ -34,6 +34,7 @@ import '../services/season_music.dart';
 import '../theme/app_theme.dart';
 import '../theme/profile_theme.dart';
 import '../utils/readable_text.dart';
+import '../widgets/common/staged_column.dart';
 import '../widgets/chest/anim_curtain.dart';
 import '../widgets/chest/chest_frames.dart';
 import '../widgets/chest/chest_keep_confirm.dart';
@@ -271,6 +272,25 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   /// шаром, а не сундук. Не вышло за срок — остаётся сундук.
   late bool _direct = widget.openFortune;
 
+  /// Сам сундук собран. Идущему прямо к столу он пока не виден: собирается,
+  /// когда стол уже на экране, а не вместе с его открытием.
+  late bool _chestUp = !(widget.openFortune && FortuneController.native);
+
+  void _raiseChest() {
+    if (_chestUp || !mounted) return;
+    setState(() => _chestUp = true);
+    _wakeChest();
+  }
+
+  /// Звуки, анимации и состояние сундука.
+  void _wakeChest() {
+    if (!_free) _ad.load();
+    unawaited(ChestSound.instance.load());
+    ChestFrames.prefetch(_slots.first.openUrl);
+    ChestFrames.prefetch(_slots.first.holdUrl);
+    _load();
+  }
+
   bool get _free => PlusService.instance.active;
 
   /// Сервер видит человека там, где рекламы нет (Украина): открываем без
@@ -312,18 +332,14 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     if (main.choice != null) {
       main.won = trKey('chestGiftTitle').replaceAll('{name}', GiftCatalog.byKey(main.choice!.giftKey)?.title ?? '');
     }
-    if (!_free) _ad.load();
     PairJarService.instance.addListener(_onJar);
     // Анимации сундука приходят каталогом и могут доехать после открытия экрана.
     CatalogService.instance.addListener(_onJar);
     ChestSound.instance.addListener(_onJar);
-    unawaited(ChestSound.instance.load());
-    ChestFrames.prefetch(main.openUrl);
-    ChestFrames.prefetch(main.holdUrl);
-    _load();
+    if (_chestUp) _wakeChest();
     _restorePending(main);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-    if (!_s.isMain) _startMusic(_s);
+    if (!_s.isMain && _chestUp) _startMusic(_s);
     FortuneController.screenOpened();
     _fortune
       ..onClose = _closeScreen
@@ -334,10 +350,17 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         widget.groupId.isNotEmpty) {
       unawaited(_fortune.start().then((_) {
         // Гадание этому человеку не открыто — показываем сундук.
-        if (mounted && _direct && !_fortune.open) setState(() => _direct = false);
+        if (mounted && _direct && !_fortune.open) {
+          setState(() => _direct = false);
+          _raiseChest();
+        }
       }));
     } else {
       _direct = false;
+      if (!_chestUp) {
+        _chestUp = true;
+        _wakeChest();
+      }
     }
     // Зашли к сундуку и ушли, стол не открывая, — место тоже сундук.
     if (!widget.openFortune && widget.groupId.isNotEmpty && widget.debugFortune == null && widget.debugSeasons == null) {
@@ -405,7 +428,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   void _onFortune() {
     if (!mounted) return;
     if (_fortune.open && _fortunePrep == null) {
-      _fortunePrep = Timer(Duration(milliseconds: _direct ? 380 : 900), () => unawaited(_fortune.prepare()));
+      _fortunePrep = Timer(Duration(milliseconds: FortuneController.native ? 0 : (_direct ? 380 : 900)), () => unawaited(_fortune.prepare()));
     }
     final tell = _fortune.shown;
     if (tell != _telling) {
@@ -419,10 +442,12 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
           });
         }
         _tellBars();
+        Timer(const Duration(milliseconds: 1500), _raiseChest);
         unawaited(SeasonMusic.instance.stop());
         unawaited(ChestSound.instance.stop());
       } else {
         _usualBars();
+        if (!_leaving) _raiseChest();
         // Ушли прямо со стола — экран закрывается, песне начинаться незачем.
         if (!_s.isMain && !_leaving) _startMusic(_s);
       }
@@ -431,13 +456,19 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     setState(() {});
     if (widget.openFortune && !_openedFromPush && _fortune.open) {
       _openedFromPush = true;
-      // Экран дорастает из блока, потом первое окно браузера: вместе они дёргали.
-      Timer(Duration(milliseconds: _fortune.ready ? 260 : 400), () => unawaited(_toFortune()));
+      // На Android браузер в своём процессе и росту экрана не мешает.
+      final wait = FortuneController.native ? 0 : (_fortune.ready ? 260 : 400);
+      Timer(Duration(milliseconds: wait), () => unawaited(_toFortune()));
     }
   }
 
   /// Метель закрыла экран: кнопки навигации возвращаются под ней.
-  void _leaveFortune() => Future<void>.delayed(const Duration(milliseconds: 800), () {
+  void _leaveFortune() {
+    _raiseChest();
+    _barsBack();
+  }
+
+  void _barsBack() => Future<void>.delayed(const Duration(milliseconds: 800), () {
         if (mounted) _usualBars();
       });
 
@@ -473,6 +504,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     _shotReady = null;
     final ok = await _fortune.enter(() => ready ?? _snapshot(), now: _direct);
     if (!ok && mounted && _direct) setState(() => _direct = false);
+    if (!ok) _raiseChest();
     if (!ok && mounted && _fortune.open) _snack(trKey('ft.failed'));
   }
 
@@ -512,7 +544,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     // Свёрнутое приложение не играет музыку сезона, а вернувшееся — снова.
     if (state == AppLifecycleState.resumed) {
       _foreground = true;
-      if (!_s.isMain && !_telling) _startMusic(_s);
+      if (!_s.isMain && !_telling && !_direct) _startMusic(_s);
       if (_telling) _tellBars();
       unawaited(_fortune.refresh());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
@@ -1298,7 +1330,9 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
                       index: 1,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _content(cs, slot)),
+                        // Таблица призов ниже экрана собирается следом, а не вместе с
+                        // открытием: разом она держала кадр до 0,08 с.
+                        child: StagedColumn(first: 12, delay: const Duration(milliseconds: 320), children: _content(cs, slot)),
                       ),
                     ),
                   ],
@@ -1335,7 +1369,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
                 offstage: _telling || _direct,
                 child: TickerMode(
                   enabled: !_telling && !_direct,
-                  child: RepaintBoundary(key: _shot, child: chest),
+                  child: RepaintBoundary(key: _shot, child: _chestUp ? chest : const SizedBox.expand()),
                 ),
               ),
             ),

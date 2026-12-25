@@ -1,5 +1,6 @@
 ﻿package com.togetherly.love
 
+import com.togetherly.love.fortune.FortuneDoor
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -147,10 +148,10 @@ class MainActivity : FlutterActivity() {
         RoomPip.changed(this, inWindow)
     }
 
-    private var fortune: FortuneView? = null
+    private var fortune: FortuneDoor? = null
 
     override fun onDestroy() {
-        fortune?.destroy(false)
+        fortune?.close(applicationContext)
         fortune = null
         ReelsInviteBridge.detach()
         RoomPip.detach(this)
@@ -226,10 +227,10 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // Стол гадания в родном окне поверх Flutter (FortuneView.kt).
-        fortune = FortuneView(flutterEngine.dartExecutor.binaryMessenger) {
+        // Стол гадания: свой процесс и своё окно (fortune/).
+        fortune = FortuneDoor(flutterEngine.dartExecutor.binaryMessenger) {
             if (isFinishing || isDestroyed) null else this
-        }
+        }.also { it.ahead(this) }
 
         // Браузер рекламы и гадания поднимается заранее и по частям (WebStart.kt).
         MethodChannel(

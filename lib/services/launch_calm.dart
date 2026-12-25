@@ -60,9 +60,22 @@ class LaunchCalm {
   @visibleForTesting
   Stopwatch Function() clock = Stopwatch.new;
 
+  bool _down = false;
+
   void _onPointer(PointerEvent e) {
     if (e is PointerHoverEvent) return;
+    _down = e is! PointerUpEvent && e is! PointerCancelEvent;
     _sinceTouch = clock()..start();
+  }
+
+  /// Короткая передышка: главная видна, палец убран и лента встала. Для
+  /// работы в доли секунды, которую ждать до тихого момента нельзя.
+  Future<void> pause([Duration rest = const Duration(milliseconds: 280)]) async {
+    while (waiting) {
+      final touch = _sinceTouch;
+      if (_sinceHome != null && !_down && (touch == null || touch.elapsed >= rest)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
   }
 
   void _release() {

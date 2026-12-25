@@ -10,12 +10,10 @@ import '../../screens/chest_screen.dart';
 import '../../services/catalog_service.dart';
 import '../../services/chest_service.dart';
 import '../../services/fortune_service.dart';
-import '../../services/launch_calm.dart';
 import '../../services/pair_jar_service.dart';
 import '../../services/pb_data_service.dart';
 import '../../services/plus_service.dart';
 import '../../services/pocketbase_service.dart';
-import '../../services/web_start.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/profile_theme.dart';
 import '../../utils/readable_text.dart';
@@ -124,12 +122,13 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
     });
     _warm?.cancel();
     final uid = PocketBaseService().userId ?? '';
-    if (!_table && !(FortuneService.isOpen(state) && FortuneController.plays(state, uid, DateTime.now()))) return;
-    // Стол готовится, когда главную не листают: браузер и загрузка страницы
-    // занимают главный поток и видеокарту, а запуск и так тяжёлый.
-    _warm = Timer(const Duration(seconds: 5), () async {
-      await LaunchCalm.instance.turn();
-      await WebStart.ready();
+    if (!_table && !(FortuneService.isOpen(state) && FortuneController.plays(state, uid, DateTime.now()))) {
+      unawaited(f.warmNext(null));
+      return;
+    }
+    // Люди заходят и сразу жмут «Погадать»: стол готовится с первого кадра.
+    // Он в своём процессе, и главная от этого не рвётся.
+    _warm = Timer(Duration.zero, () {
       if (!mounted) return;
       unawaited(FortuneController.warm(FortuneHost(
         groupId: widget.groupId,

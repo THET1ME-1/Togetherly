@@ -15,6 +15,17 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- Стол гадания поверх приложения: прозрачное, без своей анимации — его
+         проявляет сама страница, когда готова. -->
+    <style name="TgFortuneTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
     <!--
       Окно правки заметки: прозрачный фон, без анимации и без заголовка —
       выезжает прямо поверх рабочего стола, лончер под ним остаётся виден.

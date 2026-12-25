@@ -31,7 +31,7 @@ class Page:
     """Окно страницы через отладку WebView."""
 
     def __init__(self, port=9336):
-        pid = sh(f"pidof {PKG}").split()[0]
+        pid = sh(f"pidof {PKG}:fortune").split()[0]  # стол живёт в своём процессе
         subprocess.run([ADB, "forward", f"tcp:{port}", f"localabstract:webview_devtools_remote_{pid}"], stdout=subprocess.DEVNULL)
         for _ in range(60):
             pages = [p for p in json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json")) if "/fortune/" in p["url"]]

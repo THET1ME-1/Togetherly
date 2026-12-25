@@ -13,6 +13,7 @@ import '../../debug/perf_ablate.dart';
 import '../../dict_strings.dart' show trKey;
 import '../../services/locale_service.dart';
 import '../../services/centrifugo_service.dart';
+import '../../services/launch_calm.dart';
 import '../../services/fortune_service.dart';
 import '../../services/offline/media_view_cache.dart';
 import '../../services/pb_media_service.dart';
@@ -90,14 +91,8 @@ class FortuneController extends ChangeNotifier {
     _parked?.dispose();
     _parked = this;
     _shown = atTable = _entering = _waiting = false;
-    unawaited(_eval('TG.home()').whenComplete(_park));
+    unawaited(_eval('TG.home()'));
     _parkTimer = Timer(const Duration(minutes: 6), drop);
-  }
-
-  /// Окно под чужим экраном не рисуется. Успели войти снова — не прячем.
-  void _park() {
-    if (_disposed || !_made || !identical(_parked, this)) return;
-    unawaited(_channel.invokeMethod<bool>('park').then((_) {}, onError: (_) {}));
   }
 
   /// Памяти мало или блок гадания с главной ушёл.
@@ -108,7 +103,9 @@ class FortuneController extends ChangeNotifier {
     p?.dispose();
   }
 
-  /// Приготовить стол заранее: на главной стоит блок «Гадание».
+  /// Приготовить стол заранее: на главной стоит блок «Гадание». На Android он
+  /// грузится в своём процессе (`fortune/FortuneDoor.kt`), поэтому сразу, без
+  /// ожидания тихой минуты: главная его не замечает.
   static Future<void> warm(FortuneHost host) async {
     if (!native || _parked != null || _live > 0) return;
     if (PerfAblate.off('fortune')) return;
@@ -116,8 +113,14 @@ class FortuneController extends ChangeNotifier {
     final c = FortuneController(host: host);
     _parked = c;
     c._parkTimer = Timer(const Duration(minutes: 6), drop);
-    await c.start();
-    if (identical(_parked, c) && !c._disposed) await c.prepare();
+    // Страница известна по прошлому ответу: сеть ей не нужна.
+    unawaited(c.start().then((_) {
+      if (identical(_parked, c) && !c._disposed) unawaited(c.prepare());
+    }));
+    final old = await FortuneService.instance.cached(host.groupId);
+    if (!identical(_parked, c) || c._disposed || !FortuneService.isOpen(old)) return;
+    c._open(old!);
+    await c.prepare();
   }
 
   /// Сколько экранов сундука открыто: у них страница своя.
@@ -126,7 +129,7 @@ class FortuneController extends ChangeNotifier {
   static void screenClosed() => _live--;
 
   /// iPhone: окно страницы внутри Flutter ([FortuneLayer]). На Android его
-  /// нет — страница живёт в родном окне поверх Flutter (`FortuneView.kt`):
+  /// нет — страница живёт в родном окне поверх Flutter (`fortune/`):
   /// внутри Flutter она шла в 30 кадров и не получала движений пальца.
   InAppWebViewController? _web;
   static final bool native = defaultTargetPlatform == TargetPlatform.android;
@@ -324,11 +327,11 @@ class FortuneController extends ChangeNotifier {
       return jsonEncode(await handle(a['name'] as String, data, padding));
     });
     try {
+      final url = FortuneService.pageUrl(page!, still: still, lang: lang);
+      unawaited(FortuneService.instance.warmNext(url));
       final ok = await _channel.invokeMethod<bool>('create', {
-        'url': FortuneService.pageUrl(page!, still: still, lang: lang),
+        'url': url,
         'debug': kProfileMode || kDebugMode,
-        // Наготове под главной страница грузится, но не рисуется.
-        'parked': identical(_parked, this),
       });
       if (ok != true && _made) {
         _lost();
@@ -374,7 +377,7 @@ class FortuneController extends ChangeNotifier {
       final shown = _shownWait = Completer<bool>();
       bool? ok;
       try {
-        ok = await _channel.invokeMethod<bool>(now ? 'now' : 'enter', 'TG.on({t:"plus",plus:${host.plus()}})');
+        ok = await _channel.invokeMethod<bool>(now ? 'now' : 'enter', 'globalThis.__hold=0;TG.on({t:"plus",plus:${host.plus()}})');
       } catch (_) {}
       // Страница отвечает «shown», когда сундук уже нарисован на ней.
       if (ok == true) return _whenShown(shown);
@@ -477,6 +480,21 @@ class FortuneController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Стол загрузился под главной: рисует себя впрок, когда палец не на экране,
+  /// а картинки открытий готовит, когда главную оставили в покое.
+  Future<void> _behindHome() async {
+    if (!LaunchCalm.instance.waiting) {
+      unawaited(_channel.invokeMethod<bool>('rehearse').then((_) {}, onError: (_) {}));
+      return;
+    }
+    unawaited(_eval('globalThis.__hold=1'));
+    await LaunchCalm.instance.pause();
+    if (_disposed || !_made || _shown || _entering) return;
+    unawaited(_channel.invokeMethod<bool>('rehearse').then((_) {}, onError: (_) {}));
+    await LaunchCalm.instance.turn();
+    if (!_disposed && _made) unawaited(_eval('globalThis.__hold=0'));
+  }
+
   /// Просьбы страницы.
   Future<dynamic> handle(String name, dynamic d, EdgeInsets padding) async {
     switch (name) {
@@ -497,6 +515,7 @@ class FortuneController extends ChangeNotifier {
       case 'ready':
         _ready = true;
         _broken = false;
+        if (native && !_waiting && !_entering) unawaited(_behindHome());
         if (!(_readyWait?.isCompleted ?? true)) _readyWait!.complete(true);
         // Страница ещё готовит рисунки впрок — усыпляем, когда закончит.
         if (!_waiting) {
