@@ -180,6 +180,10 @@ XtAnchor? xtAnchor(String kind, double x, double y) {
 
 final Map<String, XtAnchor?> _anchors = {};
 
+/// Точки хвои яруса: одни на все игрушки. Каждая игрушка считала их заново по
+/// 3 мс, и главная с нарядной ёлкой теряла на этом кадр (25.12.2026).
+final Map<String, List<List<double>>> _tierPoints = {};
+
 /// Точка (x, y) ёлки, повёрнутой на [yaw], → та же точка хвои при обычном
 /// повороте: место игрушки хранится в обычном повороте, а палец касается
 /// качающейся ёлки. Точка мимо хвои остаётся как есть.
@@ -197,16 +201,21 @@ XtAnchor? _findAnchor(String kind, double x, double y, [double yaw = kXtYaw]) {
   for (var i = 0; i < tiers.length; i++) {
     final t = XtTier(tiers[i]);
     if (!_inside(x, y, _silhouette(t, cam))) continue;
+    final points = _tierPoints['$kind|$i'] ??= [
+      for (var a = 0; a < 96; a++)
+        for (var k = 2; k <= 40; k++) t.p(a / 96 * math.pi * 2, k / 40),
+    ];
     XtAnchor? best;
     var bd = 1e9;
     for (var a = 0; a < 96; a++) {
       final th = a / 96 * math.pi * 2;
       for (var k = 2; k <= 40; k++) {
         final u = k / 40;
-        if (_dot(t.n(th, u), v) < 0) continue;
-        final s = cam.project(t.p(th, u));
+        final s = cam.project(points[a * 39 + k - 2]);
         final d = (s[0] - x) * (s[0] - x) + (s[1] - y) * (s[1] - y);
-        if (d < bd) {
+        // Наклон хвои впятеро дороже расстояния: считается только у точки,
+        // которая ближе прежних.
+        if (d < bd && _dot(t.n(th, u), v) >= 0) {
           bd = d;
           best = XtAnchor(i, th, u);
         }
@@ -222,10 +231,9 @@ XtAnchor? _findAnchor(String kind, double x, double y, [double yaw = kXtYaw]) {
       final th = a / 72 * math.pi * 2;
       for (var k = 12; k <= 40; k += 2) {
         final u = k / 40;
-        if (_dot(t.n(th, u), v) < 0.2) continue;
         final s = cam.project(t.p(th, u));
         final d = (s[0] - x) * (s[0] - x) + (s[1] - y) * (s[1] - y);
-        if (d < bd) {
+        if (d < bd && _dot(t.n(th, u), v) >= 0.2) {
           bd = d;
           best = XtAnchor(i, th, u);
         }

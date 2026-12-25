@@ -25,7 +25,7 @@ void main() {
       for (final f in ['lib/widgets/xmas/tree_draw.dart', 'lib/models/xmas_tree_geometry.dart']) ...File(f).readAsBytesSync(),
     ];
     // Правил рисунок: подними XtTreeArtDisk.version и впиши сюда новую пару.
-    expect((XtTreeArtDisk.version, sha1.convert(src).toString()), (1, '78c3c24dbc131a739d474b2c0ae6785681e464a2'));
+    expect((XtTreeArtDisk.version, sha1.convert(src).toString()), (1, 'c5e9c79cfc7cec2332e4ec156b045c7eec8f54d2'));
   });
 
   test('первый кадр ёлки — не вектором, второй запуск — с диска', () async {

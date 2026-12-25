@@ -100,8 +100,10 @@ class LocalStore {
         debugPrint('LocalStore: кэш только в памяти (нет Keystore/Keychain)');
       } else {
         _factory = databaseFactoryIo;
-        _codec = CacheCipher.codec(key);
         _path = '${folder.path}/$_encryptedFile';
+        // Перенос со старого открытого файла сам расшифровывать не будет.
+        final ready = await CacheCipher.readAhead(_path!, key);
+        _codec = CacheCipher.codec(key, ready: ready);
         await CacheMigration.plainToEncrypted(
           factory: _factory!,
           plainPath: '${folder.path}/$_plainFile',
@@ -109,6 +111,7 @@ class LocalStore {
           codec: _codec!,
         );
         _db = await _open();
+        ready.clear();
         debugPrint('LocalStore: открыт $_path (зашифрован)');
       }
     } catch (e) {

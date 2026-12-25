@@ -194,4 +194,35 @@ void main() {
           reason: 'нечитаемый открытый кэш всё равно уносим с диска');
     });
   });
+
+  test('readAhead расшифровывает в фоне ровно то, что прочитал бы sembast', () async {
+    final key = CacheCipher.generateKey();
+    final path = '${tmp.path}/ahead.db';
+    final store = stringMapStoreFactory.store('col_chat');
+    var db = await databaseFactoryIo.openDatabase(path, codec: CacheCipher.codec(key));
+    await db.transaction((t) async {
+      for (var i = 0; i < 600; i++) {
+        await store.record('r$i').put(t, {'id': 'r$i', 'text': 'сообщение $i ' * 8, 'list': [i, {'k': i}]});
+      }
+    });
+    await store.record('r5').delete(db);
+    final want = {for (final r in await store.find(db)) r.key: r.value};
+    await db.close();
+
+    final ready = await CacheCipher.readAhead(path, key);
+    expect(ready.length, greaterThan(590));
+    db = await databaseFactoryIo.openDatabase(path, codec: CacheCipher.codec(key, ready: ready));
+    expect(ready, isEmpty, reason: 'каждая строка пришла готовой');
+    expect({for (final r in await store.find(db)) r.key: r.value}, want);
+    // Готовая запись — обычная: правится и сохраняется.
+    await store.record('r7').update(db, {'text': 'новое'});
+    await db.close();
+    db = await databaseFactoryIo.openDatabase(path, codec: CacheCipher.codec(key));
+    expect((await store.record('r7').get(db))!['text'], 'новое');
+    await db.close();
+
+    // Чужой ключ и пропавший файл — пусто, дальше разбирается sembast.
+    expect(await CacheCipher.readAhead(path, CacheCipher.generateKey()), isEmpty);
+    expect(await CacheCipher.readAhead('$path.нет', key), isEmpty);
+  });
 }

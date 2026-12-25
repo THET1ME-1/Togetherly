@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -45,11 +47,49 @@ class CacheCipher {
     );
   }
 
-  /// Кодек sembast для этого ключа.
-  static SembastCodec codec(Uint8List key) => SembastCodec(
+  /// Кодек sembast для этого ключа. [ready] — строки, расшифрованные заранее
+  /// ([readAhead]): каждая отдаётся один раз и забывается.
+  static SembastCodec codec(Uint8List key, {Map<String, Object?>? ready}) => SembastCodec(
         signature: _signature(key),
-        codec: _AesGcmCodec(key),
+        codec: _AesGcmCodec(key, ready),
       );
+
+  /// Меньше этого файл проще расшифровать на месте, чем заводить потоки.
+  static const int _aheadFrom = 48 * 1024;
+
+  /// Расшифровать файл базы в фоновых потоках: строка файла → запись.
+  ///
+  /// sembast при открытии расшифровывает всё подряд в главном потоке, и чем
+  /// длиннее история пары, тем дольше запуск стоял на заставке: 74 мс у
+  /// владельца сразу после установки (25.12.2026). Нечитаемая строка сюда не
+  /// попадает, её встретит и разберёт сам sembast.
+  static Future<Map<String, Object?>> readAhead(String path, Uint8List key) async {
+    try {
+      final size = await File(path).length();
+      if (size < _aheadFrom) return {};
+      final parts = size < 512 * 1024 ? 2 : 3;
+      final done = await Future.wait([
+        for (var i = 0; i < parts; i++) Isolate.run(() => _readPart(path, key, i, parts)),
+      ]);
+      return {for (final part in done) ...part};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Map<String, Object?> _readPart(String path, Uint8List key, int part, int parts) {
+    final lines = File(path).readAsLinesSync();
+    final decoder = _AesGcmDecoder(key, null);
+    final out = <String, Object?>{};
+    for (var i = lines.length * part ~/ parts; i < lines.length * (part + 1) ~/ parts; i++) {
+      final line = lines[i];
+      if (line.isEmpty || line.startsWith('{')) continue;
+      try {
+        out[line] = decoder.convert(line);
+      } catch (_) {}
+    }
+    return out;
+  }
 
   /// Отпечаток ключа для подписи базы: по нему нельзя восстановить ключ, но
   /// подмена ключа ловится на открытии.
@@ -63,9 +103,9 @@ class CacheCipher {
 }
 
 class _AesGcmCodec extends Codec<Object?, String> {
-  _AesGcmCodec(Uint8List key)
+  _AesGcmCodec(Uint8List key, Map<String, Object?>? ready)
       : encoder = _AesGcmEncoder(key),
-        decoder = _AesGcmDecoder(key);
+        decoder = _AesGcmDecoder(key, ready);
 
   @override
   final Converter<Object?, String> encoder;
@@ -104,12 +144,18 @@ class _AesGcmEncoder extends Converter<Object?, String> {
 }
 
 class _AesGcmDecoder extends Converter<String, Object?> {
-  _AesGcmDecoder(Uint8List key) : _key = SecretKeyData(key);
+  _AesGcmDecoder(Uint8List key, this._ready) : _key = SecretKeyData(key);
 
   final SecretKeyData _key;
+  final Map<String, Object?>? _ready;
 
   @override
   Object? convert(String input) {
+    final ready = _ready;
+    if (ready != null && ready.isNotEmpty) {
+      final hit = ready.remove(input);
+      if (hit != null) return hit;
+    }
     final all = base64.decode(input);
     if (all.length <= CacheCipher._ivLength + _tagLength) {
       throw const FormatException('строка кэша короче nonce и тега');
