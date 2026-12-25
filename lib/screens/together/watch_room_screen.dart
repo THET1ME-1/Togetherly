@@ -20,6 +20,7 @@ import '../../services/locale_service.dart';
 import '../../services/pocketbase_service.dart';
 import '../../models/reels_source.dart';
 import '../../services/reels/reels_feed.dart';
+import '../../services/pb_data_service.dart';
 import '../../services/plus_service.dart';
 import '../../services/reels/reel_save.dart';
 import '../../services/reels/reels_invite.dart';
@@ -881,17 +882,39 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
         return null;
       },
     );
-    // Фильм кончился: что предложить дальше из «Что посмотрим».
+    // Фильм кончился: воспоминание эта сборка сохранять умеет.
+    c.addJavaScriptHandler(handlerName: 'watchFinished', callback: (_) => {'save': true});
+    // Очередь пары: `get` — весь список, иначе одна правка (`queue.js`).
     c.addJavaScriptHandler(
-      handlerName: 'watchFinished',
+      handlerName: 'watchQueue',
       callback: (args) async {
         final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
-        final all = await WatchHistoryService.all(widget.pairId) ?? const <WatchEntry>[];
-        final next = nextPlanned(all, after: '${info['url'] ?? ''}');
-        return {
-          'save': true,
-          if (next != null) 'next': {'url': next.url, 'title': next.label},
-        };
+        if (info['get'] == true) {
+          final items = await WatchHistoryService.queue(widget.pairId);
+          return [
+            for (final e in items ?? const <WatchEntry>[])
+              {'url': e.url, 'title': e.title, 'thumb': e.thumb, 'ord': e.ord, 'at': e.resumeAt},
+          ];
+        }
+        final url = '${info['url'] ?? ''}';
+        if (info['drop'] == true) return WatchHistoryService.unplan(widget.pairId, url);
+        return WatchHistoryService.plan(
+          groupId: widget.pairId,
+          url: url,
+          title: '${info['title'] ?? ''}',
+          thumb: '${info['thumb'] ?? ''}',
+          ord: num.tryParse('${info['ord'] ?? ''}')?.toDouble(),
+        );
+      },
+    );
+    // Название и обложка ролика по ссылке: страница сама их не достанет.
+    c.addJavaScriptHandler(
+      handlerName: 'watchCard',
+      callback: (args) async {
+        final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
+        final card = await PbDataService().linkPreview('${info['url'] ?? ''}');
+        final image = '${card?['image'] ?? ''}';
+        return {'title': '${card?['title'] ?? ''}'.trim(), 'thumb': image.startsWith('https://') ? image : ''};
       },
     );
     // «Сохранить в воспоминания» (TOG-128).

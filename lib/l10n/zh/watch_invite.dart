@@ -24,4 +24,8 @@ const Map<String, String> watchInviteZh = {
   'wl.together': '一起看过',
   'wl.playFilm': '播放',
   'wl.pauseFilm': '暂停',
+  'wl.linkHint': '可以一次粘贴多个',
+  'wl.all': '调整顺序',
+  'wl.playAll': '按顺序播放',
+  'wl.empty': '多加几个链接，视频会依次播放',
 };

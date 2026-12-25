@@ -23,6 +23,10 @@ class WatchEntry {
   /// Лежит в списке «Что посмотрим» (TOG-126), ещё не смотрели.
   final bool planned;
 
+  /// Место в очереди: меньше — раньше. По умолчанию время добавления в
+  /// секундах, поэтому новые встают в конец.
+  final double ord;
+
   /// Когда последний раз трогали запись.
   final DateTime? updated;
 
@@ -35,6 +39,7 @@ class WatchEntry {
     required this.seconds,
     this.length = 0,
     this.planned = false,
+    this.ord = 0,
     this.updated,
   });
 
@@ -47,7 +52,22 @@ class WatchEntry {
         seconds: ((r.data['seconds'] ?? 0) as num).round(),
         length: ((r.data['length'] ?? 0) as num).round(),
         planned: r.data['planned'] == true,
+        ord: ((r.data['ord'] ?? 0) as num).toDouble(),
         updated: DateTime.tryParse('${r.data['updated'] ?? ''}'),
+      );
+
+  /// Та же запись на другом месте очереди.
+  WatchEntry at(double ord) => WatchEntry(
+        id: id,
+        url: url,
+        kind: kind,
+        title: title,
+        thumb: thumb,
+        seconds: seconds,
+        length: length,
+        planned: planned,
+        ord: ord,
+        updated: updated,
       );
 
   /// С какой секунды продолжить. Первая минута и титры не в счёт: оттуда
@@ -72,9 +92,19 @@ class WatchEntry {
   }
 }
 
-/// Следующий из «Что посмотрим»: кто дольше всех ждёт в списке.
-WatchEntry? nextPlanned(List<WatchEntry> all, {String after = ''}) =>
-    all.where((e) => e.planned && e.url != after).lastOrNull;
+/// Очередь по порядку. При равном месте решает адрес, как на странице
+/// комнаты (`queue.js`): у обоих порядок обязан совпасть.
+List<WatchEntry> queueOf(Iterable<WatchEntry> all) => all.where((e) => e.planned).toList()
+  ..sort((a, b) => a.ord != b.ord ? a.ord.compareTo(b.ord) : a.url.compareTo(b.url));
+
+/// Место строки, которую ставят на [to] в очереди [rest] (уже без неё):
+/// меняется одно число, остальные строки не переписываются.
+double ordAt(List<WatchEntry> rest, int to) {
+  if (rest.isEmpty) return DateTime.now().millisecondsSinceEpoch / 1000;
+  if (to <= 0) return rest.first.ord - 1;
+  if (to >= rest.length) return rest.last.ord + 1;
+  return (rest[to - 1].ord + rest[to].ord) / 2;
+}
 
 /// Недосмотренное, что стоит предложить: последнее за две недели.
 WatchEntry? resumable(List<WatchEntry> all, DateTime now) => all
@@ -111,8 +141,61 @@ class WatchHistoryService {
   }
 
   /// Положить ролик в «Что посмотрим». Место, где остановились, не теряем.
-  static Future<bool> plan({required String groupId, required String url, String title = '', String thumb = ''}) =>
-      _put(groupId, url, {'planned': true}, title: title, thumb: thumb);
+  static Future<bool> plan({
+    required String groupId,
+    required String url,
+    String title = '',
+    String thumb = '',
+    double? ord,
+  }) =>
+      _put(groupId, url, {
+        'planned': true,
+        'ord': ord ?? DateTime.now().millisecondsSinceEpoch / 1000,
+      }, title: title, thumb: thumb);
+
+  /// Очередь пары по порядку; null — сервер не ответил.
+  static Future<List<WatchEntry>?> queue(String groupId) async {
+    if (groupId.isEmpty) return const [];
+    try {
+      final res = await _pb.collection(_col).getList(
+            page: 1,
+            perPage: 100,
+            filter: _pb.filter('group_id = {:g} && planned = true', {'g': groupId}),
+          );
+      return queueOf(res.items.map(WatchEntry.fromRecord));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Переставить строку очереди.
+  static Future<bool> reorder(String id, double ord) async {
+    try {
+      await _pb.collection(_col).update(id, body: {'ord': ord});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Убрать из очереди. Начатый ролик остаётся в «Недавних» с местом
+  /// остановки, а не начатый стирается: смотреть там нечего.
+  static Future<bool> unplan(String groupId, String url) async {
+    try {
+      final found = await _pb.collection(_col).getList(
+            page: 1,
+            perPage: 1,
+            filter: _pb.filter('group_id = {:g} && url = {:u}', {'g': groupId, 'u': url}),
+          );
+      final row = found.items.firstOrNull;
+      if (row == null) return true;
+      if (WatchEntry.fromRecord(row).seconds == 0) return await remove(row.id);
+      await _pb.collection(_col).update(row.id, body: {'planned': false});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Докуда досмотрели; [done] — фильм кончился. Начатое из списка уходит.
   static Future<bool> saveProgress({

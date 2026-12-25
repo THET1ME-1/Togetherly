@@ -42,10 +42,34 @@ void main() {
     expect(resumable([entry('old', seconds: 600, updated: DateTime(2026, 12, 1))], now), isNull);
   });
 
-  test('дальше идёт тот, кто дольше ждёт, и не тот, что кончился', () {
-    final all = [entry('new', planned: true), entry('seen'), entry('mid', planned: true), entry('old', planned: true)];
-    expect(nextPlanned(all)?.id, 'old');
-    expect(nextPlanned(all, after: 'https://youtu.be/old')?.id, 'mid');
-    expect(nextPlanned([entry('seen')]), isNull);
+  WatchEntry q(String id, double ord) =>
+      WatchEntry(id: id, url: id, kind: '', title: id, thumb: '', seconds: 0, planned: true, ord: ord);
+  String order(List<WatchEntry> all) => queueOf(all).map((e) => e.id).join();
+
+  test('очередь идёт по месту, при равном — одинаково у обоих', () {
+    expect(order([q('c', 3), q('a', 1), entry('seen'), q('b', 2)]), 'abc');
+    expect(order([q('b', 1), q('a', 1)]), order([q('a', 1), q('b', 1)]));
+  });
+
+  test('перестановка меняет одно число', () {
+    final all = [q('a', 1), q('b', 2), q('c', 3)];
+    String moved(String id, int to) {
+      final rest = all.where((e) => e.id != id).toList();
+      return order([...rest, q(id, ordAt(rest, to))]);
+    }
+
+    expect(moved('c', 0), 'cab');
+    expect(moved('a', 2), 'bca');
+    expect(moved('a', 1), 'bac');
+  });
+
+  test('двадцать перестановок в одно место порядок не путают', () {
+    var all = [q('a', 1798214512), q('b', 1798214513), q('c', 1798214514)];
+    for (var i = 0; i < 20; i++) {
+      final last = all.last;
+      final rest = all.sublist(0, 2);
+      all = queueOf([...rest, q(last.id, ordAt(rest, 1))]);
+      expect(all[1].id, last.id, reason: 'шаг $i');
+    }
   });
 }

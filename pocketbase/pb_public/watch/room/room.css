@@ -1101,3 +1101,56 @@
 .finish__both { display: grid; gap: 8px; }
 .finish__both small { font: 600 13px/1.3 'Onest'; color: var(--ink-soft); }
 .finish__both .finish__moods { flex-wrap: wrap; gap: 8px 16px; font-size: 15px; }
+
+/* ── очередь ─────────────────────────────────────────────────────────────── */
+.side__head { align-items: center; }
+.tabs { display: flex; gap: 4px; margin-left: -10px; min-width: 0; }
+.tab {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px;
+  background: none; color: var(--ink-soft);
+  font: 700 14.5px 'Onest', sans-serif; white-space: nowrap;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.tab[aria-selected="true"] { background: var(--accent-soft); color: var(--ink); }
+.tab b { font: 700 12.5px 'Onest', sans-serif; font-variant-numeric: tabular-nums; color: var(--accent-deep); }
+.tab:focus-visible { outline: 3px solid var(--accent-deep); outline-offset: -2px; }
+
+.queue, .queue-add { display: none; }
+.room-body.queue-tab:not(.cinema) .chat,
+.room-body.queue-tab:not(.cinema) .composer { display: none; }
+.room-body.queue-tab:not(.cinema) .queue {
+  display: flex; flex-direction: column; gap: 4px;
+  flex: 1; min-height: 0; margin: 0; padding: 4px 8px 12px;
+  overflow-y: auto; list-style: none; overscroll-behavior: contain;
+}
+.room-body.queue-tab:not(.cinema):not(.chat-off) .queue-add { grid-area: composer; display: flex; gap: 8px; min-width: 0; }
+.queue:empty::before {
+  content: attr(data-empty); margin: auto; max-width: 24ch;
+  text-align: center; font-size: 13.5px; line-height: 1.4; color: var(--ink-soft); text-wrap: balance;
+}
+.q {
+  position: relative; flex: none;
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center;
+  min-height: 56px; border-radius: 16px;
+  transition: transform .18s cubic-bezier(.2, 0, 0, 1);
+}
+.q button { border: 0; background: none; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.q__grip, .q__drop { display: grid; place-items: center; height: 52px; padding: 0; color: var(--ink-soft) !important; }
+/* Палец на ручке двигает строку, а не список. */
+.q__grip { touch-action: none; cursor: grab !important; }
+.q__play { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 0; text-align: left; }
+.q__pic { position: relative; display: grid; place-items: center; height: 42px; border-radius: 10px; overflow: hidden; background: var(--card); color: var(--ink-soft); }
+.q__pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.q__play b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font: 600 14px/1.3 'Onest', sans-serif; }
+.q--up { z-index: 2; background: var(--card); transition: none; }
+.q button:focus-visible { outline: 3px solid var(--accent-deep); outline-offset: -3px; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .q { transition: none; } }
+@media (max-width: 900px), (max-aspect-ratio: 3 / 4) {
+  .queue-add { padding-bottom: env(safe-area-inset-bottom); position: relative; z-index: 2; }
+  .queue-add .input { font-size: 16px; }
+}
+#upNext { z-index: 44; }
+#upNext span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Чату на телефоне хватает трети экрана, а список чем выше, тем удобнее. */
+.room-body.queue-tab:not(.cinema):not(.typing) .side { max-height: none; }

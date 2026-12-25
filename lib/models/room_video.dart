@@ -61,3 +61,9 @@ String roomVideoLink(String raw) {
   final url = found.toLowerCase().startsWith('http') ? found : 'https://$found';
   return isRoomVideo(url) ? url : '';
 }
+
+/// Все ссылки на ролики из вставленного текста, без повторов, по порядку.
+List<String> roomVideoLinks(String raw) => {
+      for (final part in raw.split(RegExp(r'\s+|(?=https?://)', caseSensitive: false)))
+        if (roomVideoLink(part) case final url when url.isNotEmpty) url,
+    }.toList();

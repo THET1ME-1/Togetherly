@@ -198,10 +198,15 @@ const SHOT = '/tmp/claude-1000/s/801153113000/scratchpad/';
     for (const p of [a, b]) {
       await long(p);
       await p.evaluate(() => {
-        window.__reply.watchFinished = { save: true, next: { url: 'https://togetherly.day/watch/tests/clip60.mp4?n=2.mp4', title: 'Вторая серия' } };
+        window.__reply.watchFinished = { save: true };
         window.__reply.watchSave = { ok: true };
       });
     }
+    await a.click('#tabQueue');
+    await a.fill('#queueLink', 'https://togetherly.day/watch/tests/clip60.mp4?n=2.mp4');
+    await a.click('#queueAdd');
+    await a.click('#tabChat');
+    await b.waitForTimeout(600);
     await Promise.all([end(a), end(b)]);
     await a.waitForSelector('#finish:not([hidden])', { timeout: 4000 });
     await b.waitForSelector('#finish:not([hidden])', { timeout: 4000 });
@@ -217,7 +222,7 @@ const SHOT = '/tmp/claude-1000/s/801153113000/scratchpad/';
     await b.click('#react');
     await b.click('[data-react="tu_laugh"]');
     await b.click('#react');
-    await a.waitForTimeout(700);
+    await a.waitForTimeout(4100);
     await Promise.all([end(a), end(b)]);
     await a.waitForSelector('#finishBoth:not([hidden])', { timeout: 4000 });
     check('смеялись оба — место названо обоим', /\d:\d\d/.test(await a.textContent('#finishBothRow')) && await seen(b, '#finishBothRow'));

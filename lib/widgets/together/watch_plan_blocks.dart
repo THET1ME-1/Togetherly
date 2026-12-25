@@ -179,9 +179,10 @@ class WatchPlanStrip extends StatelessWidget {
       );
 }
 
-/// Лист «Ссылка на видео». Возвращает ссылку, которую комната играет.
-Future<String?> showAddToPlanSheet(BuildContext context) =>
-    showAppSheet<String>(context, builder: (_) => const _AddToPlanSheet());
+/// Лист «Ссылка на видео». Возвращает ссылки, которые комната играет: их
+/// можно вставить сразу несколько.
+Future<List<String>?> showAddToPlanSheet(BuildContext context) =>
+    showAppSheet<List<String>>(context, builder: (_) => const _AddToPlanSheet());
 
 class _AddToPlanSheet extends StatefulWidget {
   const _AddToPlanSheet();
@@ -201,12 +202,12 @@ class _AddToPlanSheetState extends State<_AddToPlanSheet> {
   }
 
   void _submit() {
-    final url = roomVideoLink(_link.text);
-    if (url.isEmpty) {
+    final urls = roomVideoLinks(_link.text);
+    if (urls.isEmpty) {
       setState(() => _bad = true);
       return;
     }
-    Navigator.of(context).pop(url);
+    Navigator.of(context).pop(urls);
   }
 
   @override
@@ -224,14 +225,15 @@ class _AddToPlanSheetState extends State<_AddToPlanSheet> {
           key: const ValueKey('watch-plan-link'),
           controller: _link,
           autofocus: true,
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _submit(),
+          keyboardType: TextInputType.multiline,
+          minLines: 1,
+          maxLines: 5,
           onChanged: (_) {
             if (_bad) setState(() => _bad = false);
           },
           decoration: InputDecoration(
             labelText: trKey('wl.link'),
+            helperText: trKey('wl.linkHint'),
             errorText: _bad ? trKey('wl.bad') : null,
             errorMaxLines: 2,
             filled: true,

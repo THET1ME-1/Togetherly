@@ -17,7 +17,7 @@ window.RoomFinish = (() => {
 
   /** [room]: `time()`, `length()`, `playing()`, `lead()`, `url()`, `title()`,
    *  `together()` — партнёр был в комнате, `app(name, data)` — мост,
-   *  `top()`, `shared()`, `words()` — реакции, `play(url)`, `send(type, data)`. */
+   *  `next()` — первый в очереди, `top()`, `shared()`, `words()` — реакции, `play(url)`, `send(type, data)`. */
   return function create(room) {
     const $ = (sel) => document.querySelector(sel);
     let told = -1;
@@ -36,13 +36,14 @@ window.RoomFinish = (() => {
 
     const hide = () => { $('#finish').hidden = true; };
 
+    /** true — карточка встала, следующий ролик ждёт решения в ней. */
     async function show() {
       tell(true);
-      if (room.length() < LONG || !room.together()) return;
+      if (room.length() < LONG || !room.together()) return false;
       const reply = await room.app('watchFinished', { url: room.url() });
       // Приложение без этого пункта молчит; в браузере сохранять некуда.
       const can = !!reply && reply.save === true;
-      next = reply && reply.next && reply.next.url ? reply.next : null;
+      next = room.next();
       const top = room.top();
       $('#finishMoods').innerHTML = top.map((m) => `<span><img src="react/${m.id}.webp" alt="" width="40" height="40"> ${m.n}</span>`).join('');
       $('#finishMoods').hidden = !top.length;
@@ -50,11 +51,12 @@ window.RoomFinish = (() => {
       $('#finishBoth').hidden = !both.length;
       $('#finishBothRow').innerHTML = both.map((m) => `<span><img src="react/${m.id}.webp" alt="" width="32" height="32"> ${clock(m.at)}</span>`).join('');
       // Показать нечего (браузер, прежняя сборка, ни одной реакции) — не мешаем.
-      if (!top.length && !can && !next) return;
+      if (!top.length && !can && !next) return false;
       $('#finishSave').hidden = !can || saved;
       $('#finishNext').hidden = !next;
       if (next) $('#finishNextName').textContent = next.title || next.url;
       $('#finish').hidden = false;
+      return true;
     }
 
     async function save() {
@@ -76,12 +78,12 @@ window.RoomFinish = (() => {
       document.addEventListener('visibilitychange', () => { if (document.hidden) tell(false); });
       $('#finishClose').addEventListener('click', hide);
       $('#finishSave').addEventListener('click', save);
-      $('#finishNext').addEventListener('click', () => { const n = next; hide(); if (n) room.play(n.url); });
+      $('#finishNext').addEventListener('click', () => { const n = next; hide(); if (n) room.play(n); });
     }
 
     return {
       mount,
-      ended: () => { void show(); },
+      ended: () => show(),
       paused: () => { if (room.lead() || !room.together()) tell(false); },
       kept,
       hide,

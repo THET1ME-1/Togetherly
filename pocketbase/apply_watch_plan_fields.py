@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Заводит в `watch_history` поля `planned` и `length` (TOG-126): список «Что
-посмотрим» и длина фильма, по которой видно, досмотрели ли его.
+"""Заводит в `watch_history` поля `planned`, `length` и `ord` (TOG-126): список
+«Что посмотрим», длина фильма, по которой видно, досмотрели ли его, и место в
+очереди.
 
 Правила коллекции не меняются. Перед правкой схема пишется в
 /opt/pb_backups. Идемпотентно. Выпущенные сборки полей не знают: положенное в
@@ -17,7 +18,8 @@ import time
 from apply_gift_hidden_field import BACKUP_DIR, PB_EMAIL, PB_PW, api
 
 COLLECTION = "watch_history"
-FIELDS = ({"name": "planned", "type": "bool"}, {"name": "length", "type": "number"})
+FIELDS = ({"name": "planned", "type": "bool"}, {"name": "length", "type": "number"},
+          {"name": "ord", "type": "number"})
 
 
 def main():

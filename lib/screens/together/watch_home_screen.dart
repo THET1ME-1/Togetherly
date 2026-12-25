@@ -29,6 +29,7 @@ import '../dates/date_form_screen.dart';
 import '../../widgets/together/watch_plan_blocks.dart';
 import 'together_launcher.dart';
 import 'watch_player_screen.dart';
+import 'watch_queue_screen.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/storage_image.dart';
 import '../../widgets/together/watch_home_blocks.dart';
@@ -390,10 +391,13 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
   }
 
   Future<void> _loadRecent() async {
-    final all = await WatchHistoryService.all(widget.pairData.pairId);
+    final (all, queue) = await (
+      WatchHistoryService.all(widget.pairData.pairId),
+      WatchHistoryService.queue(widget.pairData.pairId),
+    ).wait;
     if (!mounted || all == null) return;
     setState(() {
-      _planned = all.where((e) => e.planned).toList();
+      _planned = queue ?? queueOf(all);
       _resume = resumable(all, DateTime.now());
       _recent = all.where((e) => !e.planned).take(12).toList();
     });
@@ -404,20 +408,20 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
       );
 
   Future<void> _addToPlan() async {
-    final url = await showAddToPlanSheet(context);
-    if (url == null || !mounted) return;
-    // Название и обложку спрашиваем у страницы ролика; не ответила — в списке
-    // встанет имя площадки.
-    final card = await PbDataService().linkPreview(url);
-    final image = '${card?['image'] ?? ''}';
-    final ok = await WatchHistoryService.plan(
-      groupId: widget.pairData.pairId,
-      url: url,
-      title: '${card?['title'] ?? ''}'.trim(),
-      thumb: roomVideoThumb(url).isNotEmpty ? roomVideoThumb(url) : (image.startsWith('https://') ? image : ''),
+    final added = await addLinksToQueue(context, widget.pairData.pairId);
+    if (added && mounted) await _loadRecent();
+  }
+
+  /// Вся очередь списком: порядок, добавление, «Включить по порядку».
+  Future<void> _openQueue() async {
+    final play = await Navigator.of(context).push<WatchEntry>(
+      MaterialPageRoute<WatchEntry>(
+        settings: const RouteSettings(name: '/watch_queue'),
+        builder: (_) => WatchQueueScreen(theme: widget.theme, groupId: widget.pairData.pairId),
+      ),
     );
     if (!mounted) return;
-    _say(ok ? 'wl.added' : 'wl.failed');
+    if (play != null) await _openAgain(play);
     await _loadRecent();
   }
 
@@ -445,7 +449,7 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
           ),
         );
       case PlanAction.remove:
-        final ok = await WatchHistoryService.remove(entry.id);
+        final ok = await WatchHistoryService.unplan(widget.pairData.pairId, entry.url);
         if (!mounted) return;
         if (!ok) _say('wl.failed');
         await _loadRecent();
@@ -598,7 +602,18 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
           const SizedBox(height: 8),
           _bento(s),
           const SizedBox(height: 10),
-          WatchSectionHeader(title: trKey('wl.plan'), count: _planned.length),
+          Row(
+            children: [
+              Expanded(child: WatchSectionHeader(title: trKey('wl.plan'), count: _planned.length)),
+              if (_planned.length > 1)
+                TextButton.icon(
+                  key: const ValueKey('watch-queue-open'),
+                  onPressed: _openQueue,
+                  icon: const Icon(Icons.swap_vert_rounded, size: 20),
+                  label: Text(trKey('wl.all')),
+                ),
+            ],
+          ),
           WatchPlanStrip(items: _planned, onAdd: _addToPlan, onTap: _tapPlanned),
           const SizedBox(height: 10),
           WatchSectionHeader(title: s.watchOurVideos, count: _videos.length),

@@ -48,6 +48,14 @@ void main() {
     expect(roomVideoLink('кино'), isEmpty);
   });
 
+  test('несколько ссылок разом: без повторов и мусора, слипшиеся делятся', () {
+    expect(
+      roomVideoLinks('https://youtu.be/dQw4w9WgXcQ\nhttps://vk.com/video-1_2 ещё https://ozon.ru/p/1 youtu.be/abcdefg'
+          ' https://youtu.be/dQw4w9WgXcQhttps://rutube.ru/video/0a1b/'),
+      ['https://youtu.be/dQw4w9WgXcQ', 'https://vk.com/video-1_2', 'https://youtu.be/abcdefg', 'https://rutube.ru/video/0a1b/'],
+    );
+  });
+
   test('обложка и подпись площадки', () {
     expect(roomVideoThumb('https://youtu.be/dQw4w9WgXcQ'), 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
     expect(roomVideoThumb('https://vk.com/video-1_2'), isEmpty);

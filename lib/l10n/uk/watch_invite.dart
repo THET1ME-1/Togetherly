@@ -24,4 +24,8 @@ const Map<String, String> watchInviteUk = {
   'wl.together': 'Дивилися разом',
   'wl.playFilm': 'Відтворити',
   'wl.pauseFilm': 'Пауза',
+  'wl.linkHint': 'Можна одразу кілька',
+  'wl.all': 'Порядок',
+  'wl.playAll': 'Увімкнути по черзі',
+  'wl.empty': 'Накидайте посилань, і відео підуть одне за одним',
 };

@@ -28,4 +28,8 @@ const Map<String, Map<String, String>> watchInviteStrings = {
   'wl.together': {'ru': 'Смотрели вместе', 'en': 'Watched together', 'pt': 'Assistimos juntos', 'it': 'Visto insieme', 'es': 'Lo vimos juntos', 'fr': 'Regardé ensemble', 'de': 'Zusammen geschaut'},
   'wl.playFilm': {'ru': 'Играть', 'en': 'Play', 'pt': 'Reproduzir', 'it': 'Riproduci', 'es': 'Reproducir', 'fr': 'Lecture', 'de': 'Abspielen'},
   'wl.pauseFilm': {'ru': 'Пауза', 'en': 'Pause', 'pt': 'Pausar', 'it': 'Pausa', 'es': 'Pausa', 'fr': 'Pause', 'de': 'Pause'},
+  'wl.linkHint': {'ru': 'Можно сразу несколько', 'en': 'Several at once is fine', 'pt': 'Pode colar vários de uma vez', 'it': 'Anche più di uno insieme', 'es': 'Pueden ser varios a la vez', 'fr': 'Plusieurs à la fois, c’est possible', 'de': 'Auch mehrere auf einmal'},
+  'wl.all': {'ru': 'Порядок', 'en': 'Reorder', 'pt': 'Ordem', 'it': 'Ordine', 'es': 'Orden', 'fr': 'Ordre', 'de': 'Reihenfolge'},
+  'wl.playAll': {'ru': 'Включить по порядку', 'en': 'Play in order', 'pt': 'Tocar em ordem', 'it': 'Riproduci in ordine', 'es': 'Reproducir en orden', 'fr': 'Lire dans l’ordre', 'de': 'Der Reihe nach abspielen'},
+  'wl.empty': {'ru': 'Накидайте ссылок, и видео пойдут одно за другим', 'en': 'Drop in some links and they’ll play one after another', 'pt': 'Colem links e os vídeos tocam em sequência', 'it': 'Aggiungete dei link e i video partiranno in fila', 'es': 'Añadid enlaces y los vídeos irán uno tras otro', 'fr': 'Ajoutez des liens, les vidéos s’enchaîneront', 'de': 'Fügt Links hinzu, die Videos laufen nacheinander'},
 };

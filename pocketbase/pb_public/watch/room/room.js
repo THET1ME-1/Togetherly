@@ -286,7 +286,7 @@
     // Загрузка: `waiting` — кадров не хватает, `playing` — пошло дальше.
     v.addEventListener('waiting', () => { if (!v.paused) waiting.mine(true); });
     ['playing', 'pause', 'ended', 'error'].forEach((ev) => v.addEventListener(ev, () => waiting.mine(false)));
-    v.addEventListener('ended', () => finish.ended());
+    v.addEventListener('ended', () => { void ended(); });
     v.addEventListener('pause', () => finish.paused());
     // Конец файла браузер тоже объявляет паузой. Своей волей её никто не
     // нажимал, а партнёр, получив её, улетал в конец фильма.
@@ -366,6 +366,7 @@
   function mountPlayer(src, url) {
     waiting.reset();
     finish.reset();
+    upNext.stop();
     react.reset();
     if (src.kind === 'yadisk') {
       state.kind = 'yadisk';
@@ -431,7 +432,7 @@
             },
             onStateChange: (e) => {
               waiting.mine(e.data === YT.PlayerState.BUFFERING);
-              if (e.data === YT.PlayerState.ENDED) finish.ended();
+              if (e.data === YT.PlayerState.ENDED) void ended();
               if (e.data === YT.PlayerState.PAUSED) finish.paused();
               if (state.applying) return;
               if (e.data === YT.PlayerState.PLAYING) { leadHere(); send('play', ytTime()); }
@@ -657,7 +658,8 @@
     shared: () => react.shared(),
     words: () => react.words(),
     app: askApp,
-    play: (url) => applySource(url),
+    play: (item) => queue.play(item),
+    next: () => queue.first(),
     send: (type) => send(type, 0),
     note: (text) => note(text),
   });
@@ -686,6 +688,60 @@
     if (on === playingTold) return;
     playingTold = on;
     askApp('watchPlaying', { on: on });
+  }
+
+  // ── очередь ──────────────────────────────────────────────────────────────
+
+  const queue = RoomQueue({
+    playable: (raw) => (parseSource(raw) ? cleanLink(raw) : ''),
+    thumb: (url) => { const s = parseSource(url); return s && s.kind === 'youtube' ? 'https://img.youtube.com/vi/' + s.id + '/hqdefault.jpg' : ''; },
+    app: askApp,
+    send: (op) => send('queue', 0, { op: op }),
+    note: (text) => note(text),
+    play: (item) => { upNext.stop(); startAt = item.at || 0; applyWanted(item.url); },
+  });
+
+  /** Ролик кончился: следующий включается сам, если не отменить. Включает
+   *  ведущий, а второй страхует через три секунды — вдруг тот вышел. */
+  const NEXT_SHORT = 5;           // после обычного ролика, секунд
+  const NEXT_LONG = 20;           // когда на экране «Досмотрели»: есть что нажать
+  const upNext = {
+    timer: 0,
+    stop() {
+      clearInterval(upNext.timer);
+      $('#upNext').hidden = true;
+      $('#finishNextSmall').textContent = RoomWords.t('nextUp');
+    },
+    /** [card] — счёт идёт внутри карточки «Досмотрели», второй плашки нет. */
+    start(seconds, card) {
+      upNext.stop();
+      const item = queue.first();
+      if (!item) return;
+      const was = state.url;
+      let left = seconds + (state.lead ? 0 : 3);
+      const tick = () => {
+        // Очередь переставили или ролик уже сменили — счёт больше не о том.
+        const now = queue.first();
+        if (!now || state.url !== was) { upNext.stop(); return; }
+        const n = Math.max(0, left - (state.lead ? 0 : 3));
+        if (card) $('#finishNextSmall').textContent = RoomWords.t('nextSoon', { n: n });
+        else $('#upNextText').textContent = RoomWords.t('nextIn', { n: n, title: now.title || now.url });
+        if (left <= 0) { finish.hide(); queue.play(now); return; }
+        left -= 1;
+      };
+      $('#upNext').hidden = !!card;
+      tick();
+      upNext.timer = setInterval(tick, 1000);
+    },
+  };
+
+  let endedAt = 0;
+  /** Площадки говорят о конце по два раза подряд — считаем один. */
+  async function ended() {
+    if (Date.now() - endedAt < 4000) return;
+    endedAt = Date.now();
+    const card = await finish.ended();
+    upNext.start(card ? NEXT_LONG : NEXT_SHORT, card);
   }
 
   /** Точка у «смотрят: 2»: фильм идёт у обоих, и последний такт сошёлся. */
@@ -729,7 +785,7 @@
     // Длину фильма площадки шлют рядом со временем, каждая в своём поле.
     const length = Number((msg.data && msg.data.duration) || msg.duration);
     if (length > 0) state.remote.length = length;
-    if (msg.event === 'ended' || (msg.data && msg.data.state === 'completed')) finish.ended();
+    if (msg.event === 'ended' || (msg.data && msg.data.state === 'completed')) void ended();
 
     if (state.kind === 'vk') {
       if (typeof msg.time === 'number') time = msg.time;
@@ -915,6 +971,7 @@
         cinChat.incoming(data.name || I18N.t('room.guest'), data.text);
         break;
       case 'hello':
+        if (queue.first()) send('queue', 0, { all: queue.list() });
         // Кто-то вошёл в уже живую комнату. Сервер ничего не хранит, поэтому
         // ссылку на видео и переписку ему передаёт вкладка того, кто внутри.
         // Пусто — тоже ответ: двое, вошедшие по напоминанию разом, иначе
@@ -958,6 +1015,12 @@
         break;
       case 'react':
         react.theirs(data.id, data.at);
+        break;
+      case 'queue':
+        queue.theirs(data);
+        break;
+      case 'nextStop':
+        upNext.stop();
         break;
       case 'kept':
         finish.kept();
@@ -1906,7 +1969,7 @@
   function start() {
     I18N.mount();
     touchProbe();
-    TgPair.viewport(['#link', '#message']);
+    TgPair.viewport(['#link', '#message', '#queueLink']);
     cinemaToggle();
     chatToggle();
     cinChat.mount();
@@ -1916,6 +1979,11 @@
     setInterval(() => { togetherDot(); playingTell(); }, 1000);
     react.mount();
     finish.mount();
+    queue.mount();
+    $('#upNextStop').addEventListener('click', () => { upNext.stop(); send('nextStop', 0); });
+    $('#upNextNow').addEventListener('click', () => { finish.hide(); queue.play(queue.first()); });
+    // Сохраняют или закрыли карточку — торопить следующим роликом незачем.
+    ['#finishSave', '#finishClose'].forEach((s) => $(s).addEventListener('click', () => { upNext.stop(); send('nextStop', 0); }));
     inviteMount();
     volumeControls();
     $('#chat').dataset.empty = I18N.t('room.chatEmpty');
