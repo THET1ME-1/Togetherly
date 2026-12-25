@@ -72,6 +72,7 @@ import '../widgets/mascot/pixel_mascot_view.dart';
 import '../widgets/home/quiet_partner_card.dart';
 import '../widgets/home/daily_tasks_card.dart';
 import '../widgets/home/home_block_slot.dart';
+import '../widgets/home/home_feed_view.dart';
 import '../widgets/chest/chest_home_card.dart';
 import '../widgets/home/wishes_card.dart';
 import '../services/shared_link_service.dart';
@@ -2576,7 +2577,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // Список, а не SingleChildScrollView: блоки ниже ряда действий лежат в
     // SliverReorderableList, и при перетаскивании блока к краю экрана
     // прокручивается вся главная, а не невидимый внутренний список.
-    return CustomScrollView(
+    return HomeFeedView(
       physics: const BouncingScrollPhysics(),
       slivers: [
         SliverToBoxAdapter(

@@ -8,6 +8,8 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 import '../../debug/perf_ablate.dart';
 import '../../models/xmas_tree_geometry.dart';
 import '../../services/launch_calm.dart';
+import 'tree_art_disk.dart';
+import 'tree_bounds.dart';
 import 'tree_draw.dart';
 import 'tree_stage.dart' show kXtSpan;
 
@@ -78,7 +80,15 @@ class XtTreeRaster {
   static double poseAt(double yaw) =>
       (((yaw - kXtYaw) / range + 1) / 2 * (poses - 1)).clamp(0, poses - 1).toDouble();
 
-  static final Map<String, ui.Rect> _bounds = {};
+  static final Map<String, ui.Rect> _bounds = _baked();
+
+  static Map<String, ui.Rect> _baked() => {
+        for (final e in kXtLayerBounds.entries) ...{
+          e.key: e.value,
+          // вечерняя ёлка той же формы
+          e.key.replaceFirst('|', '+lit|'): e.value,
+        },
+      };
   static final Set<String> _measuring = {};
   static final Map<String, ({ui.Image image, int bytes})> _images = {};
   static int _bytes = 0;
@@ -203,13 +213,17 @@ class XtTreeRaster {
     for (final p in order) {
       final key = '$tag|$p';
       if (_queue.containsKey(key) || _poseReady(k, garland, px, p)) continue;
-      _queue[key] = _PoseJob(k, garland, px, p, _seq++);
+      _queue[key] = _PoseJob(k, garland, px, p, _seq++, keep: !all);
       added = true;
     }
     if (added) _pumping ??= _pump();
   }
 
   static int _seq = 0;
+
+  /// Сколько слоёв нарисовано, а не взято готовыми.
+  @visibleForTesting
+  static int debugDrawn = 0;
 
   /// Растр поз по одной, вне кадра: `toImage` отдаёт картинку, когда она
   /// готова, и кадры между позами идут своим чередом.
@@ -244,7 +258,7 @@ class XtTreeRaster {
   }
 
   static Future<void> _rasterPose(_PoseJob j) async {
-    final layers = _pictures(j.k, j.pose, j.garland).layers;
+    Map<String, ui.Picture>? layers;
     final scale = j.px / kXtSpan;
     for (final e in _bounds.entries.toList()) {
       if (!e.key.startsWith('${j.k}|${j.garland}|') || e.value.isEmpty) continue;
@@ -255,7 +269,16 @@ class XtTreeRaster {
       final pix = _pixelBox(e.value, s);
       final w = math.max(1, pix.width.round());
       final h = math.max(1, pix.height.round());
-      final pic = layers[part];
+      if (j.keep) {
+        final saved = await XtTreeArtDisk.read(key, w, h);
+        if (saved != null) {
+          _store(key, saved, w * h * 4);
+          continue;
+        }
+      }
+      // Рисунок строится, только когда рисовать правда надо.
+      debugDrawn++;
+      final pic = (layers ??= _pictures(j.k, j.pose, j.garland).layers)[part];
       // Полосами по [stripPx] точек, кадр экрана между ними: растр картинок и
       // кадров идёт одним потоком видеочипа. Слой целиком (1400 точек)
       // держал его десятки миллисекунд, и при открытии ёлки на экране 120 Гц
@@ -295,6 +318,7 @@ class XtTreeRaster {
         await yieldFrame();
       }
       _store(key, img, w * h * 4);
+      if (j.keep) _save(key, img.clone());
     }
     // Поза готова, если ни один её слой не вытеснен, пока делались остальные.
     final all = _bounds.entries.where((e) => e.key.startsWith('${j.k}|${j.garland}|') && !e.value.isEmpty);
@@ -302,6 +326,22 @@ class XtTreeRaster {
       _ready.putIfAbsent('${j.k}|${j.garland}|${j.px}', () => <int>{}).add(j.pose);
     }
   }
+
+  /// На диск — по одной и когда главную не листают: чтение точек с
+  /// видеочипа тоже занимает поток кадров.
+  static void _save(String key, ui.Image image) {
+    _saving = _saving.then((_) async {
+      await LaunchCalm.instance.turn();
+      await XtTreeArtDisk.write(key, image);
+      image.dispose();
+      await yieldFrame();
+    });
+  }
+
+  static Future<void> _saving = Future<void>.value();
+
+  @visibleForTesting
+  static Future<void> debugSaved() => _saving;
 
   /// Дождаться следующего кадра экрана; в тестах без кадров — сразу.
   @visibleForTesting
@@ -400,6 +440,9 @@ class XtTreeRaster {
   /// Края каждого слоя в единицах холста ёлки (0…116 с отступом 8):
   /// растр в две точки на единицу при крайних позах и середине, края —
   /// по непрозрачным точкам, с запасом в две единицы.
+  ///
+  /// На телефоне не меряется: края зашиты (`tree_bounds.dart`). Замер остаётся
+  /// для сборщика этих чисел и на случай нового вида ёлки.
   static Future<void> _measure(String k, bool garland) async {
     final tag = '$k|$garland';
     if (_bounds.containsKey('$tag|base') || !_measuring.add(tag)) return;
@@ -465,6 +508,21 @@ class XtTreeRaster {
     }
   }
 
+  /// Края слоёв настоящим замером, мимо зашитых чисел.
+  @visibleForTesting
+  static Future<Map<String, ui.Rect>> debugMeasured(String kind, bool garland) async {
+    final tag = '${_kind(kind)}|$garland|';
+    _bounds.removeWhere((k, _) => k.startsWith(tag));
+    try {
+      await _measure(_kind(kind), garland);
+      return {for (final e in _bounds.entries) if (e.key.startsWith(tag)) e.key.substring(tag.length): e.value};
+    } finally {
+      _bounds
+        ..removeWhere((k, _) => k.startsWith(tag))
+        ..addAll(_baked());
+    }
+  }
+
   /// Прямоугольник непрозрачных точек в растре [data] стороны [n].
   static ui.Rect _opaque(ByteData data, int n) {
     var minX = n, minY = n, maxX = -1, maxY = -1;
@@ -487,7 +545,10 @@ class XtTreeRaster {
 
 /// Поза одного размера ёлки в очереди растра; [order] — порядок заказа.
 class _PoseJob {
-  _PoseJob(this.k, this.garland, this.px, this.pose, this.order);
+  _PoseJob(this.k, this.garland, this.px, this.pose, this.order, {this.keep = false});
+
+  /// Поза стоящей ёлки: берётся с диска, а нарисованная туда ложится.
+  final bool keep;
   final String k;
   final bool garland;
   final int px, pose, order;
