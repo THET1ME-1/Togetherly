@@ -220,20 +220,27 @@ class _ChatScreenState extends State<ChatScreen> {
   final GlobalKey _feedKey = GlobalKey(debugLabel: 'chat-feed');
   final GlobalKey _wallKey = GlobalKey(debugLabel: 'chat-wall');
   final Map<String, GlobalKey> _stickerKeys = {};
-  double? _fxScrollFrom;
 
   /// Открыт ли чат прямо сейчас — от этого мига стикеры с эффектом играют
   /// сами при первом показе.
   final int _openedAtMs = DateTime.now().millisecondsSinceEpoch;
 
-  /// Сыграть эффект стикера сообщения [msg].
-  Future<void> _playSticker(ChatMsg msg, ChatAttachment att) async {
+  /// Сыграть эффект стикера сообщения [msg]. [auto] — играет сам, без касания.
+  Future<void> _playSticker(ChatMsg msg, ChatAttachment att, {bool auto = false}) async {
     if (att.fx.isEmpty) return;
     final key = _stickerKeys[msg.id];
     if (key == null) return;
-    _fxScrollFrom = _scrollController.hasClients ? _scrollController.position.pixels : null;
-    unawaited(_fx.markPlayed([msg.id]));
-    await _fx.play(msgId: msg.id, fx: att.fx, sticker: key, feed: _feedKey, wall: _wallKey);
+    final played = await _fx.play(
+      msgId: msg.id,
+      fx: att.fx,
+      sticker: key,
+      feed: _feedKey,
+      wall: _wallKey,
+      pixels: () => _scrollController.hasClients ? _scrollController.position.pixels : 0,
+      waitStill: auto,
+    );
+    // Не показался (лента пролистана выше) — сыграет сам в другой раз.
+    if (played || !auto) unawaited(_fx.markPlayed([msg.id]));
   }
 
   /// Стикер с эффектом в ленте: страницы проигрывателя заводятся заранее,
@@ -251,7 +258,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!recent || !tail || MediaQuery.of(context).disableAnimations) return;
       if (await _fx.wasPlayed(msg.id) || !mounted) return;
       if (_fx.playing.value != null) return;
-      await _playSticker(msg, att);
+      await _playSticker(msg, att, auto: true);
     });
   }
   final FocusNode _focusNode = FocusNode();
@@ -668,7 +675,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!_scrollController.hasClients) return;
     final pos = _scrollController.position;
     // Эффект стикера едет за лентой.
-    if (_fxScrollFrom != null) _fx.scrolled(pos.pixels - _fxScrollFrom!);
+    _fx.scrolled(pos.pixels);
     // Кнопка «вниз» — когда заметно отлистали от низа.
     final show = (pos.maxScrollExtent - pos.pixels) > 320;
     if (show != _showScrollDown) setState(() => _showScrollDown = show);

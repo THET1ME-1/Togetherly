@@ -14,6 +14,7 @@ import '../../../models/chat_sticker.dart';
 import '../../../services/chat/sticker_haptics.dart';
 import '../../../debug/perf_ablate.dart';
 import '../../../services/network/server_route.dart';
+import 'sticker_anchor.dart';
 
 /// Эффект стикера Ту на весь экран чата (16.12.2026).
 ///
@@ -234,13 +235,17 @@ class StickerFxController extends ChangeNotifier {
 
   /// Сыграть эффект [fx] стикера сообщения [msgId]. [sticker] — ключ
   /// картинки стикера в ленте, [feed] — лента (низ ленты — «пол» чата),
-  /// [wall] — фон чата (снимок для «Привет!» и «Еду!»).
+  /// [wall] — фон чата (снимок для «Привет!» и «Еду!»), [pixels] — прокрутка
+  /// ленты сейчас. [waitStill] — эффект играет сам: сперва дождаться, пока
+  /// лента встанет, а стикер окажется в ней целиком.
   Future<bool> play({
     required String msgId,
     required String fx,
     required GlobalKey sticker,
     required GlobalKey feed,
     GlobalKey? wall,
+    double Function()? pixels,
+    bool waitStill = false,
   }) async {
     if (_disposed || fx.isEmpty) return false;
     ensurePages();
@@ -257,9 +262,14 @@ class StickerFxController extends ChangeNotifier {
     final under = _page(StickerFxRole.under);
     if (!await over.ready.future.timeout(const Duration(seconds: 15), onTimeout: () => false)) return false;
     if (_disposed || seq != _seq) return false;
+    if (waitStill) {
+      final ok = await stickerSettled(sticker: () => _rectOf(sticker), feed: () => _rectOf(feed));
+      if (!ok || _disposed || seq != _seq) return false;
+    }
 
     final sr = _rectOf(sticker);
     if (sr == null) return false;
+    final anchor = StickerAnchor(sr, pixels?.call() ?? 0);
     final feedRect = _rectOf(feed);
     final ids = <String>[];
     final boats = <Rect>[];
@@ -336,6 +346,13 @@ class StickerFxController extends ChangeNotifier {
     } else if (underOk) {
       unawaited(under.eval('TG.stop()'));
     }
+    // Пока страницы готовились, лента могла доехать до нового сообщения.
+    final moved = anchor.settle(_rectOf(sticker), pixels?.call() ?? 0);
+    _anchor = anchor;
+    if (moved.abs() > 0.5) {
+      unawaited(over.eval('TG.shift(0, ${moved.toStringAsFixed(1)})'));
+      if (withUnder) unawaited(under.eval('TG.shift(0, ${moved.toStringAsFixed(1)})'));
+    }
     final startAt = DateTime.now().millisecondsSinceEpoch + 40;
     unawaited(over.eval('TG.start($startAt)'));
     if (withUnder) unawaited(under.eval('TG.start($startAt)'));
@@ -374,12 +391,16 @@ class StickerFxController extends ChangeNotifier {
     }
   }
 
-  /// Лента сдвинулась на [dy] точек от начала эффекта (листают): эффект едет
-  /// следом за стикером.
-  void scrolled(double dy) {
-    if (playing.value == null) return;
+  /// Место стикера играющего эффекта.
+  StickerAnchor? _anchor;
+
+  /// Ленту листают ([pixels] — её прокрутка): эффект едет следом за стикером.
+  void scrolled(double pixels) {
+    final anchor = _anchor;
+    if (playing.value == null || anchor == null) return;
+    final dy = anchor.shift(pixels);
     for (final p in _pages.values) {
-      unawaited(p.eval('TG.shift(0, ${(-dy).toStringAsFixed(1)})'));
+      unawaited(p.eval('TG.shift(0, ${dy.toStringAsFixed(1)})'));
     }
   }
 
@@ -396,6 +417,7 @@ class StickerFxController extends ChangeNotifier {
       unawaited(StickerHaptics.stop());
     }
     _meta = null;
+    _anchor = null;
     _sway = null;
     _swayIds = const [];
     frame.value = -1;
