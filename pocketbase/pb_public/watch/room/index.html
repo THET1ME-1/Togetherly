@@ -28,7 +28,7 @@ if (/[?&]reels=1\b/.test(location.search)) {
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#150D0F">
 <link rel="stylesheet" href="../landing.css?v=20260812">
-<link rel="stylesheet" href="room.css?v=20261212b">
+<link rel="stylesheet" href="room.css?v=20261225">
 <link rel="stylesheet" href="ny.css?v=20261201a">
 <!-- Новогоднее оформление 1.12–15.01: класс ставится до первой отрисовки. -->
 <script src="ny.js?v=20261130d"></script>
@@ -120,6 +120,14 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
      note() в room.js. Стережёт tests/room-phone-note.test.js. -->
 <p class="note" id="note" role="status" aria-live="polite" hidden></p>
 
+<!-- Пришёл со своим роликом, а партнёр уже смотрит другой (TOG-123): сперва
+     показываем его фильм и спрашиваем, а не обрываем на полуслове. -->
+<div class="offer" id="offer" role="alertdialog" aria-labelledby="offerText" hidden>
+  <span id="offerText" data-word="otherVideo"></span>
+  <button class="btn btn--ghost btn--compact" id="offerKeep" type="button" data-word="keepVideo"></button>
+  <button class="btn btn--filled btn--compact" id="offerSwitch" type="button" data-word="switchVideo"></button>
+</div>
+
 <main class="stage-wrap" id="stage">
   <div class="player" id="player">
     <div class="player__empty">
@@ -132,6 +140,9 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
     <div class="side__head">
       <h2 data-i18n="room.chat">Чат</h2>
       <span class="viewers" id="viewers" data-i18n="room.alone">вы один</span>
+      <!-- «Позвать» — пуш партнёру. Видна, пока человек в комнате один и
+           сборка приложения умеет звать (мост `watchInvite`). -->
+      <button class="btn btn--filled invite" id="invite" type="button" data-word="invite" hidden></button>
     </div>
     <div class="chat" id="chat"></div>
   </aside>
@@ -258,6 +269,7 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
      мёртвой (жалоба с айфона 18.08.2026). Его грузит whenYT() в room.js, и
      только когда включают ролик с ютуба. Стережёт tests/room-youtube-hang.test.js. -->
 <script src="../pair.js?v=20261212"></script>
-<script src="room.js?v=20261212c"></script>
+<script src="words.js?v=20261225"></script>
+<script src="room.js?v=20261225"></script>
 </body>
 </html>

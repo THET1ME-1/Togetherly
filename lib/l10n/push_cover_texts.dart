@@ -611,6 +611,17 @@ const Map<String, Map<String, String>> kPushCoverTexts = {
     'zh': '抽一张牌',
     'uk': 'Витягти карту',
   },
+  'c_watch': {
+    'ru': 'Кино вдвоём',
+    'en': 'Movie for two',
+    'de': 'Kino zu zweit',
+    'fr': 'Ciné à deux',
+    'es': 'Cine para dos',
+    'it': 'Cinema in due',
+    'pt': 'Cinema a dois',
+    'zh': '双人影院',
+    'uk': 'Кіно удвох',
+  },
   'partner': {
     'ru': 'Партнёр',
     'en': 'Partner',

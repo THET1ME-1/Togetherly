@@ -47,6 +47,10 @@ class WatchRoomService {
   /// [lang] — язык приложения (`lang`). Без него страница берёт язык системы,
   /// и бразилец с португальским приложением видел комнату по-английски
   /// (16.11.2026). Ссылке для партнёра язык не нужен: у него свой.
+  ///
+  /// [joining] — вошли по зову партнёра (TOG-123). Комната сперва ждёт ролик
+  /// от него, с той же секунды, и берёт [src] сама, только если он уже вышел:
+  /// иначе вошедший начинал бы фильм обоим с начала.
   static String siteUrl(
     String room, {
     String? src,
@@ -56,6 +60,7 @@ class WatchRoomService {
     int build = 0,
     bool nativeWindow = false,
     String? lang,
+    bool joining = false,
   }) {
     // Совместная лента — своя страница (/watch/reels/) в том же канале пары,
     // что и комната (05.10.2026). Сборки постарше открывают её прежним
@@ -64,7 +69,10 @@ class WatchRoomService {
     final base = 'https://$siteHost/watch/${reels ? 'reels' : 'room'}/';
     final query = <String, String>{};
     if (reels && feed != null && feed.isNotEmpty) query['feed'] = feed;
-    if (src != null && src.isNotEmpty) query['src'] = src;
+    if (src != null && src.isNotEmpty) {
+      query['src'] = src;
+      if (joining) query['join'] = '1';
+    }
     final trimmed = (name ?? '').trim();
     if (trimmed.isNotEmpty) {
       query['name'] = trimmed.length > maxNameLength

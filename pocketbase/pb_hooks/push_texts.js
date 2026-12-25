@@ -63,6 +63,19 @@ const TEXTS = {
     zh: "共享视频流：轮流播放你们的视频，还能聊天和通话",
     uk: "Спільна стрічка: ролики з ваших стрічок по черзі, чат і дзвінок",
   },
+  // Зов в комнату совместного просмотра (`watch_invite.js`). Имя не склоняем.
+  watch_title: {
+    ru: "{name} зовёт смотреть вместе", en: "{name} invites you to watch together",
+    de: "{name} möchte mit dir schauen", fr: "{name} t’invite à regarder ensemble",
+    es: "{name} te invita a ver algo juntos", it: "{name} ti invita a guardare insieme",
+    pt: "{name} te chama para assistir juntos", zh: "{name}邀你一起看",
+    uk: "{name} кличе дивитися разом",
+  },
+  watch_body: {
+    ru: "Комната уже открыта", en: "The room is open", de: "Der Raum ist offen",
+    fr: "Le salon est ouvert", es: "La sala está abierta", it: "La stanza è aperta",
+    pt: "A sala já está aberta", zh: "房间已打开", uk: "Кімната вже відкрита",
+  },
   gift_f: {
     ru: "Прислала тебе подарок 🎁", en: "Sent you a gift 🎁", de: "Hat dir ein Geschenk geschickt 🎁",
     fr: "T’a envoyé un cadeau 🎁", es: "Te envió un regalo 🎁", it: "Ti ha mandato un regalo 🎁",

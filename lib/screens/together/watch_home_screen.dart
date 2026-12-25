@@ -10,7 +10,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/pair_data.dart';
 import '../../services/locale_service.dart';
 import '../../widgets/app_sheet.dart';
+import '../../dict_strings.dart' show trKey;
+import '../../models/room_video.dart';
 import '../../services/watch_history_service.dart';
+import '../../services/watch_invite.dart';
 import '../../models/watch_room_load.dart';
 import '../../services/watch_room_service.dart';
 import '../../services/plus_service.dart';
@@ -79,7 +82,17 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
         invited: _invite != null,
       );
 
+  /// Партнёр сейчас зовёт в комнату (`/api/watch/active`): главная карточка
+  /// говорит об этом и вводит к нему.
+  WatchInvite? _watchInvite;
+
+  Future<void> _loadWatchInvite() async {
+    final invite = await WatchInvite.active(widget.pairData.pairId);
+    if (mounted && (invite != null || _watchInvite != null)) setState(() => _watchInvite = invite);
+  }
+
   Future<void> _loadInvite() async {
+    unawaited(_loadWatchInvite());
     final invite = await ReelsInvite.active(widget.pairData.pairId);
     if (!mounted) return;
     if (invite?.source != _invite?.source || (invite == null) != (_invite == null)) setState(() => _invite = invite);
@@ -499,7 +512,12 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
           WatchKinoCard(
             theme: widget.theme,
             title: partner.isEmpty ? s.watchTogether : s.watchWithPartner(partner),
-            hint: s.watchKinoSources,
+            hint: _watchInvite == null
+                ? s.watchKinoSources
+                : trKey('wi.invites').replaceAll(
+                    '{name}',
+                    _watchInvite!.name.isEmpty ? s.partner : _watchInvite!.name,
+                  ),
             myUid: me,
             myAvatar: (profile['avatarUrl'] as String?) ?? '',
             myName: (profile['displayName'] as String?) ?? '',
@@ -571,8 +589,14 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
 
   Future<void> _openInApp() async {
     if (_room.isEmpty) return;
-    await TogetherLauncher.open(context, pairId: widget.pairData.pairId);
-    await _loadRecent();
+    final src = _watchInvite?.src ?? '';
+    await TogetherLauncher.open(
+      context,
+      pairId: widget.pairData.pairId,
+      videoUrl: isRoomVideo(src) ? src : null,
+      joining: _watchInvite != null,
+    );
+    await Future.wait([_loadRecent(), _loadWatchInvite()]);
   }
 
   /// Ленты вдвоём: та же комната пары в режиме коротких роликов. Сперва лист

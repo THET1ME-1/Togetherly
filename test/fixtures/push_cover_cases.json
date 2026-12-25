@@ -1230,6 +1230,75 @@
    }
   },
   {
+   "kind": "watch",
+   "lang": "ru",
+   "ctx": {
+    "from_name": "Алина",
+    "title": "Алина зовёт смотреть вместе",
+    "body": "Кино на вечер",
+    "src": "https://www.youtube.com/watch?v=abc&t=5 s",
+    "group_id": "g1",
+    "from_uid": "u1",
+    "avatar": "pb://media/r1/a.jpg"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "watch",
+    "failed": "Не отправилось, открой приложение",
+    "group": "g1",
+    "kicker": "Кино вдвоём · Алина",
+    "title": "Алина зовёт смотреть вместе",
+    "body": "Кино на вечер",
+    "tone": "draw",
+    "art": {
+     "url": "https://togetherly.day/api/files/catalog_items/art_act_phone/still_phone.png"
+    },
+    "actions": [
+     {
+      "id": "join",
+      "label": "Смотреть вместе",
+      "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26t%3D5%20s"
+     }
+    ],
+    "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26t%3D5%20s",
+    "person": {
+     "uid": "u1",
+     "name": "Алина",
+     "avatar": "https://togetherly.day/api/files/media/r1/a.jpg",
+     "frame": "",
+     "frame_hole": 31
+    }
+   }
+  },
+  {
+   "kind": "watch",
+   "lang": "en",
+   "ctx": {
+    "title": "Your partner invites you",
+    "body": "The room is open"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "watch",
+    "failed": "Didn’t go through, open the app",
+    "kicker": "Movie for two · Partner",
+    "title": "Your partner invites you",
+    "body": "The room is open",
+    "tone": "draw",
+    "art": {
+     "url": "https://togetherly.day/api/files/catalog_items/art_act_phone/still_phone.png"
+    },
+    "actions": [
+     {
+      "id": "join",
+      "label": "Watch together",
+      "link": "loveapp://open/watch"
+     }
+    ],
+    "link": "loveapp://open/watch"
+   }
+  },
+  {
    "kind": "badge",
    "lang": "ru",
    "ctx": {

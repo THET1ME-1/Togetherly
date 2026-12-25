@@ -36,7 +36,7 @@ class NotifRenderer {
     'miss', 'mood', 'chat', 'memory', 'date', 'snowball', 'gift', 'comment', 'draw',
     'plusgift', 'plus', 'pair_reset', 'pair_reset_own', 'security', 'date_remind', 'evening', 'chest',
     // Зов в совместную ленту и значок в подарок.
-    'reels', 'badge',
+    'reels', 'watch', 'badge',
     // Совместная карта: просьба показать место и «партнёр в вашем месте».
     'live_ask', 'place_arrive',
     // Гадание: партнёр ждёт вторую карту.
@@ -55,7 +55,7 @@ class NotifRenderer {
       'mood' || 'mood_lock' => const ['moti'],
       'snowball' => const ['art_act_wake'],
       'draw' => const ['art_act_draw'],
-      'reels' => const ['art_act_phone'],
+      'reels' || 'watch' => const ['art_act_phone'],
       'mascot_miss' => [
           'art_cloud_idle_sad',
           'art_act_sad',

@@ -165,7 +165,7 @@ String _memoryScreen(Map<String, Object?> ctx, {bool reply = false}) {
 /// его аватар в рамке слева. Как `ОТ_ПАРТНЁРА` сервера.
 const Set<String> kCoverFromPartner = {
   'miss', 'mood', 'chat', 'memory', 'date', 'snowball', 'gift', 'comment', 'draw', 'reels',
-  'live_ask', 'place_arrive', 'fortune',
+  'live_ask', 'place_arrive', 'fortune', 'watch',
 };
 
 /// Обложка вида [kind] на языке [lang] или null, если вид обложки не знает
@@ -417,6 +417,25 @@ Map<String, Object?>? _buildCover(
       return {
         ...base,
         'kicker': '${_t('c_reels', lang)} · $name',
+        'title': title,
+        'body': body,
+        'tone': 'draw',
+        'art': _picture(look.still('art_act_phone')),
+        'actions': _buttons(lang, [
+          ['join', 'a_join', screen],
+        ]),
+        'link': '$kCoverOpen$screen',
+      };
+    case 'watch':
+      // Партнёр зовёт в комнату совместного просмотра: нажатие входит в неё.
+      final args = [
+        for (final (key, value) in [('group', _s(ctx, 'group_id')), ('src', _s(ctx, 'src'))])
+          if (value.isNotEmpty) '$key=${Uri.encodeComponent(value)}',
+      ];
+      final screen = 'watch${args.isEmpty ? '' : '?${args.join('&')}'}';
+      return {
+        ...base,
+        'kicker': '${_t('c_watch', lang)} · $name',
         'title': title,
         'body': body,
         'tone': 'draw',

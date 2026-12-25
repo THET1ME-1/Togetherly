@@ -521,6 +521,12 @@ English»). Теперь приложение кладёт код языка в 
         "fr": "Fils à deux", "es": "Feeds juntos", "it": "Feed in due",
         "pt": "Feeds a dois", "zh": "一起刷视频", "uk": "Стрічки удвох",
     },
+    # Зов в комнату совместного просмотра (`watch_invite.pb.js`).
+    "c_watch": {
+        "ru": "Кино вдвоём", "en": "Movie for two", "de": "Kino zu zweit", "fr": "Ciné à deux",
+        "es": "Cine para dos", "it": "Cinema in due", "pt": "Cinema a dois", "zh": "双人影院",
+        "uk": "Кіно удвох",
+    },
     "a_join": {
         "ru": "Смотреть вместе", "en": "Watch together", "de": "Zusammen schauen",
         "fr": "Regarder ensemble", "es": "Ver juntos", "it": "Guarda insieme",

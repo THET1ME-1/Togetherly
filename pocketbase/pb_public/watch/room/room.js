@@ -37,6 +37,12 @@
     url: '', log: [], synced: false, pending: null, joinedAt: 0,
     // Ролик из адреса комнаты (?src=): включаем его, как только канал ожил.
     wanted: '',
+    // Вошли по зову партнёра (?join=1): ролик и секунда — его.
+    joining: false,
+    // Сколько людей в комнате, канал уже сказал. До ответа `viewers` — догадка.
+    counted: false,
+    // Партнёр, передавший нам состояние, уже смотрит свой ролик.
+    roomBusy: false,
     // Как подписывать свои сообщения. Приложение присылает имя (?name=), у
     // гостя из браузера его нет — он остаётся «Гостем».
     name: '',
@@ -129,7 +135,7 @@
       const m = url.pathname.match(/\/(\d+)/);
       if (m) return { kind: 'vimeo', id: m[1] };
     }
-    if (host.endsWith('vk.com') || host.endsWith('vkvideo.ru')) {
+    if (host.endsWith('vk.com') || host.endsWith('vk.ru') || host.endsWith('vkvideo.ru')) {
       // vk.com/video-123_456 либо ?z=video-123_456
       const m = (url.pathname + url.search).match(/video(-?\d+)_(\d+)/);
       if (m) return { kind: 'vk', id: m[1] + '_' + m[2] };
@@ -853,6 +859,7 @@
   function adoptState(data) {
     if (state.synced || data.to !== state.me) return;
     state.synced = true;
+    state.roomBusy = !!data.url && (data.playing === true || data.at > STARTED);
     // Пришёл в комнату, где уже смотрят: веду не я.
     followHere();
 
@@ -929,6 +936,8 @@
   function setViewers(n) {
     const was = state.viewers;
     state.viewers = n;
+    state.counted = true;
+    inviteRefresh();
     const el = $('#viewers');
     if (el) el.textContent = n === 1 ? I18N.t('room.alone') : I18N.t('room.viewers', { n });
     // Комната открыта сразу, поэтому приход партнёра отмечаем строкой в чате.
@@ -968,10 +977,67 @@
       if (state.wanted && !state.kind) {
         const wanted = state.wanted;
         state.wanted = '';
-        applySource(wanted);
+        void takeWanted(wanted);
       }
     },
   };
+
+  // ── пришёл со своим роликом (TOG-123) ────────────────────────────────────
+  //
+  // Раньше ролик из адреса включался сразу, кто бы ни сидел в комнате: у
+  // партнёра посреди фильма вставало чужое видео, а вошедший по зову начинал
+  // тот же фильм обоим с нуля. Теперь, если в комнате кто-то есть, сперва ждём
+  // его состояние: ролик и секунду.
+  const COUNT_WAIT = 1200;        // сколько ждём ответа «сколько людей в комнате»
+  const STATE_WAIT = 1500;        // сколько ждём состояние от того, кто внутри
+  const JOIN_WAIT = 4000;         // то же, когда вошли по зову: ролик точно есть
+  const STARTED = 5;              // фильм, ушедший дальше этой секунды, уже смотрят
+
+  const until = async (ready, ms) => {
+    const end = Date.now() + ms;
+    while (!ready() && Date.now() < end) await new Promise((r) => setTimeout(r, 60));
+    return ready();
+  };
+
+  async function takeWanted(wanted) {
+    await until(() => state.counted || state.synced, COUNT_WAIT);
+    if (state.synced || state.viewers > 1) {
+      await until(() => state.synced, state.joining ? JOIN_WAIT : STATE_WAIT);
+    }
+    // Партнёр ничего не включал или никого нет — ставим своё.
+    if (!state.kind || !state.url) { applySource(wanted); return; }
+    if (state.joining || state.url === cleanLink(wanted)) return;
+    if (!state.roomBusy) { applySource(wanted); return; }
+    $('#offer').hidden = false;
+    $('#offerKeep').onclick = () => { $('#offer').hidden = true; };
+    $('#offerSwitch').onclick = () => { $('#offer').hidden = true; applySource(wanted); };
+  }
+
+  /** Ролик из «Поделиться», когда комната уже открыта на этом телефоне. */
+  window.roomPlay = (url) => { applySource(String(url || '')); };
+
+  // «Позвать»: пуш партнёру, пока человек в комнате один. Звать умеет
+  // приложение; прежние сборки на вопрос не отвечают, и кнопки у них нет.
+  const invite = { can: false };
+
+  function inviteRefresh() {
+    const btn = $('#invite');
+    if (btn) btn.hidden = !invite.can || !state.counted || state.viewers > 1;
+  }
+
+  function inviteMount() {
+    const bridge = window.flutter_inappwebview;
+    if (!bridge || typeof bridge.callHandler !== 'function') return;
+    Promise.resolve(bridge.callHandler('watchInvite', { ask: true })).then((yes) => {
+      invite.can = yes === true;
+      inviteRefresh();
+    }).catch(() => {});
+    $('#invite').addEventListener('click', () => {
+      let title = '';
+      try { title = state.player.getVideoData().title || ''; } catch (_) { /* название знает только YouTube */ }
+      bridge.callHandler('watchInvite', { src: state.url || '', title });
+    });
+  }
 
   /** Ведущий — тот, кто последним трогал плеер: он раз в три секунды шлёт
    *  своё время, чтобы вылечить накопленный дрейф. Остальные молчат — до
@@ -1641,6 +1707,8 @@
     chatToggle();
     cinChat.mount();
     voiceBridge();
+    RoomWords.mount();
+    inviteMount();
     volumeControls();
     $('#chat').dataset.empty = I18N.t('room.chatEmpty');
 
@@ -1667,6 +1735,7 @@
     // Приложение открывает комнату сразу с роликом: /watch/room/?src=<адрес>#код.
     const params = new URLSearchParams(location.search);
     const wanted = params.get('src');
+    state.joining = params.get('join') === '1';
     if (wanted) {
       state.wanted = wanted;
       $('#link').value = wanted;

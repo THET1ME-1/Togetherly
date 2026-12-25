@@ -49,10 +49,16 @@ class TogetherLauncher {
 
   /// Открыть комнату пары. [videoUrl] — ссылка из карточки воспоминания,
   /// её подставят в комнату сразу после открытия.
+  ///
+  /// [callTitle] — позвать партнёра пушем, как только комната откроется
+  /// (название ролика, можно пустое); null — не звать. [joining] — вошли по
+  /// его зову.
   static Future<void> open(
     BuildContext context, {
     required String pairId,
     String? videoUrl,
+    String? callTitle,
+    bool joining = false,
     bool reels = false,
     ReelsSource reelsSource = ReelsSource.shorts,
   }) async {
@@ -110,6 +116,8 @@ class TogetherLauncher {
         room: room,
         pairId: pairId,
         videoUrl: videoUrl,
+        callTitle: callTitle,
+        joining: joining,
         reels: reels,
         reelsSource: reelsSource,
         nativeWindow: nativeWindow,

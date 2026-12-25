@@ -53,7 +53,8 @@ const APP_BRIDGE = () => {
   window.__calls = [];
   window.flutter_inappwebview = {
     callHandler: (name, ...args) => {
-      window.__calls.push({ name, args });
+      // «Позвать» спрашивает приложение при запуске: к звонку не относится.
+      if (name !== 'watchInvite') window.__calls.push({ name, args });
       return Promise.resolve();
     },
   };

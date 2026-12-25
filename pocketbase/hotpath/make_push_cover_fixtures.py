@@ -80,6 +80,10 @@ F = "https://togetherly.day/api/files"
                      "body": "Заходи, листаем вместе", "feed": "tiktok", "group_id": "g1",
                      "from_uid": "u1", "avatar": "pb://media/r1/a.jpg"}),
     ("reels", "en", {"title": "Your partner invites you", "body": "Join"}),
+    ("watch", "ru", {"from_name": "Алина", "title": "Алина зовёт смотреть вместе", "body": "Кино на вечер",
+                     "src": "https://www.youtube.com/watch?v=abc&t=5 s", "group_id": "g1",
+                     "from_uid": "u1", "avatar": "pb://media/r1/a.jpg"}),
+    ("watch", "en", {"title": "Your partner invites you", "body": "The room is open"}),
     ("badge", "ru", {"title": "Вам вручён значок «Спонсор»!", "body": "Спасибо за поддержку"}),
     # Таблица «Все уведомления» макета: волна, обложка трека, место, «Отменить».
     ("chat", "en", {"from_name": "Alina", "body": "Voice message", "group_id": "g1", "from_uid": "u1",

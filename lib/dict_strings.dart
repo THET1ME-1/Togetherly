@@ -74,6 +74,7 @@ import 'l10n/dict/relationship_status_screen.dart';
 import 'l10n/dict/setup.dart';
 import 'l10n/dict/timer_card.dart';
 import 'l10n/dict/timer_expandable_timer_card.dart';
+import 'l10n/dict/watch_invite.dart';
 import 'l10n/dict/watch_voice.dart';
 import 'l10n/dict/welcome.dart';
 import 'l10n/dict/widget_screen.dart';
@@ -180,6 +181,7 @@ const Map<String, Map<String, String>> _kSectionStrings = {
   ...timerCardStrings,
   ...timerExpandableTimerCardStrings,
   ...welcomeStrings,
+  ...watchInviteStrings,
   ...watchVoiceStrings,
   ...widgetScreenStrings,
   ...homeWidgetsStrings,

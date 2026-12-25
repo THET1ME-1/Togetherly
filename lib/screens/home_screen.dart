@@ -127,6 +127,10 @@ import 'live_map_screen.dart';
 import 'memory_lane_screen.dart';
 import 'together/together_launcher.dart';
 import '../services/reels/reels_invite.dart';
+import '../services/watch_invite.dart';
+import '../models/room_video.dart';
+import '../widgets/together/shared_video_sheet.dart';
+import 'together/watch_room_screen.dart';
 import '../widgets/common/app_dialog.dart';
 import 'mini_mood_calendar.dart';
 import 'mood_calendar_screen.dart';
@@ -499,6 +503,36 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     await TogetherLauncher.open(context, pairId: invite.groupId, reels: true, reelsSource: invite.source);
   }
 
+  StreamSubscription<void>? _watchInviteSub;
+  bool _watchInviteAsking = false;
+
+  /// Партнёр зовёт в комнату (TOG-123), а приложение открыто: спрашиваем
+  /// листом. Кто уже в комнате, того не трогаем.
+  Future<void> _askWatchInvite() async {
+    final pairId = _pairData.pairId;
+    if (_watchInviteAsking || !_pairData.isPaired || WatchRoomScreen.openPairId == pairId) return;
+    _watchInviteAsking = true;
+    try {
+      final invite = await WatchInvite.active(pairId);
+      if (invite == null || !mounted) return;
+      final s = LocaleService.current;
+      final go = await AppDialog.confirm(
+        context,
+        title: trKey('wi.invites').replaceAll('{name}', invite.name.isEmpty ? s.partner : invite.name),
+        message: invite.title.isEmpty ? trKey('wi.open') : invite.title,
+        confirmLabel: trKey('wi.join'),
+        cancelLabel: s.reelsLater,
+        icon: Icons.movie_rounded,
+      );
+      if (go && mounted) await _joinWatch(pairId, invite.src);
+    } finally {
+      _watchInviteAsking = false;
+    }
+  }
+
+  Future<void> _joinWatch(String pairId, String src) =>
+      TogetherLauncher.open(context, pairId: pairId, videoUrl: isRoomVideo(src) ? src : null, joining: true);
+
   /// Пояс сменили в настройках приложения: партнёр сразу видит моё новое
   /// время, а сервер шлёт напоминания по новым часам.
   void _onAppZoneChanged() {
@@ -549,6 +583,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // пришедший, пока человек в приложении, предлагает войти листом.
     _reelsInviteSub = ReelsInviteBus.instance.invites.listen(_onReelsInvite);
     unawaited(ReelsInviteBus.instance.init());
+    _watchInviteSub = PushArrivals.instance.of('watch').listen((_) => _askWatchInvite());
     // Партнёр забыл пароль и просит код: лист с кодом по пушу, при открытии
     // и при возврате в приложение (касание пуша приводит сюда же).
     _pairResetSub = PushArrivals.instance
@@ -788,13 +823,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     setState(() => _selectedNavIndex = 2);
   }
 
-  /// Ссылка из «Поделиться»: открываем «Хочу с тобой» и сразу форму вещи.
+  /// Ссылка из «Поделиться». Ролик, который играет комната, предлагаем
+  /// посмотреть вместе; всё остальное — вещью в «Хочу с тобой».
   ///
   /// Без пары раздела нет вовсе — тогда молчим: человек делится товаром, а
   /// получает экран подключения, и это выглядит поломкой, а не подсказкой.
-  void _openSharedLink(String url) {
+  Future<void> _openSharedLink(String url) async {
     if (!mounted || url.isEmpty) return;
     if (!_pairData.isPaired || _pairData.pairId.isEmpty) return;
+    if (isRoomVideo(url)) {
+      final pairId = _pairData.pairId;
+      final choice = await showSharedVideoSheet(context, url: url, preview: PbDataService().linkPreview);
+      if (choice == null || !mounted) return;
+      if (choice.action == SharedVideoAction.watch) {
+        // Комната уже открыта: ролик уходит в неё, вторую поверх не ставим.
+        if (WatchRoomScreen.playInOpenRoom(pairId, url, title: choice.title)) return;
+        await TogetherLauncher.open(context, pairId: pairId, videoUrl: url, callTitle: choice.title);
+        return;
+      }
+    }
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WishesScreen(
@@ -826,6 +874,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     HomeWidgetService.instance.lockScreenMoodVersion
         .removeListener(_onLockScreenMoodToggled);
     unawaited(_reelsInviteSub?.cancel());
+    unawaited(_watchInviteSub?.cancel());
     unawaited(_pairResetSub?.cancel());
     final giftsOff = _giftsUnsub;
     _giftsUnsub = null;
@@ -1124,6 +1173,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         } else {
           setState(() => _selectedNavIndex = _navTabShown(4) ? 4 : 0);
         }
+      case 'watch' when paired:
+        // Зов в комнату: входим в неё, если она ещё не открыта.
+        final group = query['group'] ?? '';
+        final pairId = group.isEmpty ? _pairData.pairId : group;
+        if (WatchRoomScreen.openPairId != pairId) unawaited(_joinWatch(pairId, query['src'] ?? ''));
       case 'profile':
         setState(() => _selectedNavIndex = 3);
       default:

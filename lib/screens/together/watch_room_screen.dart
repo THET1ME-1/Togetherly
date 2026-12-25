@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData, SystemUiOv
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../dict_strings.dart' show trKey;
 import '../../models/call_record.dart';
 import '../../models/exit_guard.dart';
 import '../../services/chat_service.dart';
@@ -26,6 +27,7 @@ import '../../services/reels/reels_proxy.dart';
 import '../../services/reels/reels_telemetry.dart';
 import '../../services/watch_channel_service.dart';
 import '../../services/watch_history_service.dart';
+import '../../services/watch_invite.dart';
 import '../../services/watch_room_service.dart';
 import '../../services/screen_awake.dart';
 import '../../services/watch_voice_service.dart';
@@ -64,6 +66,26 @@ class WatchRoomScreen extends StatefulWidget {
   /// Номер сборки — метка для замера касаний на странице.
   final int build;
 
+  /// Позвать партнёра пушем сразу после открытия: название ролика (можно
+  /// пустое). null — вошли сами, без зова.
+  final String? callTitle;
+
+  /// Вошли по зову партнёра: ролик и секунду отдаёт он.
+  final bool joining;
+
+  /// Пара, чья комната сейчас открыта на этом телефоне; пусто — не открыта.
+  /// По ней новый зов не спрашивает того, кто уже смотрит.
+  static String get openPairId => _WatchRoomScreenState._current?.widget.pairId ?? '';
+
+  /// Включить ролик в уже открытой комнате. false — комнаты этой пары нет.
+  static bool playInOpenRoom(String pairId, String url, {String title = ''}) {
+    final room = _WatchRoomScreenState._current;
+    if (room == null || room.widget.pairId != pairId || room.widget.reels) return false;
+    room._playHere(url);
+    unawaited(room._callPartner(src: url, title: title));
+    return true;
+  }
+
   const WatchRoomScreen({
     super.key,
     required this.room,
@@ -73,6 +95,8 @@ class WatchRoomScreen extends StatefulWidget {
     this.reelsSource = ReelsSource.shorts,
     this.nativeWindow = false,
     this.build = 0,
+    this.callTitle,
+    this.joining = false,
   });
 
   @override
@@ -128,9 +152,36 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
       _invited = true;
       unawaited(ReelsInvite.send(widget.pairId, widget.reelsSource));
     }
+    _current = this;
+    final title = widget.callTitle;
+    if (title != null) unawaited(_callPartner(src: widget.videoUrl ?? '', title: title));
   }
 
   bool _invited = false;
+
+  /// Открытая комната: в неё уходит ролик из «Поделиться», если приложение
+  /// уже в просмотре.
+  static _WatchRoomScreenState? _current;
+
+  bool _called = false;
+
+  /// Зов партнёру (TOG-123). Ответ говорим словами: человек ждёт партнёра и
+  /// должен знать, дошло ли приглашение.
+  Future<void> _callPartner({required String src, required String title}) async {
+    _called = true;
+    final result = await WatchInvite.send(widget.pairId, src: src, title: title);
+    if (!mounted) return;
+    _say(trKey(switch (result) {
+      WatchInviteResult.sent => 'wi.sent',
+      WatchInviteResult.tooSoon => 'wi.soon',
+      WatchInviteResult.failed => 'wi.failed',
+    }));
+  }
+
+  void _playHere(String url) {
+    unawaited(_web?.evaluateJavascript(source: 'window.roomPlay && window.roomPlay(${jsonEncode(url)})') ??
+        Future<void>.value());
+  }
 
   /// Скрытая страница раскачивается несколько секунд — поднимаем её сразу,
   /// пока грузится комната. Посредник для TikTok нужен обоим: ролик из ленты
@@ -509,6 +560,8 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
     unawaited(_feed?.dispose() ?? Future<void>.value());
     if (widget.reels) unawaited(ReelsProxy.disable());
     if (_invited) unawaited(ReelsInvite.stop(widget.pairId));
+    if (_called) unawaited(WatchInvite.stop(widget.pairId));
+    if (identical(_current, this)) _current = null;
     super.dispose();
   }
 
@@ -525,6 +578,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
     build: widget.build,
     nativeWindow: _native,
     lang: LocaleService.instance.language.code,
+    joining: widget.joining,
   ));
 
   /// Ссылка для партнёра — без ролика и без имени: он войдёт в ту же комнату,
@@ -667,6 +721,18 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
       callback: (_) {
         _share();
         return null;
+      },
+    );
+    // «Позвать»: страница сперва спрашивает, умеет ли приложение звать
+    // (`ask`), и без ответа кнопку не показывает — у прежних сборок её нет.
+    c.addJavaScriptHandler(
+      handlerName: 'watchInvite',
+      callback: (args) {
+        final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
+        if (info['ask'] != true) {
+          unawaited(_callPartner(src: '${info['src'] ?? ''}', title: '${info['title'] ?? ''}'));
+        }
+        return true;
       },
     );
     c.addJavaScriptHandler(

@@ -52,7 +52,7 @@ void main() {
       // виджета: без ожидания «Сообщение» открыло бы главную, а не чат,
       // «Открыть подарок» — пустой список входящих.
       for (final screen in [
-        'chat', 'miss', 'mood', 'memories', 'dates', 'draw', 'chest', 'gifts', 'task', 'reels',
+        'chat', 'miss', 'mood', 'memories', 'dates', 'draw', 'chest', 'gifts', 'task', 'reels', 'watch',
       ]) {
         expect(widgetActionNeedsPair(Uri.parse('loveapp://open/$screen')), isTrue, reason: screen);
       }
