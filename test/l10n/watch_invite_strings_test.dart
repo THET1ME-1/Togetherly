@@ -13,7 +13,9 @@ void main() {
       final all = [for (final l in langs) byLang[l] ?? '', watchInviteUk[key]!, watchInviteZh[key]!];
       for (final text in all) {
         expect(text.trim(), isNotEmpty, reason: key);
-        expect(text.contains('{name}'), byLang['ru']!.contains('{name}'), reason: '$key: $text');
+        for (final slot in ['{name}', '{list}', '{title}']) {
+          expect(text.contains(slot), byLang['ru']!.contains(slot), reason: '$key: $text');
+        }
       }
     });
   });

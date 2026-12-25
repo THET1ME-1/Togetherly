@@ -41,6 +41,13 @@ void main() {
     }
   });
 
+  test('ссылка из поля: лишний текст, забытая схема', () {
+    expect(roomVideoLink(' Глянь https://youtu.be/dQw4w9WgXcQ вечером'), 'https://youtu.be/dQw4w9WgXcQ');
+    expect(roomVideoLink('youtu.be/dQw4w9WgXcQ'), 'https://youtu.be/dQw4w9WgXcQ');
+    expect(roomVideoLink('https://ozon.ru/product/1'), isEmpty);
+    expect(roomVideoLink('кино'), isEmpty);
+  });
+
   test('обложка и подпись площадки', () {
     expect(roomVideoThumb('https://youtu.be/dQw4w9WgXcQ'), 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
     expect(roomVideoThumb('https://vk.com/video-1_2'), isEmpty);

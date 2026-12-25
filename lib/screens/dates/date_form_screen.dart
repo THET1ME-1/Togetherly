@@ -44,6 +44,11 @@ class DateFormScreen extends StatefulWidget {
     this.existing,
     this.initialDay,
     this.occurrenceDay,
+    this.initialTitle = '',
+    this.initialSymbol,
+    this.initialNote = '',
+    this.initialHour,
+    this.initialReminders,
   });
 
   final AppTheme theme;
@@ -55,6 +60,16 @@ class DateFormScreen extends StatefulWidget {
 
   /// Какой повтор открыли: от него считается «только этот день» при удалении.
   final DateTime? occurrenceDay;
+
+  /// Чем заполнить новую дату, открытую из другого раздела: вечер кино
+  /// приходит с названием фильма, ссылкой в заметке и часом (TOG-129).
+  final String initialTitle;
+  final String? initialSymbol;
+  final String initialNote;
+
+  /// Час начала; null — дата на весь день.
+  final int? initialHour;
+  final List<int>? initialReminders;
 
   @override
   State<DateFormScreen> createState() => _DateFormScreenState();
@@ -92,17 +107,17 @@ class _DateFormScreenState extends State<DateFormScreen> {
     super.initState();
     final e = _existing;
     final now = DateTime.now();
-    _title.text = e?.title ?? '';
-    _note.text = e?.note ?? '';
-    _symbol = e?.symbol ?? kDateQuickSymbols.first;
-    _allDay = e?.allDay ?? true;
+    _title.text = e?.title ?? widget.initialTitle;
+    _note.text = e?.note ?? widget.initialNote;
+    _symbol = e?.symbol ?? widget.initialSymbol ?? kDateQuickSymbols.first;
+    _allDay = e?.allDay ?? widget.initialHour == null;
     final start = e?.startAt;
     final base = start ?? e?.day ?? widget.initialDay ?? now;
     _day = DateTime(base.year, base.month, base.day);
-    _hour = start?.hour ?? 19;
+    _hour = start?.hour ?? widget.initialHour ?? 19;
     _minute = start?.minute ?? 0;
     _rrule = e?.rrule ?? '';
-    _reminders = e?.reminders.toList() ?? defaultReminders(allDay: true);
+    _reminders = e?.reminders.toList() ?? widget.initialReminders ?? defaultReminders(allDay: _allDay);
     _initDay = _day;
     _initAllDay = _allDay;
     _initHour = _hour;

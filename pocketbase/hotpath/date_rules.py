@@ -199,6 +199,20 @@ def _сколько_минут(n: int, язык: str) -> str:
     return пуш("date_in_minutes_" + _форма(n, язык), язык, n=str(n))
 
 
+# Площадки комнаты просмотра — те же, что `isRoomVideo` в приложении.
+_РОЛИК = re.compile(
+    r"https?://(?:[\w-]+\.)*(?:youtu\.be/[\w-]{6,}|youtube\.com/(?:watch\?\S*v=|shorts/|live/|embed/)[\w-]{6,}"
+    r"|(?:vk\.com|vk\.ru|vkvideo\.ru)/\S*video-?\d+_\d+|rutube\.ru/(?:video|shorts|play/embed)/\S+"
+    r"|vimeo\.com/\S*\d+|disk\.yandex\.(?:ru|com)/\S+|yadi\.sk/\S+|drive\.google\.com/file/d/\S+"
+    r"|mega\.(?:nz|io)/(?:file|embed)/\S+|\S+\.(?:mp4|m4v|webm|mov)(?=[?\s]|$))\S*", re.I)
+
+
+def ролик_из_заметки(заметка) -> str:
+    """Ссылка на видео из заметки даты (вечер кино, TOG-129) или пусто."""
+    найдено = _РОЛИК.search(str(заметка or ""))
+    return найдено.group(0)[:1000] if найдено else ""
+
+
 def текст_напоминания(запись: dict, повтор: date, пояс_ч: tzinfo, язык: str,
                       сейчас: datetime) -> tuple[str, str]:
     """Заголовок и текст пуша-напоминания на языке получателя."""

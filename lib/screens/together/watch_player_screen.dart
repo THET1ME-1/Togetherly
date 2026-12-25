@@ -290,13 +290,13 @@ class _WatchPlayerScreenState extends State<WatchPlayerScreen>
     _video?.removeListener(_onPlayerTick);
     final seconds = (_video?.value.position.inSeconds ?? 0);
     if (seconds > 5) {
-      // Куда досмотрели — пригодится в «Недавнем».
+      // Был ли просмотр — пригодится в «Недавнем». Место не храним: ролики из
+      // воспоминаний короткие, и открываются они всегда сначала.
       unawaited(WatchHistoryService.remember(
         groupId: widget.pairId,
         url: widget.url,
         kind: 'memory',
         title: widget.title,
-        seconds: seconds,
       ));
     }
     _video?.dispose();

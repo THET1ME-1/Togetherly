@@ -52,13 +52,14 @@ class TogetherLauncher {
   ///
   /// [callTitle] — позвать партнёра пушем, как только комната откроется
   /// (название ролика, можно пустое); null — не звать. [joining] — вошли по
-  /// его зову.
+  /// его зову. [startAt] — продолжить ролик с этой секунды.
   static Future<void> open(
     BuildContext context, {
     required String pairId,
     String? videoUrl,
     String? callTitle,
     bool joining = false,
+    int startAt = 0,
     bool reels = false,
     ReelsSource reelsSource = ReelsSource.shorts,
   }) async {
@@ -118,6 +119,7 @@ class TogetherLauncher {
         videoUrl: videoUrl,
         callTitle: callTitle,
         joining: joining,
+        startAt: startAt,
         reels: reels,
         reelsSource: reelsSource,
         nativeWindow: nativeWindow,

@@ -28,7 +28,7 @@ window.RoomFinish = (() => {
       const at = done ? 0 : Math.round(room.time());
       if (!room.url() || (!done && at < START) || at === told) return;
       told = at;
-      room.app('watchProgress', { url: room.url(), at, length: Math.round(room.length()), done: !!done });
+      room.app('watchProgress', { url: room.url(), at, length: Math.round(room.length()), done: !!done, title: room.title() });
     }
 
     const hide = () => { $('#finish').hidden = true; };

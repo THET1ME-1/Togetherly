@@ -915,6 +915,41 @@
    }
   },
   {
+   "kind": "date_remind",
+   "lang": "ru",
+   "ctx": {
+    "title": "Кино: Дюна",
+    "body": "Через 10 минут",
+    "symbol": "movie",
+    "group_id": "g1",
+    "src": "https://youtu.be/dQw4w9WgXcQ"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "date_remind",
+    "failed": "Не отправилось, открой приложение",
+    "group": "g1",
+    "kicker": "Наша дата",
+    "title": "Кино: Дюна",
+    "body": "Через 10 минут",
+    "tone": "date",
+    "art": {
+     "app": true
+    },
+    "art_big": {
+     "symbol": "movie"
+    },
+    "actions": [
+     {
+      "id": "join",
+      "label": "Смотреть вместе",
+      "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
+     }
+    ],
+    "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
+   }
+  },
+  {
    "kind": "evening",
    "lang": "ru",
    "ctx": {

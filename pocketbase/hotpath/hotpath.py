@@ -2192,7 +2192,10 @@ async def _дата_напомнить(будильник) -> None:
         await _notify_group(
             rec["group_id"], "", заголовок, текст, "date_remind", only_uid=uid,
             cover=lambda язык: {"title": заголовок(язык), "body": текст(язык),
-                                "symbol": rec.get("symbol") or ""})
+                                "symbol": rec.get("symbol") or "",
+                                # Вечер кино: ссылка из заметки ведёт в комнату.
+                                "src": date_rules.ролик_из_заметки(rec.get("note")),
+                                "group_id": rec["group_id"]})
     нашлось = date_rules.следующее(rec, минуты, пояс_ч, сейчас)
     if not нашлось:
         return

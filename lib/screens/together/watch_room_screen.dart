@@ -28,6 +28,7 @@ import '../../services/reels/reels_telemetry.dart';
 import '../../services/watch_channel_service.dart';
 import '../../services/watch_history_service.dart';
 import '../../services/watch_invite.dart';
+import '../../services/watch_memory.dart';
 import '../../services/watch_room_service.dart';
 import '../../services/screen_awake.dart';
 import '../../services/watch_voice_service.dart';
@@ -73,6 +74,9 @@ class WatchRoomScreen extends StatefulWidget {
   /// Вошли по зову партнёра: ролик и секунду отдаёт он.
   final bool joining;
 
+  /// С какой секунды продолжить ролик.
+  final int startAt;
+
   /// Пара, чья комната сейчас открыта на этом телефоне; пусто — не открыта.
   /// По ней новый зов не спрашивает того, кто уже смотрит.
   static String get openPairId => _WatchRoomScreenState._current?.widget.pairId ?? '';
@@ -97,6 +101,7 @@ class WatchRoomScreen extends StatefulWidget {
     this.build = 0,
     this.callTitle,
     this.joining = false,
+    this.startAt = 0,
   });
 
   @override
@@ -591,6 +596,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
     nativeWindow: _native,
     lang: LocaleService.instance.language.code,
     joining: widget.joining,
+    startAt: widget.startAt,
   ));
 
   /// Ссылка для партнёра — без ролика и без имени: он войдёт в ту же комнату,
@@ -813,6 +819,49 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
         if (url.isEmpty || !mounted) return null;
         await Share.share(url, sharePositionOrigin: shareOriginFromContext(context));
         return null;
+      },
+    );
+    // Докуда досмотрели: завтра фильм продолжится оттуда (TOG-126).
+    c.addJavaScriptHandler(
+      handlerName: 'watchProgress',
+      callback: (args) {
+        final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
+        int number(String key) => (num.tryParse('${info[key] ?? 0}') ?? 0).round();
+        unawaited(WatchHistoryService.saveProgress(
+          groupId: widget.pairId,
+          url: '${info['url'] ?? ''}',
+          seconds: number('at'),
+          length: number('length'),
+          done: info['done'] == true,
+          title: '${info['title'] ?? ''}',
+        ));
+        return null;
+      },
+    );
+    // Фильм кончился: что предложить дальше из «Что посмотрим».
+    c.addJavaScriptHandler(
+      handlerName: 'watchFinished',
+      callback: (args) async {
+        final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
+        final all = await WatchHistoryService.all(widget.pairId) ?? const <WatchEntry>[];
+        final next = nextPlanned(all, after: '${info['url'] ?? ''}');
+        return {
+          'save': true,
+          if (next != null) 'next': {'url': next.url, 'title': next.label},
+        };
+      },
+    );
+    // «Сохранить в воспоминания» (TOG-128).
+    c.addJavaScriptHandler(
+      handlerName: 'watchSave',
+      callback: (args) async {
+        final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
+        final ok = await WatchMemory.save(
+          groupId: widget.pairId,
+          url: '${info['url'] ?? ''}',
+          title: '${info['title'] ?? ''}',
+        );
+        return {'ok': ok};
       },
     );
     // Комната сама сообщает, что включили: иначе приложение не знает,

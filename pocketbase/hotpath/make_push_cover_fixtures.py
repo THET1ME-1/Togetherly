@@ -68,6 +68,8 @@ F = "https://togetherly.day/api/files"
     ("pair_reset", "ru", {"title": "Пароль меняют", "body": "Если это не вы"}),
     ("security", "en", {"title": "Password changed", "body": "All good"}),
     ("date_remind", "ru", {"title": "Годовщина", "body": "Завтра", "symbol": "cake"}),
+    ("date_remind", "ru", {"title": "Кино: Дюна", "body": "Через 10 минут", "symbol": "movie",
+                           "group_id": "g1", "src": "https://youtu.be/dQw4w9WgXcQ"}),
     ("evening", "ru", {"title": "Как прошёл день?", "body": "Отметь настроение"}),
     ("chest", "uk", {"title": "Скриня знову повна", "body": "Зазирни"}),
     ("capsule", "ru", {"title": "Письмо из прошлого", "body": "Капсула открылась", "capsule_id": "mem123"}),

@@ -51,6 +51,8 @@ class WatchRoomService {
   /// [joining] — вошли по зову партнёра (TOG-123). Комната сперва ждёт ролик
   /// от него, с той же секунды, и берёт [src] сама, только если он уже вышел:
   /// иначе вошедший начинал бы фильм обоим с начала.
+  ///
+  /// [startAt] — с какой секунды продолжить [src] (TOG-126).
   static String siteUrl(
     String room, {
     String? src,
@@ -61,6 +63,7 @@ class WatchRoomService {
     bool nativeWindow = false,
     String? lang,
     bool joining = false,
+    int startAt = 0,
   }) {
     // Совместная лента — своя страница (/watch/reels/) в том же канале пары,
     // что и комната (05.10.2026). Сборки постарше открывают её прежним
@@ -72,6 +75,7 @@ class WatchRoomService {
     if (src != null && src.isNotEmpty) {
       query['src'] = src;
       if (joining) query['join'] = '1';
+      if (startAt > 0 && !joining) query['at'] = '$startAt';
     }
     final trimmed = (name ?? '').trim();
     if (trimmed.isNotEmpty) {

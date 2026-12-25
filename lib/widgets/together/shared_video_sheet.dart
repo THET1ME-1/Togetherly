@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../../dict_strings.dart' show trKey;
 import '../../models/room_video.dart';
 import '../app_sheet.dart';
+import 'watch_plan_blocks.dart' show quietButton;
 
 /// Что сделать с роликом, которым поделились в приложение.
-enum SharedVideoAction { watch, wish }
+enum SharedVideoAction { watch, later, wish }
 
-/// Ответ листа: действие и название ролика, если его успели узнать.
-typedef SharedVideoChoice = ({SharedVideoAction action, String title});
+/// Ответ листа: действие, название и обложка ролика, если их успели узнать.
+typedef SharedVideoChoice = ({SharedVideoAction action, String title, String thumb});
 
 /// Лист «Посмотреть вместе?» (TOG-123). Сразу комнату не открываем: пуш
 /// партнёру уходит только по нажатию, а ссылку могли сохранять на потом.
@@ -51,7 +52,7 @@ class _SharedVideoSheetState extends State<_SharedVideoSheet> {
     });
   }
 
-  void _pick(SharedVideoAction action) => Navigator.of(context).pop((action: action, title: _title));
+  void _pick(SharedVideoAction action) => Navigator.of(context).pop((action: action, title: _title, thumb: _thumb));
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +100,14 @@ class _SharedVideoSheetState extends State<_SharedVideoSheet> {
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
               icon: const Icon(Icons.play_arrow_rounded),
               label: Text(trKey('wi.call'), textAlign: TextAlign.center),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              key: const ValueKey('shared-video-later'),
+              onPressed: () => _pick(SharedVideoAction.later),
+              style: quietButton(context),
+              icon: const Icon(Icons.bookmark_add_rounded),
+              label: Text(trKey('wl.later'), textAlign: TextAlign.center),
             ),
             const SizedBox(height: 8),
             TextButton(

@@ -176,6 +176,16 @@ def _экран_записи(ctx, ответ=False):
     return f"memories?memory={номер}" + ("&reply=1" if ответ else "")
 
 
+def _экран_комнаты(ctx):
+    """Комната просмотра пары. Ролик едет в ссылке на случай, если позвавший
+    успел выйти и передать его в комнате уже некому. Набор знаков как у
+    `Uri.encodeComponent` в Dart: ссылки сверяются примерами."""
+    части = [ключ + "=" + quote(знач, safe="!*'()")
+             for ключ, знач in (("group", str(ctx.get("group_id") or "").strip()),
+                                ("src", str(ctx.get("src") or "").strip())) if знач]
+    return "watch" + ("?" + "&".join(части) if части else "")
+
+
 # Куда ведёт нажатие: своё пространство ссылок уведомлений. Ссылки виджетов
 # сами делают дело (`loveapp://miss` шлёт «Скучаю»), а уведомление только
 # открывает экран.
@@ -452,13 +462,8 @@ def _cover(kind, lang, ctx, look):
 
     if kind == "watch":
         # Партнёр зовёт в комнату совместного просмотра (TOG-123): нажатие
-        # входит в комнату. Ролик едет в ссылке на случай, если позвавший
-        # успел выйти и передать его в комнате уже некому.
-        пара = str(ctx.get("group_id") or "").strip()
-        ролик = str(ctx.get("src") or "").strip()
-        # Набор знаков как у `Uri.encodeComponent` в Dart: ссылки сверяются.
-        части = [ключ + "=" + quote(знач, safe="!*'()") for ключ, знач in (("group", пара), ("src", ролик)) if знач]
-        экран = "watch" + ("?" + "&".join(части) if части else "")
+        # входит в комнату.
+        экран = _экран_комнаты(ctx)
         return base | {
             "kicker": f"{пуш('c_watch', lang)} · {имя}",
             "title": title,
@@ -525,8 +530,11 @@ def _cover(kind, lang, ctx, look):
             "tone": "date",
             "art": {"app": True},
             "art_big": {"symbol": символ} if символ else {"app": True},
-            "actions": _кнопки(lang, ("open", "a_open", "dates")),
-            "link": ОТКРЫТЬ + "dates",
+            # Вечер кино (TOG-129): в дате лежит ролик — напоминание ведёт
+            # сразу в комнату с ним, а не в календарь.
+            "actions": _кнопки(lang, ("join", "a_join", _экран_комнаты(ctx)) if ctx.get("src")
+                               else ("open", "a_open", "dates")),
+            "link": ОТКРЫТЬ + (_экран_комнаты(ctx) if ctx.get("src") else "dates"),
         }
 
     if kind == "evening":

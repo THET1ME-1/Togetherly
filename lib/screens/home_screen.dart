@@ -127,6 +127,7 @@ import 'live_map_screen.dart';
 import 'memory_lane_screen.dart';
 import 'together/together_launcher.dart';
 import '../services/reels/reels_invite.dart';
+import '../services/watch_history_service.dart';
 import '../services/watch_invite.dart';
 import '../models/room_video.dart';
 import '../widgets/together/shared_video_sheet.dart';
@@ -839,6 +840,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         // Комната уже открыта: ролик уходит в неё, вторую поверх не ставим.
         if (WatchRoomScreen.playInOpenRoom(pairId, url, title: choice.title)) return;
         await TogetherLauncher.open(context, pairId: pairId, videoUrl: url, callTitle: choice.title);
+        return;
+      }
+      if (choice.action == SharedVideoAction.later) {
+        final ok = await WatchHistoryService.plan(groupId: pairId, url: url, title: choice.title, thumb: choice.thumb);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(trKey(ok ? 'wl.added' : 'wl.failed')), behavior: SnackBarBehavior.floating),
+        );
         return;
       }
     }

@@ -50,3 +50,14 @@ String roomVideoThumb(String raw) {
 /// Площадка для подписи, когда названия ролика нет: «youtube.com».
 String roomVideoSite(String raw) =>
     (Uri.tryParse(raw.trim())?.host ?? '').toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
+
+/// Ссылка на ролик из того, что вставили в поле: лишний текст вокруг
+/// отбрасывается, забытое `https://` дописывается. Не играет — пусто.
+String roomVideoLink(String raw) {
+  final text = raw.trim();
+  final found = RegExp(r'https?://[^\s<>"]+', caseSensitive: false).firstMatch(text)?.group(0) ??
+      RegExp(r'(?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s<>"]+', caseSensitive: false).firstMatch(text)?.group(0);
+  if (found == null) return '';
+  final url = found.toLowerCase().startsWith('http') ? found : 'https://$found';
+  return isRoomVideo(url) ? url : '';
+}

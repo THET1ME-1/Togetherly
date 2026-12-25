@@ -13,7 +13,18 @@ class WatchEntry {
   final String kind;
   final String title;
   final String thumb;
+
+  /// На какой секунде остановились; 0 — смотреть с начала.
   final int seconds;
+
+  /// Длина ролика, если плеер её сказал.
+  final int length;
+
+  /// Лежит в списке «Что посмотрим» (TOG-126), ещё не смотрели.
+  final bool planned;
+
+  /// Когда последний раз трогали запись.
+  final DateTime? updated;
 
   const WatchEntry({
     required this.id,
@@ -22,6 +33,9 @@ class WatchEntry {
     required this.title,
     required this.thumb,
     required this.seconds,
+    this.length = 0,
+    this.planned = false,
+    this.updated,
   });
 
   factory WatchEntry.fromRecord(RecordModel r) => WatchEntry(
@@ -31,7 +45,23 @@ class WatchEntry {
         title: (r.data['title'] ?? '').toString(),
         thumb: (r.data['thumb'] ?? '').toString(),
         seconds: ((r.data['seconds'] ?? 0) as num).round(),
+        length: ((r.data['length'] ?? 0) as num).round(),
+        planned: r.data['planned'] == true,
+        updated: DateTime.tryParse('${r.data['updated'] ?? ''}'),
       );
+
+  /// С какой секунды продолжить. Первая минута и титры не в счёт: оттуда
+  /// удобнее начать сначала.
+  int get resumeAt =>
+      seconds >= 60 && (length <= 0 || seconds < length - 90) ? seconds : 0;
+
+  /// «1:12:03» или «12:03».
+  String get resumeLabel {
+    final at = resumeAt;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final tail = '${two(at ~/ 60 % 60)}:${two(at % 60)}';
+    return at >= 3600 ? '${at ~/ 3600}:$tail' : '${at ~/ 60}:${two(at % 60)}';
+  }
 
   /// Что показать в ленте, когда площадка не отдала название.
   String get label {
@@ -41,6 +71,16 @@ class WatchEntry {
     return host.isEmpty ? url : host.replaceFirst('www.', '');
   }
 }
+
+/// Следующий из «Что посмотрим»: кто дольше всех ждёт в списке.
+WatchEntry? nextPlanned(List<WatchEntry> all, {String after = ''}) =>
+    all.where((e) => e.planned && e.url != after).lastOrNull;
+
+/// Недосмотренное, что стоит предложить: последнее за две недели.
+WatchEntry? resumable(List<WatchEntry> all, DateTime now) => all
+    .where((e) =>
+        !e.planned && e.kind != 'memory' && !e.url.startsWith('file://') && e.resumeAt > 0 && e.updated != null && now.difference(e.updated!) < const Duration(days: 14))
+    .firstOrNull;
 
 /// История просмотров: что пара уже включала и на какой секунде остановилась.
 ///
@@ -53,8 +93,9 @@ class WatchHistoryService {
 
   static PocketBase get _pb => PocketBaseService.instance.pb;
 
-  /// Последние просмотры пары, свежие сверху.
-  static Future<List<WatchEntry>> recent(String groupId, {int limit = 12}) async {
+  /// История пары, свежие сверху, вместе со списком «Что посмотрим»: он живёт
+  /// в той же коллекции. null — сервер не ответил, показанное не трогаем.
+  static Future<List<WatchEntry>?> all(String groupId, {int limit = 60}) async {
     if (groupId.isEmpty) return const [];
     try {
       final res = await _pb.collection(_col).getList(
@@ -65,9 +106,28 @@ class WatchHistoryService {
           );
       return res.items.map(WatchEntry.fromRecord).toList();
     } catch (_) {
-      return const [];
+      return null;
     }
   }
+
+  /// Положить ролик в «Что посмотрим». Место, где остановились, не теряем.
+  static Future<bool> plan({required String groupId, required String url, String title = '', String thumb = ''}) =>
+      _put(groupId, url, {'planned': true}, title: title, thumb: thumb);
+
+  /// Докуда досмотрели; [done] — фильм кончился. Начатое из списка уходит.
+  static Future<bool> saveProgress({
+    required String groupId,
+    required String url,
+    required int seconds,
+    int length = 0,
+    bool done = false,
+    String title = '',
+  }) =>
+      _put(groupId, url, {
+        'seconds': done ? 0 : seconds,
+        if (length > 0) 'length': length,
+        'planned': false,
+      }, title: title);
 
   /// Убирает строку из «Недавних». Строки, которой уже нет, тоже нет.
   static Future<bool> remove(String id) async {
@@ -111,37 +171,49 @@ class WatchHistoryService {
     String kind = '',
     String title = '',
     String thumb = '',
-    int seconds = 0,
   }) async {
-    if (groupId.isEmpty || url.isEmpty) return;
-    final uid = PocketBaseService().userId ?? '';
-    final body = <String, dynamic>{
-      'group_id': groupId,
-      'url': url,
-      'kind': kind,
-      'title': title,
-      'thumb': thumb,
-      'seconds': seconds,
-      'added_by': uid,
-    };
+    // Секунду не трогаем: ролик включили снова, а место, где встали в прошлый
+    // раз, сотрёт только новый просмотр.
+    await _put(groupId, url, {if (kind.isNotEmpty) 'kind': kind}, title: title, thumb: thumb);
+  }
 
+  /// Одна запись на ссылку: есть — правим, нет — заводим. Пустые название и
+  /// обложка старых не затирают: их отдаёт не каждая площадка.
+  static Future<bool> _put(
+    String groupId,
+    String url,
+    Map<String, dynamic> fields, {
+    String title = '',
+    String thumb = '',
+  }) async {
+    if (groupId.isEmpty || url.isEmpty) return false;
+    final body = <String, dynamic>{
+      ...fields,
+      if (title.isNotEmpty) 'title': title,
+      if (thumb.isNotEmpty) 'thumb': thumb,
+    };
     try {
       final found = await _pb.collection(_col).getList(
             page: 1,
             perPage: 1,
-            filter: 'group_id = "$groupId" && url = "${url.replaceAll('"', '')}"',
+            filter: _pb.filter('group_id = {:g} && url = {:u}', {'g': groupId, 'u': url}),
           );
       if (found.items.isNotEmpty) {
-        // Название и обложку не затираем пустыми: их отдаёт не каждая площадка.
-        final old = found.items.first;
-        if (title.isEmpty) body['title'] = old.data['title'] ?? '';
-        if (thumb.isEmpty) body['thumb'] = old.data['thumb'] ?? '';
-        await _pb.collection(_col).update(old.id, body: body);
+        await _pb.collection(_col).update(found.items.first.id, body: body);
       } else {
-        await _pb.collection(_col).create(body: body);
+        await _pb.collection(_col).create(body: {
+          'seconds': 0,
+          ...body,
+          'group_id': groupId,
+          'url': url,
+          'added_by': PocketBaseService().userId ?? '',
+        });
       }
+      return true;
     } catch (_) {
-      // История — вещь необязательная: молча пропускаем, просмотр важнее.
+      // История — вещь необязательная: просмотр важнее, а кто нажимал
+      // «добавить», узнаёт об отказе по ответу.
+      return false;
     }
   }
 }

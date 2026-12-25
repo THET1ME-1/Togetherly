@@ -121,5 +121,17 @@ class Тексты(unittest.TestCase):
         self.assertEqual(заголовок, "Наша дата")
 
 
+class РоликИзЗаметки(unittest.TestCase):
+    def test_ссылка_на_видео(self):
+        for ссылка in ("https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?t=5&v=dQw4w9WgXcQ",
+                       "https://vkvideo.ru/video-1_2", "https://rutube.ru/video/0a1b/?p=x",
+                       "https://site.ru/film.mp4?token=1"):
+            self.assertEqual(dr.ролик_из_заметки("Попкорн! " + ссылка + " и плед"), ссылка)
+
+    def test_прочее_ведёт_в_календарь(self):
+        for заметка in (None, "", "купить билеты", "https://afisha.ru/movie/1", "https://ozon.ru/product/2"):
+            self.assertEqual(dr.ролик_из_заметки(заметка), "")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

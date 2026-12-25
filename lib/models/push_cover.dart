@@ -161,6 +161,15 @@ String _memoryScreen(Map<String, Object?> ctx, {bool reply = false}) {
   return 'memories?memory=$id${reply ? '&reply=1' : ''}';
 }
 
+/// Комната просмотра пары и ролик, который в ней включить.
+String _roomScreen(Map<String, Object?> ctx) {
+  final args = [
+    for (final (key, value) in [('group', _s(ctx, 'group_id')), ('src', _s(ctx, 'src'))])
+      if (value.isNotEmpty) '$key=${Uri.encodeComponent(value)}',
+  ];
+  return 'watch${args.isEmpty ? '' : '?${args.join('&')}'}';
+}
+
 /// События партнёра: у них в обложке отправитель (`person`) — iPhone ставит
 /// его аватар в рамке слева. Как `ОТ_ПАРТНЁРА` сервера.
 const Set<String> kCoverFromPartner = {
@@ -428,11 +437,7 @@ Map<String, Object?>? _buildCover(
       };
     case 'watch':
       // Партнёр зовёт в комнату совместного просмотра: нажатие входит в неё.
-      final args = [
-        for (final (key, value) in [('group', _s(ctx, 'group_id')), ('src', _s(ctx, 'src'))])
-          if (value.isNotEmpty) '$key=${Uri.encodeComponent(value)}',
-      ];
-      final screen = 'watch${args.isEmpty ? '' : '?${args.join('&')}'}';
+      final screen = _roomScreen(ctx);
       return {
         ...base,
         'kicker': '${_t('c_watch', lang)} · $name',
@@ -505,10 +510,11 @@ Map<String, Object?>? _buildCover(
         'tone': 'date',
         'art': {'app': true},
         'art_big': symbol.isNotEmpty ? {'symbol': symbol} : {'app': true},
+        // Вечер кино: в дате лежит ролик, напоминание ведёт сразу в комнату.
         'actions': _buttons(lang, [
-          ['open', 'a_open', 'dates'],
+          if (_s(ctx, 'src').isNotEmpty) ['join', 'a_join', _roomScreen(ctx)] else ['open', 'a_open', 'dates'],
         ]),
-        'link': '${kCoverOpen}dates',
+        'link': '$kCoverOpen${_s(ctx, 'src').isNotEmpty ? _roomScreen(ctx) : 'dates'}',
       };
     case 'evening':
       return {

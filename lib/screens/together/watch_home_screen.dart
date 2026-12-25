@@ -25,6 +25,8 @@ import '../../models/widget_data.dart';
 import '../plus_screen.dart';
 import '../../services/watch_videos_service.dart';
 import '../../widgets/reels/reels_start_sheet.dart';
+import '../dates/date_form_screen.dart';
+import '../../widgets/together/watch_plan_blocks.dart';
 import 'together_launcher.dart';
 import 'watch_player_screen.dart';
 import '../../theme/app_theme.dart';
@@ -58,6 +60,10 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
   String _room = '';
   bool _loading = true;
   List<WatchEntry> _recent = const [];
+
+  /// «Что посмотрим» и недосмотренное (TOG-126) — из той же истории.
+  List<WatchEntry> _planned = const [];
+  WatchEntry? _resume;
 
   /// Свои залитые ролики — живым потоком канала пары.
   List<WatchVideo> _uploaded = const [];
@@ -384,9 +390,66 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
   }
 
   Future<void> _loadRecent() async {
-    final items = await WatchHistoryService.recent(widget.pairData.pairId);
+    final all = await WatchHistoryService.all(widget.pairData.pairId);
+    if (!mounted || all == null) return;
+    setState(() {
+      _planned = all.where((e) => e.planned).toList();
+      _resume = resumable(all, DateTime.now());
+      _recent = all.where((e) => !e.planned).take(12).toList();
+    });
+  }
+
+  void _say(String key) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(trKey(key)), behavior: SnackBarBehavior.floating),
+      );
+
+  Future<void> _addToPlan() async {
+    final url = await showAddToPlanSheet(context);
+    if (url == null || !mounted) return;
+    // Название и обложку спрашиваем у страницы ролика; не ответила — в списке
+    // встанет имя площадки.
+    final card = await PbDataService().linkPreview(url);
+    final image = '${card?['image'] ?? ''}';
+    final ok = await WatchHistoryService.plan(
+      groupId: widget.pairData.pairId,
+      url: url,
+      title: '${card?['title'] ?? ''}'.trim(),
+      thumb: roomVideoThumb(url).isNotEmpty ? roomVideoThumb(url) : (image.startsWith('https://') ? image : ''),
+    );
     if (!mounted) return;
-    setState(() => _recent = items);
+    _say(ok ? 'wl.added' : 'wl.failed');
+    await _loadRecent();
+  }
+
+  Future<void> _tapPlanned(WatchEntry entry) async {
+    final action = await showPlanSheet(context, entry);
+    if (!mounted || action == null) return;
+    switch (action) {
+      case PlanAction.watch:
+        await _openAgain(entry, call: true);
+      case PlanAction.evening:
+        // Обычная дата пары: ссылка лежит в заметке, и напоминание ведёт по
+        // ней прямо в комнату (TOG-129).
+        await Navigator.of(context).push(
+          MaterialPageRoute<bool>(
+            settings: const RouteSettings(name: '/date_form'),
+            builder: (_) => DateFormScreen(
+              theme: widget.theme,
+              groupId: widget.pairData.pairId,
+              initialTitle: trKey('wl.eveningTitle').replaceAll('{title}', entry.label),
+              initialSymbol: 'movie',
+              initialNote: entry.url,
+              initialHour: 21,
+              initialReminders: const [10],
+            ),
+          ),
+        );
+      case PlanAction.remove:
+        final ok = await WatchHistoryService.remove(entry.id);
+        if (!mounted) return;
+        if (!ok) _say('wl.failed');
+        await _loadRecent();
+    }
   }
 
   /// Спрашивает код комнаты и, если не вышло, пробует ещё.
@@ -528,8 +591,15 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
             onTap: _openInApp,
             seed: _seed,
           ),
+          if (_resume != null) ...[
+            const SizedBox(height: 8),
+            WatchResumeCard(entry: _resume!, onTap: _room.isEmpty ? null : () => _openAgain(_resume!)),
+          ],
           const SizedBox(height: 8),
           _bento(s),
+          const SizedBox(height: 10),
+          WatchSectionHeader(title: trKey('wl.plan'), count: _planned.length),
+          WatchPlanStrip(items: _planned, onAdd: _addToPlan, onTap: _tapPlanned),
           const SizedBox(height: 10),
           WatchSectionHeader(title: s.watchOurVideos, count: _videos.length),
           // M3 multi-browse карусель: контейнер каждого кадра сужается маской,
@@ -682,7 +752,9 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
   }
 
   /// Повторный просмотр: включаем ролик сразу, без поиска ссылки.
-  Future<void> _openAgain(WatchEntry entry) async {
+  /// Включить ролик из истории с места, где остановились. [call] — позвать
+  /// партнёра пушем.
+  Future<void> _openAgain(WatchEntry entry, {bool call = false}) async {
     if (_room.isEmpty) return;
     if (entry.url.startsWith('file://')) {
       // Свой файл лежит на устройстве, ссылкой его не открыть.
@@ -698,6 +770,8 @@ class _WatchHomeScreenState extends State<WatchHomeScreen>
       context,
       pairId: widget.pairData.pairId,
       videoUrl: entry.url,
+      startAt: entry.resumeAt,
+      callTitle: call ? entry.label : null,
     );
     await _loadRecent();
   }
