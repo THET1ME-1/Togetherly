@@ -9,15 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/sentry_config.dart';
 import 'debug/frame_log.dart';
-import 'debug/perf_ablate.dart';
 import 'services/crash_noise.dart';
 import 'services/network/server_route.dart';
 import 'services/stale_pointer_sweeper.dart';
 import 'services/widget_updates.dart';
 import 'utils/safe_pick.dart';
 import 'package:home_widget/home_widget.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'package:yandex_mobileads/mobile_ads.dart' as yandex;
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,67 +78,7 @@ import 'services/app_zone.dart';
 import 'services/restore_key_service.dart';
 import 'services/launch_calm.dart';
 import 'services/launch_meter.dart';
-import 'services/web_start.dart';
-import 'services/plus_service.dart';
-
-// ATT/трекинг убран НАМЕРЕННО: приложение НЕ отслеживает пользователей
-// (в App Store Connect: App Privacy → Tracking = None). Без ATT-авторизации
-// iOS отдаёт обнулённый IDFA, и AdMob/Yandex показывают неперсональную рекламу.
-// Так снят реджект 2.1: ATT-попап всё равно не мог показаться на устройстве
-// ревьюера с выключенным системным тумблером «Allow Apps to Request to Track».
-
-/// Запрашивает согласие GDPR (UMP), затем инициализирует рекламу: Яндекс —
-/// основная сеть, AdMob — запасная (с 14.11.2026, грузится только после
-/// отказа Яндекса).
-///
-/// Без окна согласия рекламу в ЕЭЗ показывать нельзя. UMP пишет стандартную
-/// строку согласия IAB TCF, её читают оба SDK. Инициализация — только ПОСЛЕ
-/// согласия, иначе на устройствах из ЕЭЗ SDK стартует без него.
-Future<void> _initConsentAndAds() async {
-  final params = ConsentRequestParameters(
-    consentDebugSettings: kDebugMode
-        ? ConsentDebugSettings(
-            debugGeography: DebugGeography.debugGeographyEea,
-            testIdentifiers: <String>[],
-          )
-        : null,
-  );
-
-  final completer = Completer<void>();
-
-  ConsentInformation.instance.requestConsentInfoUpdate(
-    params,
-    () async {
-      try {
-        await ConsentForm.loadAndShowConsentFormIfRequired((error) {
-          if (error != null) debugPrint('UMP form error: $error');
-        });
-      } finally {
-        completer.complete();
-      }
-    },
-    (FormError error) {
-      debugPrint('UMP update error: $error');
-      completer.complete();
-    },
-  );
-
-  // Таймаут 5 с — не блокируем запуск если UMP завис
-  await completer.future.timeout(const Duration(seconds: 5), onTimeout: () {});
-
-  try {
-    await yandex.YandexAds.initialize();
-  } catch (e) {
-    debugPrint('Yandex Ads init failed: $e');
-  }
-  // Запасная сеть: закрывает тех, до кого Яндекс не достаёт (Украина), и его
-  // пустые ответы.
-  try {
-    await MobileAds.instance.initialize();
-  } catch (e) {
-    debugPrint('AdMob init failed: $e');
-  }
-}
+import 'services/ads_start.dart';
 
 // FCM-фоновый хендлер удалён: пуши на PocketBase (PbPushService).
 
@@ -322,6 +259,7 @@ void main() async {
   // Тяжёлое, чего на экране не видно, ждёт, пока главную не листают.
   LaunchCalm.instance.begin();
   LaunchMeter.begin();
+  AdsStart.arm();
   // Запасной путь к серверу для тех, кому режут основной (Украина,
   // 22.10.2026). Ставится до первого запроса: клиенты, созданные раньше,
   // пошли бы мимо него.
@@ -881,14 +819,8 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
     }
     if (Platform.isAndroid || Platform.isIOS) {
       try {
-        // Плюс рекламы не видит — ему можно и позже. Остальным ждать не дольше
-        // шести секунд: баннер на главной без рекламы пуст.
-        await LaunchCalm.instance.turn(cap: PlusService.instance.active ? null : const Duration(seconds: 6));
-        FrameLog.mark('реклама: начало');
-        await WebStart.ready();
-        FrameLog.mark('браузер поднят');
-        if (!PerfAblate.off('ads_init')) await _initConsentAndAds();
-        FrameLog.mark('реклама: конец');
+        // С Togetherly+ рекламный модуль не запускается вовсе.
+        await AdsStart.onLaunch();
       } catch (e) {
         debugPrint('Старт: согласие и реклама не поднялись — $e');
       }

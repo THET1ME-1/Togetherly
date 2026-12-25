@@ -446,6 +446,17 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="partner_notifications" />
 
+        <!-- Реклама Яндекса не запускается сама вместе с процессом: её поднимает
+             AdsStart (Dart), а с Togetherly+ не поднимает никто. Настройка из
+             документации, а поставщик снят, чтобы от неё не зависеть. -->
+        <meta-data
+            android:name="com.yandex.mobile.ads.AUTOMATIC_SDK_INITIALIZATION"
+            android:value="false" />
+        <provider
+            android:name="com.yandex.mobile.ads.core.initializer.YandexAdsInitializeProvider"
+            android:authorities="${applicationId}.YandexAdsInitializeProvider"
+            tools:node="remove" />
+
         <!-- AdMob App ID -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"

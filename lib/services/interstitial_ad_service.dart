@@ -8,6 +8,7 @@ import 'package:yandex_mobileads/mobile_ads.dart' as yandex;
 import '../config/ad_units.dart';
 import 'ad_cover_watch.dart';
 import 'ad_platform.dart';
+import 'ads_start.dart';
 
 /// Межстраничный ролик: показывается на переходе между экранами, награды за
 /// него нет.
@@ -59,6 +60,8 @@ class InterstitialAdService {
     if (!AdPlatform.supported) return;
     _isLoading = true;
     try {
+      await AdsStart.ensure(now: true);
+      if (_disposed) return;
       if (await AdPlatform.yandexAllowed()) await _loadYandex();
       if (!_disposed && _yandexAd == null) await _loadAdmob();
     } finally {

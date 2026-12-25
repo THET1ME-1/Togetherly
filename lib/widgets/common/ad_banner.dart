@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart' as admob;
 
 import '../../services/ad_platform.dart';
+import '../../services/ads_start.dart';
 import '../../services/analytics_service.dart';
 import '../../services/plus_service.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -151,6 +152,16 @@ class _AdBannerState extends State<AdBanner> {
   /// Яндекс, при отказе AdMob. Кому подстройка рекламы запрещена по
   /// возрасту, — сразу AdMob без неё (`AdPlatform.yandexAllowed`).
   Future<void> _loadCascade() async {
+    // Страховочный таймер срабатывал и у тех, кому баннер не покажут: с
+    // Togetherly+ он грузился впустую и поднимал весь рекламный модуль.
+    await PlusService.instance.ensureLoaded();
+    if (!mounted) return;
+    if (PlusService.instance.active) {
+      _requested = false; // Плюс кончится — баннер загрузится, когда его увидят
+      return;
+    }
+    await AdsStart.ensure();
+    if (!mounted) return;
     final yandexAllowed = await AdPlatform.yandexAllowed();
     if (!mounted) return;
     if (yandexAllowed) {

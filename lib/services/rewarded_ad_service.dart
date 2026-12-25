@@ -14,6 +14,7 @@ import '../config/ad_units.dart';
 
 import 'ad_cover_watch.dart';
 import 'ad_platform.dart';
+import 'ads_start.dart';
 import 'pair_jar_service.dart';
 import 'pb_coins_service.dart';
 
@@ -122,19 +123,22 @@ class RewardedAdService {
   bool _forCoins = false;
 
   /// Предзагружает ролик Яндекса; при отказе — фоновый повтор.
-  /// Безопасно дёргать несколько раз.
-  Future<void> load() async {
+  /// Безопасно дёргать несколько раз. [calm] — человек ролик ещё не просил:
+  /// на входе он ждёт вместе со всей рекламой.
+  Future<void> load({bool calm = false}) async {
     if (_disposed) return;
     if (_isLoading || isReady) return;
     if (!AdPlatform.supported) return;
     _retryTimer?.cancel();
     _isLoading = true;
-    unawaited(_loadCascade());
+    unawaited(_loadCascade(calm: calm));
   }
 
   /// Яндекс, при отказе AdMob. Кому подстройка рекламы запрещена по
   /// возрасту, — сразу AdMob без неё (`AdPlatform.yandexAllowed`).
-  Future<void> _loadCascade() async {
+  Future<void> _loadCascade({bool calm = false}) async {
+    await AdsStart.ensure(now: !calm);
+    if (_disposed) return;
     if (await AdPlatform.yandexAllowed()) {
       await _loadYandex();
     } else {

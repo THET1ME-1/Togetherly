@@ -126,8 +126,8 @@ void main() {
         final load = src.indexOf('_loadYandex(');
         expect(load, greaterThanOrEqualTo(0), reason: '$f: Яндекс');
       }
-      final main = File('lib/main.dart').readAsStringSync();
-      expect(main.contains('MobileAds.instance.initialize'), isTrue, reason: 'AdMob инициализируется');
+      final start = File('lib/services/ads_start.dart').readAsStringSync();
+      expect(start.contains('MobileAds.instance.initialize'), isTrue, reason: 'AdMob инициализируется');
     });
   });
 }

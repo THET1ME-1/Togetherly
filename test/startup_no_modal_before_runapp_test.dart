@@ -31,7 +31,7 @@ void main() {
     const modalCalls = <String, String>{
       'MascotInactivityNotificationService.instance.init':
           'запрашивает разрешение на уведомления',
-      '_initConsentAndAds(': 'показывает форму согласия UMP',
+      'AdsStart.onLaunch(': 'показывает форму согласия UMP',
       'requestPermissions(': 'запрашивает разрешение',
       'requestTrackingAuthorization': 'показывает окно ATT',
       'Geolocator.requestPermission': 'запрашивает геолокацию',

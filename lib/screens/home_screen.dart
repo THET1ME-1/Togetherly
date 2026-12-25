@@ -1467,7 +1467,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final offer = _mascotService.restoreOffer;
     if (offer == null || _restoreSheetOpen || !mounted) return;
     if (!PlusService.instance.active && !_restoreAd.isReady) {
-      unawaited(_restoreAd.load());
+      unawaited(_restoreAd.load(calm: true));
     }
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getString(_kStreakRestoreSeen) == offer.key) return;
