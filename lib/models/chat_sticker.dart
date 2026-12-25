@@ -35,7 +35,8 @@ class ChatStickerInfo {
   /// Растёт при перезаливке картинок: адреса меняются, кэш берёт новое.
   final int version;
 
-  /// Пометка «Новый» в листе.
+  /// Недавно добавлен в набор. Плашку «Новый» видит только тот, кто его ещё
+  /// не отправлял, — [StickerCatalog.showsNew].
   final bool isNew;
 
   String nameFor(String lang) => names[lang] ?? names['en'] ?? names['ru'] ?? id;
@@ -109,6 +110,38 @@ class StickerCatalog {
   DateTime _fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _loadedSaved = false;
 
+  static const _usedKey = 'chat_stickers_used_v1';
+
+  /// Стикеры, которые человек уже отправлял: плашка «Новый» у них не стоит.
+  final ValueNotifier<Set<String>> used = ValueNotifier(const {});
+  Future<void>? _usedLoading;
+
+  bool showsNew(ChatStickerInfo s) => s.isNew && !used.value.contains(s.id);
+
+  Future<void> loadUsed() => _usedLoading ??= () async {
+    final p = await SharedPreferences.getInstance();
+    used.value = {...used.value, ...?p.getStringList(_usedKey)};
+  }();
+
+  /// Человек отправил эти стикеры (сейчас или раньше, если они нашлись в
+  /// ленте среди его сообщений).
+  Future<void> markUsed(Iterable<String> ids) async {
+    final sent = ids.where((id) => id.isNotEmpty).toSet();
+    if (sent.isEmpty || used.value.containsAll(sent)) return;
+    await loadUsed();
+    if (used.value.containsAll(sent)) return;
+    used.value = {...used.value, ...sent};
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList(_usedKey, used.value.toList()..sort());
+  }
+
+  /// Только для тестов: как после перезапуска приложения.
+  @visibleForTesting
+  void debugForgetUsed() {
+    used.value = const {};
+    _usedLoading = null;
+  }
+
   ChatStickerInfo? byId(String id) {
     for (final s in stickers.value) {
       if (s.id == id) return s;
@@ -119,6 +152,8 @@ class StickerCatalog {
   /// Зовут вход в чат (стикеры в ленте узнают свежие адреса) и лист.
   /// [force] — кнопка «Повторить»: без паузы в полчаса.
   Future<void> refresh({http.Client? client, bool force = false}) async {
+    // Раньше списка: иначе плашка «Новый» мигнула бы у уже отправленного.
+    await loadUsed();
     if (!_loadedSaved) {
       _loadedSaved = true;
       final p = await SharedPreferences.getInstance();

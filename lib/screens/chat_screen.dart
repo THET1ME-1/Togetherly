@@ -1817,6 +1817,8 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_recording || _attachOpen) return;
     FocusScope.of(context).unfocus();
     final cs = ProfileTheme.themeFor(_t).colorScheme;
+    // Отправленные раньше стикеры «Новыми» уже не считаются.
+    unawaited(StickerCatalog.instance.markUsed(sentStickerIds(_allMessages, _myUid)));
     setState(() => _attachOpen = true);
     final choice = await showAttachSheet(
       context,
@@ -1867,6 +1869,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _toast(LocaleService.current.chatSendFailed);
       return;
     }
+    unawaited(StickerCatalog.instance.markUsed([s.id]));
     _jumpToBottom();
     // Подсказка про Плюс — один раз за вход в чат, как в макете: строка и
     // кнопка «Плюс». На каждую отправку она стала бы надоедать.

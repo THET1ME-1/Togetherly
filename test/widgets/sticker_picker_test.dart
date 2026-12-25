@@ -56,6 +56,7 @@ void main() {
     LocaleService.instance.setLanguage(AppLanguage.ru);
     SharedPreferences.setMockInitialValues({});
     StickerCatalog.instance.failed.value = false;
+    StickerCatalog.instance.debugForgetUsed();
     StickerCatalog.instance.stickers.value = _demo();
   });
 
@@ -130,6 +131,30 @@ void main() {
     await shot(tester, key, 'sheet');
     await tester.tap(find.text('Люблю тебя'));
     expect(got?.id, 'love');
+  });
+
+  testWidgets('«Новый» пропадает, когда человек отправил стикер, и плитка встаёт на своё место', (tester) async {
+    StickerCatalog.instance.stickers.value = [
+      ..._demo().skip(1),
+      _demo().first,
+      const ChatStickerInfo(id: 'money', names: {'ru': 'Скинь денег'}, isNew: true),
+    ];
+    await open(tester);
+    expect(find.text('Новый'), findsNWidgets(2));
+    await tester.runAsync(() => StickerCatalog.instance.markUsed(['hello']));
+    await tester.pump();
+    // Второй новый ещё не отправляли — его плашка остаётся.
+    expect(find.text('Новый'), findsOneWidget);
+    final money = tester.getTopLeft(find.text('Скинь денег'));
+    final love = tester.getTopLeft(find.text('Люблю тебя'));
+    expect(money.dx < love.dx && money.dy == love.dy, isTrue);
+  });
+
+  testWidgets('использованный помнится после перезапуска приложения', (tester) async {
+    await tester.runAsync(() => StickerCatalog.instance.markUsed(['hello']));
+    StickerCatalog.instance.debugForgetUsed();
+    await open(tester);
+    expect(find.text('Новый'), findsNothing);
   });
 
   testWidgets('с Плюсом меток нет', (tester) async {

@@ -295,3 +295,12 @@ String chatNotifBody(ChatMsg m) {
   if (caption.isNotEmpty) return caption;
   return attachmentsFallbackText(m.attachments);
 }
+
+/// Какие стикеры Ту человек [uid] уже отправлял в этой переписке.
+Set<String> sentStickerIds(Iterable<ChatMsg> messages, String uid) => {
+  if (uid.isNotEmpty)
+    for (final m in messages)
+      if (m.uid == uid)
+        for (final a in m.attachments)
+          if (a.kind == ChatAttachKind.sticker && a.sid.isNotEmpty) a.sid,
+};

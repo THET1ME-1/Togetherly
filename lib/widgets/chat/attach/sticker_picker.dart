@@ -39,7 +39,7 @@ class _StickerPickerBodyState extends State<StickerPickerBody> {
     final still = MediaQuery.of(context).disableAnimations;
     final catalog = StickerCatalog.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([catalog.stickers, catalog.failed]),
+      listenable: Listenable.merge([catalog.stickers, catalog.failed, catalog.used]),
       builder: (context, _) {
         final list = catalog.stickers.value;
         if (list.isEmpty && catalog.failed.value) {
@@ -75,12 +75,13 @@ class _StickerPickerBodyState extends State<StickerPickerBody> {
             child: Center(child: CircularProgressIndicator(strokeWidth: 2.4, color: cs.primary)),
           );
         }
-        // Новые — первыми в общей сетке с пометкой «Новый», как в макете.
+        // Новые, которых человек ещё не отправлял, — первыми, с плашкой
+        // «Новый». Отправил — плашки нет, стикер на своём месте.
         final ordered = [
           for (final s in list)
-            if (s.isNew) s,
+            if (catalog.showsNew(s)) s,
           for (final s in list)
-            if (!s.isNew) s,
+            if (!catalog.showsNew(s)) s,
         ];
         Widget section(String title, List<ChatStickerInfo> items) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -225,7 +226,7 @@ class _StickerTileState extends State<_StickerTile> {
                     ),
                   ],
                 ),
-                if (s.isNew)
+                if (StickerCatalog.instance.showsNew(s))
                   Positioned(
                     top: 0,
                     left: 0,

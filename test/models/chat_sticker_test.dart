@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/chat_attachment.dart';
+import 'package:love_app/models/chat_msg.dart';
 import 'package:love_app/models/chat_sticker.dart';
 
 void main() {
@@ -45,5 +46,15 @@ void main() {
       expect(parseStickerIndex('не json'), isEmpty);
       expect(parseStickerIndex('{"stickers": 5}'), isEmpty);
     });
+  });
+
+  test('отправленные раньше стикеры: только свои', () {
+    ChatMsg m(String uid, String sid) => ChatMsg(
+      id: '$uid-$sid', uid: uid, name: '', text: '', ts: 1,
+      attachments: [ChatAttachment(kind: ChatAttachKind.sticker, sid: sid)],
+    );
+    final feed = [m('me', 'hello'), m('partner', 'money'), const ChatMsg(id: 't', uid: 'me', name: '', text: 'привет', ts: 2)];
+    expect(sentStickerIds(feed, 'me'), {'hello'});
+    expect(sentStickerIds(feed, ''), isEmpty);
   });
 }
