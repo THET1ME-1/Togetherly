@@ -33,7 +33,10 @@ void main() {
         theme: AppThemes.pink,
       ),
     ));
-    await t.pump(const Duration(milliseconds: 500));
+    // Экран встаёт по частям, по одной за кадр (LateBuild).
+    for (var i = 0; i < 40; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+    }
   }
 
   testWidgets('свайп влево — следующий месяц, вправо — прошлый', (t) async {

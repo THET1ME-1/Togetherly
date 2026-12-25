@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/xmas_text.dart';
 import '../../services/catalog_service.dart';
 import '../../theme/profile_theme.dart';
+import 'toy_box_art.dart';
 import 'tree_stage.dart' show XtArt;
 
 /// Коробки с игрушками под ёлкой (макет «Коробки под ёлкой», 29.11.2026,
@@ -518,9 +519,6 @@ class _FrontPainter extends CustomPainter {
 /// отдельный слой фильтра ей дёшев.
 Widget _toned(ColorFilter? tone, Widget child) => tone == null ? child : ColorFiltered(colorFilter: tone, child: child);
 
-/// Готовые картинки частей коробок: `раздел|часть|штук|точки`.
-final Map<String, ui.Image> _bakedParts = {};
-
 /// Качающаяся часть коробки (крышка, бирка, бант) готовой картинкой.
 ///
 /// 29.11.2026: под меняющимся поворотом видеочип не берёт слой из кэша и
@@ -529,8 +527,8 @@ final Map<String, ui.Image> _bakedParts = {};
 /// бюджет 120 Гц — 8,3 мс). Картинка делается один раз на размер и дальше
 /// только поворачивается.
 class _Baked extends CustomPainter {
-  _Baked(this.key, this.inner, this.px, this.tone);
-  final String key;
+  _Baked(this.part, this.inner, this.px, this.tone, {this.now = false}) : super(repaint: XtToyBoxArt.ready);
+  final String part;
   final CustomPainter inner;
 
   /// Вечерний свет сцены в точке коробки (`xtEveningToneMatrix`): ложится
@@ -540,31 +538,17 @@ class _Baked extends CustomPainter {
   /// Точек экрана на единицу коробки.
   final double px;
 
-  /// Запас вокруг поля: крышка, бант и бирка выходят за край коробки.
-  static const double _pad = 0.3;
+  /// Нарисовать в этом же кадре, не ждать файла.
+  final bool now;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final padX = size.width * _pad, padY = size.height * _pad;
-    final area = Rect.fromLTWH(-padX, -padY, size.width + 2 * padX, size.height + 2 * padY);
-    final w = (area.width * px).ceil(), h = (area.height * px).ceil();
-    final k = '$key|$w|$h';
-    var img = _bakedParts[k];
-    if (img == null) {
-      final rec = ui.PictureRecorder();
-      final c = Canvas(rec)
-        ..scale(px)
-        ..translate(padX, padY);
-      inner.paint(c, size);
-      final pic = rec.endRecording();
-      img = pic.toImageSync(w, h);
-      pic.dispose();
-      _bakedParts[k] = img;
-    }
+    final img = now ? XtToyBoxArt.now(part, inner, size, px) : XtToyBoxArt.take(part, inner, size, px);
+    if (img == null) return;
     canvas.drawImageRect(
       img,
-      Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-      Rect.fromLTWH(area.left, area.top, w / px, h / px),
+      Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+      Rect.fromLTWH(-size.width * XtToyBoxArt.pad, -size.height * XtToyBoxArt.pad, img.width / px, img.height / px),
       Paint()
         ..filterQuality = FilterQuality.medium
         ..colorFilter = tone,
@@ -577,7 +561,7 @@ class _Baked extends CustomPainter {
   bool? hitTest(Offset position) => false;
 
   @override
-  bool shouldRepaint(_Baked old) => old.key != key || old.px != px || old.tone != tone;
+  bool shouldRepaint(_Baked old) => old.part != part || old.px != px || old.tone != tone;
 }
 
 /// Точка коробки (в её точках макета) → место на холсте ёлки −8…108.
@@ -913,7 +897,7 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
     // [px] — точек экрана на единицу коробки: части коробки готовятся
     // картинкой этой чёткости и при рисовании берут свет сцены [tone].
     Widget sceneFor(double px) {
-      Widget baked(String part, CustomPainter p) => CustomPaint(painter: _Baked('${b.cat}|$part|$count', p, px, tone));
+      Widget baked(String part, CustomPainter p) => CustomPaint(painter: _Baked('${b.cat}|$part', p, px, tone));
       Widget layer(String part, CustomPainter p) => Positioned.fill(child: RepaintBoundary(child: baked(part, p)));
 
       final body = Stack(
@@ -971,7 +955,7 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
                             ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1);
                           return Transform(transform: m, child: child);
                         },
-                        child: baked('tag', _TagPainter(g, count)),
+                        child: CustomPaint(painter: _Baked('${b.cat}|tag$count', _TagPainter(g, count), px, tone, now: true)),
                       ),
                     ),
                   ],
@@ -1054,13 +1038,62 @@ class _XtToyBoxState extends State<XtToyBox> with TickerProviderStateMixin {
             fit: BoxFit.fill,
             child: SizedBox.fromSize(
               size: g.size,
-              child: sceneFor(c.maxWidth / g.size.width * MediaQuery.devicePixelRatioOf(context)),
+              child: _WhenDrawn(
+                parts: _boxParts(b, g),
+                px: XtToyBoxArt.round(c.maxWidth / g.size.width * MediaQuery.devicePixelRatioOf(context)),
+                builder: sceneFor,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Части коробки, которые рисуются один раз на размер.
+List<(String, CustomPainter, Size)> _boxParts(XtToyBoxSpec b, _BoxGeo g) => [
+      ('${b.cat}|back', _BackPainter(g), g.size),
+      ('${b.cat}|front', _FrontPainter(g), g.size),
+      ('${b.cat}|string', _StringPainter(g), g.size),
+      ('${b.cat}|lid', _LidPainter(g), g.size),
+      ('${b.cat}|bow', _BowPainter(g), g.size),
+    ];
+
+/// Заготовить коробки экрана ёлки, пока человек на главной. [side] — сторона
+/// ёлки на том экране.
+Future<void> xtPrepareBoxes({required double side, required double dpr}) async {
+  final px = XtToyBoxArt.round(side / kXtBoxesTreeSide * dpr);
+  for (var i = 0; i < kXtToyBoxes.length; i++) {
+    await XtToyBoxArt.prepare(_boxParts(kXtToyBoxes[i], _BoxGeo(kXtToyBoxes[i], i)), px);
+  }
+}
+
+/// Коробка проявляется целиком, когда готовы все её части: иначе крышка
+/// вставала бы раньше стенок.
+class _WhenDrawn extends StatelessWidget {
+  const _WhenDrawn({required this.parts, required this.px, required this.builder});
+  final List<(String, CustomPainter, Size)> parts;
+  final double px;
+  final Widget Function(double px) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: XtToyBoxArt.ready,
+        child: builder(px),
+        builder: (context, _, child) {
+          var all = true;
+          for (final (part, inner, size) in parts) {
+            if (XtToyBoxArt.take(part, inner, size, px) == null) all = false;
+          }
+          return AnimatedOpacity(
+            opacity: all ? 1 : 0,
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: child,
+          );
+        },
+      );
 }
 
 /// Игрушки раздела [cat] в запасе: по штуке на каждую, сначала те, которых

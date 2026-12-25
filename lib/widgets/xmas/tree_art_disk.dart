@@ -39,6 +39,14 @@ class XtTreeArtDisk {
 
   static String _name(String key) => '${key.replaceAll('|', '_').replaceAll('+', '-')}.png';
 
+  static Future<bool> has(String key) async {
+    try {
+      return await File('${(await _folder()).path}/${_name(key)}').exists();
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Слой с диска или null: нет, не дочитался, другого размера.
   static Future<ui.Image?> read(String key, int width, int height) async {
     try {

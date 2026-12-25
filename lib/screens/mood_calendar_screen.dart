@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/fonts.dart';
 import 'package:flutter/services.dart';
+import '../widgets/common/late_build.dart';
 import '../widgets/mood/mood_year_sheet.dart';
 import '../models/cycle_entry.dart';
 import '../models/memory.dart';
@@ -440,7 +441,7 @@ class _MoodCalendarScreenState extends State<MoodCalendarScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-              child: _buildLegend(),
+              child: LateBuild(builder: (_) => _buildLegend()),
             ),
           ),
 
@@ -465,12 +466,12 @@ class _MoodCalendarScreenState extends State<MoodCalendarScreen> {
                 child: Transform.scale(
                   scale: _calendarScale,
                   alignment: Alignment.topCenter,
-                  child: _buildCalendarSection(
+                  child: LateBuild(builder: (_) => _buildCalendarSection(
                     scheme: scheme,
                     label: LocaleService.current.myMood,
                     entries: _mood.myEntries,
                     stats: _mood.myStats(from: _periodStart, to: _periodEnd),
-                  ),
+                  )),
                 ),
               ),
             ),
@@ -484,7 +485,7 @@ class _MoodCalendarScreenState extends State<MoodCalendarScreen> {
                 child: Transform.scale(
                   scale: _calendarScale,
                   alignment: Alignment.topCenter,
-                  child: _buildCalendarSection(
+                  child: LateBuild(builder: (_) => _buildCalendarSection(
                     scheme: scheme,
                     label: LocaleService.current.partnerMood(p.name),
                     entries: _mood.partnerEntries(p.uid),
@@ -492,7 +493,7 @@ class _MoodCalendarScreenState extends State<MoodCalendarScreen> {
                         from: _periodStart, to: _periodEnd),
                     isPartner: true,
                     ownerName: p.name,
-                  ),
+                  )),
                 ),
               ),
             ),
@@ -1025,6 +1026,10 @@ class _MoodCalendarScreenState extends State<MoodCalendarScreen> {
   //  СЕКЦИЯ КАЛЕНДАРЯ (карточка-сетка + статистика)
   // ═══════════════════════════════════════════
 
+  /// Первые мгновения экрана: части встают по одной за кадр ([LateBuild]).
+  final Stopwatch _born = Stopwatch()..start();
+  bool get _opening => _born.elapsedMilliseconds < 700;
+
   Widget _buildCalendarSection({
     required ColorScheme scheme,
     required String label,
@@ -1102,22 +1107,22 @@ class _MoodCalendarScreenState extends State<MoodCalendarScreen> {
         ),
         const SizedBox(height: 16),
         if (stats.isNotEmpty)
-          MoodRingStats(
+          LateBuild(when: _opening, builder: (_) => MoodRingStats(
             counts: stats,
             images: moodImagesOf(entries),
             scheme: Theme.of(context).colorScheme,
-          ),
+          )),
         const SizedBox(height: 16),
         // Аналитика считает день одним настроением — последним за день.
         if (entries.isNotEmpty)
-          _buildAnalytics(scheme, MoodEntry.latestPerDay(entries)),
+          LateBuild(when: _opening, builder: (_) => _buildAnalytics(scheme, MoodEntry.latestPerDay(entries))),
         if (!isPartner && CycleService.unlockedFor(widget.userData))
-          _buildCycleBlock(scheme),
+          LateBuild(when: _opening, builder: (_) => _buildCycleBlock(scheme)),
         // Цикл партнёрши: только когда она делится отметками и их хватило на
         // прогноз. Ни своего пола, ни своей подписки тут не спрашиваем — цикл
         // читают, а не ведут, и заплатила за него та, чей это календарь.
         if (isPartner && CycleService.partnerCycleVisible(_cycle.partner))
-          _buildCycleBlock(scheme, partner: true, ownerName: ownerName),
+          LateBuild(when: _opening, builder: (_) => _buildCycleBlock(scheme, partner: true, ownerName: ownerName)),
       ],
     );
   }
@@ -1649,7 +1654,8 @@ class _MoodCalendarScreenState extends State<MoodCalendarScreen> {
     }
     final rows = <Widget>[];
     for (var i = 0; i < cells.length; i += 7) {
-      rows.add(Row(children: cells.sublist(i, i + 7)));
+      final week = cells.sublist(i, i + 7);
+      rows.add(LateBuild(when: _opening, builder: (_) => Row(children: week)));
     }
     return Column(
       children: [

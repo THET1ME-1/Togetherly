@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../widgets/common/late_build.dart';
 import '../widgets/note_editor_sheet.dart';
 import '../widgets/doing/doing_rooms.dart';
 import '../widgets/doing/doing_sheet.dart';
@@ -405,6 +406,9 @@ class _WidgetScreenState extends State<WidgetScreen>
   void _openPairEditor() {
     if (!mounted) return;
     setState(() => _expandedPanels.add(WidgetPanels.pairWidget));
+    // Прокрутить можно только к собранной карточке: ждущие части — сразу.
+    _landed = true;
+    LateBuild.revealAll();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _pairWidgetKey.currentContext;
       if (ctx != null) {
@@ -1666,10 +1670,10 @@ class _WidgetScreenState extends State<WidgetScreen>
                       _buildPostcardBanner(),
                       const SizedBox(height: 16),
                       // ── Цвет всех виджетов ──
-                      WidgetColorPicker(scheme: _cs, onChanged: _setWidgetColor),
+                      LateBuild(builder: (_) => WidgetColorPicker(scheme: _cs, onChanged: _setWidgetColor)),
                       const SizedBox(height: 16),
                       // ── Галерея виджетов рабочего стола ──
-                      _buildWidgetGallery(),
+                      LateBuild(builder: (_) => _buildWidgetGallery()),
                     ],
                   ),
                 ),
@@ -1959,7 +1963,7 @@ class _WidgetScreenState extends State<WidgetScreen>
     void section(String key) {
       if (!cards.any((c) => c.section == key)) return;
       gap();
-      out.add(_sectionBlock(key, cards));
+      out.add(LateBuild(key: ValueKey('late-$key'), when: _opening, builder: (_) => _sectionBlock(key, cards)));
     }
 
     void banner(String slot) {
@@ -2152,7 +2156,9 @@ class _WidgetScreenState extends State<WidgetScreen>
         }
         out.add(_halfGrid(tiles));
       } else {
-        out.add(cards[i].build());
+        // Превью раскрытого раздела на входе — тоже по одному за кадр.
+        final build = cards[i].build;
+        out.add(LateBuild(key: ValueKey('late-${cards[i].entry.id}'), when: _opening, builder: (_) => build()));
         i++;
       }
     }
@@ -3042,6 +3048,11 @@ class _WidgetScreenState extends State<WidgetScreen>
         onPreviewTap: _openTimerSelectorSheet,
       );
 
+  /// Первые мгновения экрана: части встают по одной за кадр ([LateBuild]).
+  final Stopwatch _born = Stopwatch()..start();
+  bool _landed = false;
+  bool get _opening => !_landed && _born.elapsedMilliseconds < 700;
+
   Widget _buildWidgetGallery() {
     final isPaired = _pair.isPaired;
     final cards = _catalogCards(isPaired);
@@ -3095,13 +3106,13 @@ class _WidgetScreenState extends State<WidgetScreen>
         // Искать и делить есть что, только когда виджетов больше горстки:
         // у человека без пары их два-три.
         if (cards.length > 4) ...[
-          CatalogToolbar(
+          LateBuild(when: _opening, builder: (_) => CatalogToolbar(
             theme: _t,
             query: _catalogQuery,
             onChanged: (next) => setState(() => _catalogQuery = next),
             showPlus: cards.any((c) => c.entry.plus),
             onScreenCount: countOnScreen([for (final c in cards) c.entry], _onScreen),
-          ),
+          )),
           const SizedBox(height: 16),
         ],
 

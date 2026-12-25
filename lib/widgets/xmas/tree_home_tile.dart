@@ -11,6 +11,7 @@ import '../../services/xmas_tree_service.dart';
 import '../../theme/profile_theme.dart';
 import 'home_half_tile.dart';
 import 'tile_frost.dart';
+import 'toy_boxes.dart';
 import 'tree_raster.dart';
 import 'tree_stage.dart';
 
@@ -54,13 +55,9 @@ class _TreeHomeTileState extends State<TreeHomeTile> {
       if (!mounted) return;
       final size = MediaQuery.sizeOf(context);
       final tree = XmasTreeService.instance.state?.tree ?? const PairTree();
-      unawaited(XtTreeRaster.prewarm(
-        tree.kind,
-        garland: tree.garland,
-        side: math.min(size.width * 1.56, size.height * 0.72),
-        dpr: MediaQuery.devicePixelRatioOf(context),
-        lit: true,
-      ));
+      final side = math.min(size.width * 1.56, size.height * 0.72), dpr = MediaQuery.devicePixelRatioOf(context);
+      await XtTreeRaster.prewarm(tree.kind, garland: tree.garland, side: side, dpr: dpr, lit: true);
+      await xtPrepareBoxes(side: side, dpr: dpr);
     });
   }
 

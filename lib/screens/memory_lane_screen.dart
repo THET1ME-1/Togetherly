@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../theme/fonts.dart';
+import '../widgets/common/late_build.dart';
 import '../widgets/storage_image.dart';
 import '../utils/safe_text.dart';
 import 'package:image_picker/image_picker.dart';
@@ -753,7 +754,7 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate(
-          (_, i) => _memoryTile(mems[i]),
+          (_, i) => _laneTile(mems[i]),
           childCount: mems.length,
         ),
       ),
@@ -1023,7 +1024,7 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
-                          (_, i) => _memoryTile(_pinnedMemories[i]),
+                          (_, i) => _laneTile(_pinnedMemories[i]),
                           childCount: _pinnedMemories.length,
                         ),
                       ),
@@ -1041,7 +1042,7 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             sliver: SliverList(
                               delegate: SliverChildBuilderDelegate(
-                                (_, i) => _memoryTile(entry.value[i]),
+                                (_, i) => _laneTile(entry.value[i]),
                                 childCount: entry.value.length,
                               ),
                             ),
@@ -1641,6 +1642,20 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
   // ═══════════════════════════════════════════════════
   //  MEMORY TILE (type-specific cards)
   // ═══════════════════════════════════════════════════
+  /// Первые мгновения экрана: части встают по одной за кадр ([LateBuild]).
+  final Stopwatch _born = Stopwatch()..start();
+  bool get _opening => _born.elapsedMilliseconds < 700;
+
+  /// Карточка ленты. На входе в экран — в свой кадр, дальше сразу: иначе при
+  /// листании вверх она меняла бы рост на глазах. Ключ — по записи, как у
+  /// самой плитки.
+  Widget _laneTile(Memory memory) => LateBuild(
+        key: ValueKey('late_${memory.id}'),
+        when: _opening,
+        hold: 420,
+        builder: (_) => _memoryTile(memory),
+      );
+
   Widget _memoryTile(Memory memory) {
     // Капсула времени: до даты открытия — запечатанная карточка вместо контента.
     if (memory.sealedNow()) {

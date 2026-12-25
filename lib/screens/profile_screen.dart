@@ -1,6 +1,7 @@
 import 'dart:async';
 import '../utils/safe_launch.dart';
 import 'package:flutter/material.dart';
+import '../widgets/common/late_build.dart';
 import '../widgets/common/ad_result.dart';
 import '../widgets/xmas/our_trees.dart';
 import '../services/catalog_service.dart';
@@ -867,13 +868,13 @@ class _ProfileScreenState extends State<ProfileScreen>
                       // уведомления, данные, аккаунт — уехало на отдельный
                       // экран настроек: здесь оно тонуло в девяти
                       // сворачивающихся блоках со своими стилями.
-                      _buildFriendsGroup(context),
+                      LateBuild(builder: _buildFriendsGroup),
                       // Коины, достижения, полка подарков и лента — четыре
                       // повода зайти в профиль. Держим их первым экраном, а
                       // тяжёлые блоки ниже сворачиваются.
                       const SizedBox(height: 6),
-                      _quickTiles(context),
-                      _m3Group(
+                      LateBuild(builder: _quickTiles),
+                      LateBuild(builder: (_) => _m3Group(
                         'missweek',
                         _s.selfMissTitle,
                         // Часы, а не календарная сетка: блок отвечает на
@@ -887,14 +888,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                             child: _missYouWeek(),
                           ),
                         ]),
-                      ),
-                      if (paired) _buildPairGroup(context),
-                      _m3Group(
+                      )),
+                      if (paired) LateBuild(builder: _buildPairGroup),
+                      LateBuild(builder: (context) => _m3Group(
                         'stats',
                         _s.relationshipStats,
                         Icons.insights_rounded,
                         child: _m3Stats(context),
-                      ),
+                      )),
                       // Донатов на iOS нет: ссылки на Boosty, DonationAlerts
                       // и lava.top — оплата цифрового мимо биллинга Apple,
                       // ровно то, за что прилетел реджект 3.1.1 по 1.21.0
@@ -903,10 +904,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                       // осталась бы видимой (как и в листе монет, стр. 3925).
                       if (!Platform.isIOS) ...[
                         const SizedBox(height: 22),
-                        _buildDonationCard(context),
+                        LateBuild(builder: _buildDonationCard),
                       ],
                       const SizedBox(height: 16),
-                      SettingsGroup([
+                      LateBuild(builder: (context) => SettingsGroup([
                         SettingsRow(
                           icon: Icons.settings_rounded,
                           title: _s.settingsOpen,
@@ -914,7 +915,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           trailing: const SettingsChevron(),
                           onTap: () => _openSettings(context),
                         ),
-                      ]),
+                      ])),
                       const SizedBox(height: 40),
                     ],
                   ),

@@ -344,7 +344,6 @@ class XtTreeRaster {
   static Future<void> debugSaved() => _saving;
 
   /// Дождаться следующего кадра экрана; в тестах без кадров — сразу.
-  @visibleForTesting
   static Future<void> Function() yieldFrame = () {
     final WidgetsBinding binding;
     try {
