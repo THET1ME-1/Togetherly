@@ -5,7 +5,8 @@
  *  3. из браузера правку записывает приложение партнёра;
  *  4. ролик кончился: следующий включается сам обоим и уходит из очереди,
  *     «Не надо» останавливает обоих;
- *  5. сохранённая очередь на месте при входе, продолжает с запомненной секунды.
+ *  5. сохранённая очередь на месте при входе, продолжает с запомненной секунды;
+ *  6. прежняя сборка и сайт хранят через сервер: оба вышли и вернулись — список цел.
  *
  * Запуск: node pocketbase/pb_public/watch/tests/room-queue.test.js
  */
@@ -23,8 +24,33 @@ const FILM = PROD + '/watch/tests/clip60.mp4';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
+/** Сервер очереди в памяти: ключ — комната. Настоящий проверяет
+ *  pocketbase/watch_queue.test.py. */
+const base = {};
+let queueDown = false;
+const queueApi = (req, res) => {
+  let text = '';
+  req.on('data', (c) => { text += c; });
+  req.on('end', () => {
+    const say = (code, data) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (queueDown || !req.headers.authorization) { say(401, { ok: false }); return; }
+    const body = JSON.parse(text);
+    const rows = base[body.room] = base[body.room] || {};
+    if (!body.ops) { say(200, { ok: true, items: Object.values(rows) }); return; }
+    JSON.parse(body.ops).forEach((op) => { if (op.drop) delete rows[op.url]; else rows[op.url] = Object.assign({ at: 0 }, rows[op.url], op); });
+    say(200, { ok: true });
+  });
+};
+
 const serve = () => new Promise((done) => {
   const srv = http.createServer((req, res) => {
+    if (req.url === '/api/watch/queue') { queueApi(req, res); return; }
+    if (req.url.startsWith('/api/link/preview')) {
+      const n = (decodeURIComponent(req.url).match(/n=(\d+)/) || [])[1];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, title: 'Ролик ' + n, image: '' }));
+      return;
+    }
     if (req.url.startsWith('/api/')) {
       const up = https.request(PROD + req.url, { method: req.method,
         headers: { 'content-type': req.headers['content-type'] || 'application/json' } },
@@ -56,9 +82,17 @@ const clip = (n) => PROD + '/watch/tests/clip60.mp4?n=' + n + '.mp4';
 (async () => {
   const srv = await serve();
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
-  /** [saved] — очередь из базы; null — браузер без приложения. */
-  const open = async (room, { url = '', saved = [], w = 393, h = 852 } = {}) => {
+  /** [saved] — очередь из базы; null — браузер без приложения; [old] —
+   *  выпущенная сборка: мост есть, про очередь не знает, вход передаёт. */
+  const open = async (room, { url = '', saved = [], old = false, w = 393, h = 852 } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+    if (old) {
+      saved = null;
+      await ctx.addInitScript(() => {
+        window.__togetherlyAuth = { token: 'test', name: 'Тест' };
+        window.flutter_inappwebview = { callHandler: () => Promise.resolve(null) };
+      });
+    }
     if (saved) {
       await ctx.addInitScript((list) => {
         window.__calls = [];
@@ -151,6 +185,31 @@ const clip = (n) => PROD + '/watch/tests/clip60.mp4?n=' + n + '.mp4';
     check('нажали на строку — с запомненной секунды, вместе', ta >= 33 && Math.abs(ta - tb) < 2.5, `${ta.toFixed(1)} и ${tb.toFixed(1)}`);
     check('пусто — слова вместо пустоты', await a.evaluate(() => document.querySelectorAll('.q').length === 0 && document.querySelector('#queue').dataset.empty.length > 10));
   };
+  const oldCase = async () => {
+    const room = await newRoom();
+    let [a, b] = [await open(room, { old: true }), await open(room, { old: true })];
+    await a.click('#tabQueue');
+    await b.click('#tabQueue');
+    await a.fill('#queueLink', [clip(1), clip(2), clip(3)].join(' '));
+    await a.click('#queueAdd');
+    check('прежняя сборка: список у обоих, с названиями', await settle(a, '123') && await settle(b, '123'), await names(b));
+    await b.locator('.q__grip').nth(2).focus();
+    await b.keyboard.press('ArrowUp');
+    await settle(a, '132');
+    await a.locator('.q__drop').nth(0).click();
+    await settle(b, '32');
+    // Закрывают сразу после правки, не дожидаясь отправки пачки.
+    await a.close();
+    await b.close();
+    await new Promise((r) => setTimeout(r, 1500));
+    a = await open(room, { old: true });
+    check('оба вышли и вернулись — очередь цела', await settle(a, '32'), await names(a));
+    queueDown = true;
+    await a.click('#tabQueue');
+    await a.locator('.q__drop').nth(0).click();
+    await a.waitForFunction(() => document.querySelector('#note').textContent.includes('не сохранилась'), null, { timeout: 6000 }).then(() => check('не легло в базу — сказано словами', true), () => check('не легло в базу — сказано словами', false));
+    queueDown = false;
+  };
   const sizeCase = async () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ url: clip(100 + i), title: 'Очень длинное название ролика номер ' + i + ', которое не влезает в строку', thumb: '', ord: i + 1, at: 0 }));
     for (const [w, h] of [[320, 568], [1280, 760]]) {
@@ -170,7 +229,7 @@ const clip = (n) => PROD + '/watch/tests/clip60.mp4?n=' + n + '.mp4';
   };
 
   const run = (name, fn) => fn().catch((e) => check(name, false, String(e.message).split('\n')[0]));
-  await Promise.all([run('список', listCase), run('следующий', nextCase), run('размеры', sizeCase)]);
+  await Promise.all([run('список', listCase), run('следующий', nextCase), run('прежняя сборка', oldCase), run('размеры', sizeCase)]);
   await browser.close();
   srv.close();
   console.log(ok ? '\nВСЁ ХОРОШО' : '\nЕСТЬ ПРОБЛЕМЫ');

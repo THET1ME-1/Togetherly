@@ -179,8 +179,9 @@ class WatchHistoryService {
   }
 
   /// Убрать из очереди. Начатый ролик остаётся в «Недавних» с местом
-  /// остановки, а не начатый стирается: смотреть там нечего.
-  static Future<bool> unplan(String groupId, String url) async {
+  /// остановки, а не начатый стирается: смотреть там нечего. [played] — убрали,
+  /// потому что включили: строка нужна «Недавним», какой бы ни была секунда.
+  static Future<bool> unplan(String groupId, String url, {bool played = false}) async {
     try {
       final found = await _pb.collection(_col).getList(
             page: 1,
@@ -189,7 +190,7 @@ class WatchHistoryService {
           );
       final row = found.items.firstOrNull;
       if (row == null) return true;
-      if (WatchEntry.fromRecord(row).seconds == 0) return await remove(row.id);
+      if (!played && WatchEntry.fromRecord(row).seconds == 0) return await remove(row.id);
       await _pb.collection(_col).update(row.id, body: {'planned': false});
       return true;
     } catch (_) {

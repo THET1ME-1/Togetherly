@@ -891,13 +891,17 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
         final info = (args.isNotEmpty && args.first is Map) ? args.first as Map : const {};
         if (info['get'] == true) {
           final items = await WatchHistoryService.queue(widget.pairId);
+          // Не ответили — страница спросит сервер сама (`/api/watch/queue`).
+          if (items == null) return null;
           return [
-            for (final e in items ?? const <WatchEntry>[])
+            for (final e in items)
               {'url': e.url, 'title': e.title, 'thumb': e.thumb, 'ord': e.ord, 'at': e.resumeAt},
           ];
         }
         final url = '${info['url'] ?? ''}';
-        if (info['drop'] == true) return WatchHistoryService.unplan(widget.pairId, url);
+        if (info['drop'] == true) {
+          return WatchHistoryService.unplan(widget.pairId, url, played: info['played'] == true);
+        }
         return WatchHistoryService.plan(
           groupId: widget.pairId,
           url: url,

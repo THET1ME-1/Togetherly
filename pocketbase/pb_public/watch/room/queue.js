@@ -2,8 +2,9 @@
  *
  * Список один на двоих и тот же, что «Что посмотрим» на экране приложения.
  * Правки летят партнёру сообщением `queue` и сразу ложатся в базу: пишет тот,
- * кто правил (`watchQueue` — мост приложения). Из браузера писать нечем, тогда
- * сообщение несёт `keep`, и записывает приложение партнёра.
+ * кто правил. Новая сборка — мостом `watchQueue`, прежняя и браузер — сами,
+ * через `/api/watch/queue` по входу в аккаунт. Писать нечем (вошли без
+ * аккаунта) — сообщение несёт `keep`, и записывает страница партнёра.
  *
  * Порядок — число `ord`: переставить значит поменять его одной строке, а не
  * переписать весь список, поэтому правки двоих не затирают друг друга.
@@ -19,11 +20,16 @@ window.RoomQueue = (() => {
   const linksOf = (text) => [...new Set(String(text || '').split(/\s+|(?=https?:\/\/)/i).map((s) => s.trim()).filter(Boolean))];
 
   /** [room]: `playable(raw)` — очищенная ссылка или '', `app(name, data)`,
+   *  `server(body)` — ответ сервера или null, `card(url)`, `pair()` — комната пары,
    *  `send(data)`, `play(item)`, `note(text)`, `thumb(url)`. */
   return function create(room) {
     const $ = (sel) => document.querySelector(sel);
     let items = [];
-    let writes = false;         // приложение умеет хранить очередь
+    let store = '';             // кто хранит: 'app', 'site' или пока никто
+    let unsaved = [];           // правки, сделанные до того, как это узнали
+    let batch = [];             // правки, что уйдут на сервер одним запросом
+    let batchTimer = 0;
+    let sending = Promise.resolve();
     let drag = null;
 
     const sort = () => items.sort((a, b) => a.ord - b.ord || (a.url < b.url ? -1 : 1));
@@ -48,13 +54,72 @@ window.RoomQueue = (() => {
       if (!drag) draw();
     }
 
-    const keep = (op) => Promise.resolve(room.app('watchQueue', op));
+    const failed = () => room.note(RoomWords.t('queueFailed'));
+
+    /** Правка в базу. На сервер они идут пачкой и строго по очереди: иначе
+     *  «добавил» и «убрал» одной ссылки могли бы прийти наоборот. */
+    function keep(op) {
+      if (store === 'app') {
+        Promise.resolve(room.app('watchQueue', op)).then((ok) => { if (ok !== true) failed(); });
+        return;
+      }
+      batch.push(op);
+      clearTimeout(batchTimer);
+      batchTimer = setTimeout(flush, 250);
+    }
+    function flush() {
+      clearTimeout(batchTimer);
+      if (!batch.length) return;
+      const ops = JSON.stringify(batch);
+      batch = [];
+      sending = sending.then(async () => {
+        let res = await room.server({ ops });
+        if (!res) {
+          // Связь моргнула: правка — это «сделай так», повтор ничего не портит.
+          await new Promise((r) => setTimeout(r, 2000));
+          res = await room.server({ ops });
+        }
+        if (!res || !res.ok) failed();
+      });
+    }
+
+    /** Узнать, кто хранит, и забрать сохранённое. Зовут после каждого входа в
+     *  комнату: войти в аккаунт могли уже на странице. */
+    let loading = false;
+    async function load() {
+      if (store || loading) return;
+      loading = true;
+      let saved = await room.app('watchQueue', { get: true });
+      let by = 'app';
+      if (!Array.isArray(saved)) {
+        const res = await room.server({});
+        saved = res && res.items;
+        by = 'site';
+      }
+      loading = false;
+      if (!Array.isArray(saved)) { shown(); return; }
+      store = by;
+      const mine = unsaved;
+      unsaved = [];
+      saved.forEach(take);
+      // Накидали, пока ждали ответа: сохранённое этих правок не знает.
+      mine.forEach((op) => { take(op); keep(op); });
+      shown();
+      if (items.length) room.send({ all: list() });
+    }
+
+    /** Без хранения вкладку в комнате пары не показываем: список пропал бы,
+     *  как только оба вышли. Прислал партнёр — значит, хранит он. */
+    function shown() {
+      $('#tabQueue').hidden = room.pair() && !store && !items.length;
+    }
+    const list = () => items.map((i) => Object.assign({}, i));
 
     /** Моя правка: себе, партнёру и в базу. */
     function edit(op) {
       take(op);
-      room.send(Object.assign({ keep: !writes }, op));
-      if (writes) keep(op).then((ok) => { if (ok !== true) room.note(RoomWords.t('queueFailed')); });
+      room.send({ op: Object.assign({ keep: !store }, op) });
+      if (store) keep(op); else unsaved.push(op);
     }
 
     /** Место в конце: время в секундах, поэтому новые всегда ниже старых. */
@@ -67,12 +132,16 @@ window.RoomQueue = (() => {
       if (!urls.length) { room.note(RoomWords.t('queueBad')); return false; }
       if (items.length + fresh.length > LIMIT) room.note(RoomWords.t('queueFull', { n: LIMIT }));
       fresh.slice(0, LIMIT - items.length).forEach((url) => edit({ url, title: '', thumb: room.thumb(url), ord: tail() }));
-      // Названия узнаёт приложение; строка до тех пор показывает адрес.
-      fresh.forEach(async (url) => {
-        const card = await room.app('watchCard', { url });
-        const it = items.find((i) => i.url === url);
-        if (card && it && (card.title || card.thumb)) edit(Object.assign({}, it, { title: card.title || it.title, thumb: it.thumb || card.thumb || '' }));
-      });
+      // Названия приезжают следом, по три за раз: сотня ссылок не должна
+      // стать сотней одновременных запросов. До тех пор в строке адрес.
+      const ask = async () => {
+        for (let url = fresh.shift(); url; url = fresh.shift()) {
+          const card = await room.card(url);
+          const it = items.find((i) => i.url === url);
+          if (card && it && (card.title || card.thumb)) edit(Object.assign({}, it, { title: card.title || it.title, thumb: it.thumb || card.thumb || '' }));
+        }
+      };
+      ask(); ask(); ask();
       return true;
     }
 
@@ -88,7 +157,8 @@ window.RoomQueue = (() => {
     }
 
     const drop = (url) => edit({ url, drop: true });
-    function play(it) { if (!it) return; drop(it.url); room.play(it); }
+    /** Включённый уходит из очереди, но в «Недавних» остаётся: `played`. */
+    function play(it) { if (!it) return; edit({ url: it.url, drop: true, played: true }); room.play(it); }
 
     // ── вид ──
 
@@ -96,6 +166,7 @@ window.RoomQueue = (() => {
       const n = items.length;
       $('#tabQueueN').textContent = n ? String(n) : '';
       $('#tabQueueN').hidden = !n;
+      shown();
       const list = $('#queue');
       list.dataset.empty = RoomWords.t('queueEmpty');
       list.textContent = '';
@@ -192,28 +263,26 @@ window.RoomQueue = (() => {
       const submit = async () => { if (await add(link.value)) link.value = ''; };
       $('#queueAdd').addEventListener('click', submit);
       link.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+      // Закрыли комнату сразу после правки: недосланное уходит вдогонку.
+      window.addEventListener('pagehide', flush);
       draw();
-      Promise.resolve(room.app('watchQueue', { get: true })).then((saved) => {
-        if (!Array.isArray(saved)) return;
-        writes = true;
-        saved.forEach(take);
-      });
     }
 
     return {
       mount,
+      load,
       add,
       drop,
       play,
       first: () => items[0] || null,
       has: (url) => items.some((i) => i.url === url),
-      list: () => items.map((i) => Object.assign({}, i)),
+      list,
       /** Сообщение партнёра: одна правка или весь список вошедшему. */
       theirs(data) {
         if (Array.isArray(data.all)) { data.all.slice(0, LIMIT).forEach((i) => { if (!items.some((x) => x.url === i.url)) take(i); }); return; }
         const op = data.op || {};
         take(op);
-        if (op.keep && writes) void keep(op);
+        if (op.keep && store) keep(op);
       },
     };
   };

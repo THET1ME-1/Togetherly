@@ -692,11 +692,35 @@
 
   // ── очередь ──────────────────────────────────────────────────────────────
 
+  /** Запрос от имени вошедшего; без входа, без связи и при отказе — null.
+   *  `keepalive` — правка доедет, даже если комнату тут же закрыли. */
+  async function asMe(path, body) {
+    const auth = storedAuth();
+    if (!auth) return null;
+    try {
+      const res = await fetch(path, body
+        ? { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: auth.token }, body: JSON.stringify(body) }
+        : { headers: { Authorization: auth.token } });
+      return res.ok ? await res.json() : null;
+    } catch (_) { return null; }
+  }
+  const askQueue = (body) => asMe('/api/watch/queue', Object.assign({ room: state.room }, body));
+
   const queue = RoomQueue({
     playable: (raw) => (parseSource(raw) ? cleanLink(raw) : ''),
     thumb: (url) => { const s = parseSource(url); return s && s.kind === 'youtube' ? 'https://img.youtube.com/vi/' + s.id + '/hqdefault.jpg' : ''; },
     app: askApp,
-    send: (op) => send('queue', 0, { op: op }),
+    send: (data) => send('queue', 0, data),
+    pair: () => (state.room || TgPair.roomFromHash()).length === 8,
+    server: askQueue,
+    // Название и обложка: новая сборка узнаёт их сама, остальным — сервер.
+    card: async (url) => {
+      const card = await askApp('watchCard', { url: url });
+      if (card) return card;
+      const res = await asMe('/api/link/preview?url=' + encodeURIComponent(url));
+      const image = String((res && res.image) || '');
+      return res && res.success ? { title: String(res.title || '').trim(), thumb: /^https:/.test(image) ? image : '' } : null;
+    },
     note: (text) => note(text),
     play: (item) => { upNext.stop(); startAt = item.at || 0; applyWanted(item.url); },
   });
@@ -1770,6 +1794,7 @@
       state.room = room;
       state.me = opened.me;
       hideGate();
+      void queue.load();
     }, (err) => {
       const why = err && err.denied;
       if (!why) { setStatus(I18N.t('room.lost'), true); return; }

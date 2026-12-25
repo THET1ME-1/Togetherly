@@ -1112,6 +1112,7 @@
   font: 700 14.5px 'Onest', sans-serif; white-space: nowrap;
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
+.tab[hidden] { display: none; }
 .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--ink); }
 .tab b { font: 700 12.5px 'Onest', sans-serif; font-variant-numeric: tabular-nums; color: var(--accent-deep); }
 .tab:focus-visible { outline: 3px solid var(--accent-deep); outline-offset: -2px; }
