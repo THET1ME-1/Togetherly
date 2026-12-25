@@ -6,6 +6,7 @@
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -48,13 +49,12 @@ def login(letter):
     mail, word = account(letter)
     code, d = call("POST", "/api/collections/users/auth-with-password", {"identity": mail, "password": word})
     assert code == 200, code
-    return d["token"], d["record"]
+    return d["token"]
 
 
 def main():
-    ta, ra = login("A")
-    tb, rb = login("B")
-    group = next(g for g in ra["group_ids"] if g in rb["group_ids"])
+    ta, tb = login("A"), login("B")
+    group = re.search(r"Пара: (\w+)", open(PAIR, encoding="utf-8").read()).group(1)
     room = call("POST", "/api/watch/room", {"groupId": group}, ta)[1]["room"]
     queue = lambda token, ops=None, where=room: call(
         "POST", "/api/watch/queue", {"room": where, **({"ops": json.dumps(ops)} if ops is not None else {})}, token)
