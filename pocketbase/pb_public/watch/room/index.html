@@ -215,13 +215,33 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
   </button>
   <button class="cin-toast" id="cinToast" type="button" hidden><b></b><span></span></button>
 
+  <!-- Реакции летят по кадру (react.js); слой нажатий не ловит. -->
+  <div class="fly" id="fly" aria-hidden="true"></div>
+  <button class="cin-react" id="cinReact" type="button" data-word-aria="react" aria-expanded="false" aria-controls="reactBox"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4.3 4.3 0 0 0 7 0M9 9.6v.2M15 9.6v.2"/></svg></button>
+
   <div class="composer">
+    <button class="btn btn--ghost btn--icon" id="react" type="button" data-word-aria="react" aria-expanded="false" aria-controls="reactBox"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4.3 4.3 0 0 0 7 0M9 9.6v.2M15 9.6v.2"/></svg></button>
     <input id="message" class="input input--flat" autocomplete="off" data-i18n-ph="room.message">
     <button class="btn btn--filled btn--icon" id="send" data-i18n-aria="room.send">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>
     </button>
   </div>
 </main>
+<div class="react-box" id="reactBox" role="group" data-word-aria="react" hidden></div>
+
+<!-- Фильм кончился (finish.js). -->
+<section class="finish" id="finish" role="dialog" aria-labelledby="finishTitle" hidden>
+  <h2 id="finishTitle" data-word="finished"></h2>
+  <button class="finish__close" id="finishClose" type="button" data-word-aria="close">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <div class="finish__moods" id="finishMoods"></div>
+  <button class="btn btn--filled" id="finishSave" type="button" data-word="save"></button>
+  <button class="finish__next" id="finishNext" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+    <span><small data-word="nextUp"></small><b id="finishNextName"></b></span>
+  </button>
+</section>
 
 <!-- Экран у двери. Комнату пары открывают только её участники, набранный
      руками код ведёт в никуда — и то и другое сервер говорит отказом, а
@@ -282,6 +302,8 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
 <script src="../pair.js?v=20261212"></script>
 <script src="words.js?v=20261225"></script>
 <script src="waiting.js?v=20261225"></script>
+<script src="react.js?v=20261225"></script>
+<script src="finish.js?v=20261225"></script>
 <script src="room.js?v=20261225"></script>
 </body>
 </html>

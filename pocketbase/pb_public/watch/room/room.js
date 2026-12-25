@@ -41,6 +41,8 @@
     joining: false,
     // Сколько людей в комнате, канал уже сказал. До ответа `viewers` — догадка.
     counted: false,
+    // Партнёр был в комнате хотя раз: просмотр общий.
+    wasTogether: false,
     // Партнёр, передавший нам состояние, уже смотрит свой ролик.
     roomBusy: false,
     // Как подписывать свои сообщения. Приложение присылает имя (?name=), у
@@ -282,6 +284,8 @@
     // Загрузка: `waiting` — кадров не хватает, `playing` — пошло дальше.
     v.addEventListener('waiting', () => { if (!v.paused) waiting.mine(true); });
     ['playing', 'pause', 'ended', 'error'].forEach((ev) => v.addEventListener(ev, () => waiting.mine(false)));
+    v.addEventListener('ended', () => finish.ended());
+    v.addEventListener('pause', () => finish.paused());
     // Конец файла браузер тоже объявляет паузой. Своей волей её никто не
     // нажимал, а партнёр, получив её, улетал в конец фильма.
     v.addEventListener('pause', () => { if (!v.ended) tell('pause'); });
@@ -359,6 +363,8 @@
 
   function mountPlayer(src, url) {
     waiting.reset();
+    finish.reset();
+    react.reset();
     if (src.kind === 'yadisk') {
       state.kind = 'yadisk';
       setManual(false);
@@ -423,6 +429,8 @@
             },
             onStateChange: (e) => {
               waiting.mine(e.data === YT.PlayerState.BUFFERING);
+              if (e.data === YT.PlayerState.ENDED) finish.ended();
+              if (e.data === YT.PlayerState.PAUSED) finish.paused();
               if (state.applying) return;
               if (e.data === YT.PlayerState.PLAYING) { leadHere(); send('play', ytTime()); }
               if (e.data === YT.PlayerState.PAUSED) { leadHere(); send('pause', ytTime()); }
@@ -614,6 +622,42 @@
     },
   });
 
+  // ── реакции и «Досмотрели» (TOG-126…128) ─────────────────────────────────
+
+  const react = RoomReact({ time: () => ytTime(), send: (id, at) => send('react', at, { id: id }) });
+
+  const videoLength = () => {
+    try {
+      if (state.kind === 'video') return state.player.video.duration || 0;
+      if (state.kind === 'youtube') return state.player.getDuration() || 0;
+      return state.remote.length || 0;
+    } catch (_) { return 0; }
+  };
+  const videoTitle = () => {
+    try { return state.player.getVideoData().title || ''; } catch (_) { return ''; }
+  };
+  /** Вопрос приложению; в браузере и у прежней сборки ответ пустой. */
+  const askApp = (name, data) => {
+    const bridge = window.flutter_inappwebview;
+    if (!bridge || typeof bridge.callHandler !== 'function') return Promise.resolve(null);
+    return Promise.resolve(bridge.callHandler(name, data)).catch(() => null);
+  };
+
+  const finish = RoomFinish({
+    time: () => ytTime(),
+    length: videoLength,
+    playing: () => isPlaying(),
+    lead: () => state.lead,
+    url: () => state.url,
+    title: videoTitle,
+    together: () => state.wasTogether,
+    top: () => { react.close(); return react.top(); },
+    app: askApp,
+    play: (url) => applySource(url),
+    send: (type) => send(type, 0),
+    note: (text) => note(text),
+  });
+
   /** Точка у «смотрят: 2»: фильм идёт у обоих, и последний такт сошёлся. */
   function togetherDot() {
     const near = state.lead || Date.now() - (state.pacedAt || 0) < 3 * HEARTBEAT;
@@ -652,6 +696,10 @@
 
     let playing = null;
     let time = null;
+    // Длину фильма площадки шлют рядом со временем, каждая в своём поле.
+    const length = Number((msg.data && msg.data.duration) || msg.duration);
+    if (length > 0) state.remote.length = length;
+    if (msg.event === 'ended' || (msg.data && msg.data.state === 'completed')) finish.ended();
 
     if (state.kind === 'vk') {
       if (typeof msg.time === 'number') time = msg.time;
@@ -692,6 +740,7 @@
     const changed = playing !== state.remote.playing;
     state.remote.playing = playing;
     // Пока применяем чужую команду, свои же отголоски обратно не шлём.
+    if (changed && !playing) finish.paused();
     if (changed && !state.applying) send(playing ? 'play' : 'pause', state.remote.time);
   }
 
@@ -869,6 +918,12 @@
       case 'load':
         waiting.theirs(data.on === true, data.name);
         break;
+      case 'react':
+        react.theirs(data.id, data.at);
+        break;
+      case 'kept':
+        finish.kept();
+        break;
       case 'countdown':
         showCountdown(3);
         break;
@@ -984,6 +1039,7 @@
     inviteRefresh();
     // Ждать больше некого: партнёр вышел.
     if (n <= 1) waiting.skip();
+    if (n > 1) state.wasTogether = true;
     const el = $('#viewers');
     if (el) el.textContent = n === 1 ? I18N.t('room.alone') : I18N.t('room.viewers', { n });
     // Комната открыта сразу, поэтому приход партнёра отмечаем строкой в чате.
@@ -1045,18 +1101,34 @@
     return ready();
   };
 
+  /** С какой секунды продолжить (`?at=`): приложение помнит, где встали. */
+  let startAt = 0;
+
+  /** Включить ролик из адреса, с запомненного места. */
+  function applyWanted(wanted) {
+    if (!applySource(wanted) || !(startAt > 0)) return;
+    // Плеер ещё поднимается: место уйдёт ему, как только он отзовётся, а
+    // партнёр получит его обычной командой «играть».
+    if (state.kind === 'video') {
+      const v = state.player.video;
+      v.addEventListener('loadedmetadata', () => { v.currentTime = startAt; v.play().catch(() => {}); }, { once: true });
+    } else if (!MANUAL[state.kind]) {
+      state.pending = { cmd: 'play', at: startAt };
+    }
+  }
+
   async function takeWanted(wanted) {
     await until(() => state.counted || state.synced, COUNT_WAIT);
     if (state.synced || state.viewers > 1) {
       await until(() => state.synced, state.joining ? JOIN_WAIT : STATE_WAIT);
     }
     // Партнёр ничего не включал или никого нет — ставим своё.
-    if (!state.kind || !state.url) { applySource(wanted); return; }
+    if (!state.kind || !state.url) { applyWanted(wanted); return; }
     if (state.joining || state.url === cleanLink(wanted)) return;
-    if (!state.roomBusy) { applySource(wanted); return; }
+    if (!state.roomBusy) { applyWanted(wanted); return; }
     $('#offer').hidden = false;
     $('#offerKeep').onclick = () => { $('#offer').hidden = true; };
-    $('#offerSwitch').onclick = () => { $('#offer').hidden = true; applySource(wanted); };
+    $('#offerSwitch').onclick = () => { $('#offer').hidden = true; applyWanted(wanted); };
   }
 
   /** Ролик из «Поделиться», когда комната уже открыта на этом телефоне. */
@@ -1802,6 +1874,8 @@
     RoomWords.mount();
     $('#holdSkip').addEventListener('click', () => waiting.skip());
     setInterval(togetherDot, 1000);
+    react.mount();
+    finish.mount();
     inviteMount();
     volumeControls();
     $('#chat').dataset.empty = I18N.t('room.chatEmpty');
@@ -1830,6 +1904,7 @@
     const params = new URLSearchParams(location.search);
     const wanted = params.get('src');
     state.joining = params.get('join') === '1';
+    startAt = Math.max(0, Number(params.get('at')) || 0);
     if (wanted) {
       state.wanted = wanted;
       $('#link').value = wanted;
