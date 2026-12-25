@@ -181,19 +181,20 @@ internal object FortuneStage {
         w.loadUrl(url)
     }
 
-    /** «Назад» приходит окну, где палец, то есть сюда, а не приложению. */
+    /**
+     * «Назад» клавишей приходит окну, где палец, то есть сюда, а не приложению.
+     *
+     * На сам жест (`OnBackInvokedDispatcher`) окно НЕ подписывается: новый Android отдаёт его
+     * вложенному окну с подпиской раньше, чем приложению, даже спрятанному за краем, и жест
+     * пропадал на всех экранах (25.12.2026). Без подписки он приходит приложению, а оно
+     * зовёт [back] страницы само.
+     */
     private fun backs(w: WebView) {
         w.setOnKeyListener { _, code, e ->
             if (code != android.view.KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
             if (e.action == android.view.KeyEvent.ACTION_UP && !e.isCanceled) back()
             true
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val hear = { w.findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() } }
-        if (w.isAttachedToWindow) hear() else w.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { hear(); v.removeOnAttachStateChangeListener(this) }
-            override fun onViewDetachedFromWindow(v: View) {}
-        })
     }
 
     private fun inWindow(run: () -> Unit) {

@@ -241,6 +241,17 @@ def main():
     # страница остаётся наготове под приложением: спит и сняла стол с экрана
     gone = p.js("document.getElementById('st').classList.contains('zz')&&document.getElementById('seg').dataset.t=='chest'")
     check("5. со стола выходим одним нажатием", gone)
+    # 13. жест «Назад» от края: у него свой путь, клавиша его не проверяет (25.12.2026)
+    if sh("settings get secure navigation_mode").strip() == "2":
+        edge = f"input swipe 2 {h // 2} {int(w * .4)} {h // 2 + 20} 140"
+        sh(f"am start -n {PKG}/.MainActivity -a android.intent.action.VIEW -d loveapp://open/fortune")
+        time.sleep(4)
+        was = p.js("document.getElementById('st').classList.contains('zz')")
+        sh(edge)
+        time.sleep(1.5)
+        check("13. жест «Назад» уводит со стола", not was and p.js("document.getElementById('st').classList.contains('zz')"))
+    else:
+        print("– 13. жест «Назад» не проверен: на устройстве кнопки, а не жесты")
     print("ИТОГ:", "всё прошло" if not bad else "НЕ ПРОШЛО: " + "; ".join(bad))
     return 1 if bad else 0
 
