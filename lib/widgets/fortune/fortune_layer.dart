@@ -308,6 +308,24 @@ class FortuneController extends ChangeNotifier {
   }
 
   Completer<bool>? _readyWait;
+
+  /// Сколько ждать страницу, если она замолчала. Пока она качается, срок
+  /// начинается заново: стол весит 6 МБ, и на слабой сети это долго.
+  static const _silence = Duration(seconds: 25);
+  Timer? _silent;
+
+  void _stillLoading() {
+    _silent?.cancel();
+    _silent = Timer(_silence, () => _readyIs(false));
+  }
+
+  void _readyIs(bool ok) {
+    _silent?.cancel();
+    final w = _readyWait;
+    _readyWait = null;
+    if (w != null && !w.isCompleted) w.complete(ok);
+  }
+
   Completer<bool>? _shownWait;
 
   /// Завести страницу заранее, под экраном сундука. Зовётся, когда экран уже
@@ -420,15 +438,15 @@ class FortuneController extends ChangeNotifier {
     return false;
   }
 
-  /// Страница загружена: сейчас или в ближайшие 25 секунд.
+  /// Страница загружена: сейчас или когда докачается.
   Future<bool> _whenReady() async {
     unawaited(prepare());
     if (!_ready) {
       _waiting = true;
       notifyListeners();
-      _readyWait ??= Completer<bool>();
-      final ok = await _readyWait!.future.timeout(const Duration(seconds: 25), onTimeout: () => false);
-      _readyWait = null;
+      final wait = _readyWait ??= Completer<bool>();
+      _stillLoading();
+      final ok = await wait.future;
       if (_disposed) return false;
       if (!ok) {
         _waiting = false;
@@ -473,8 +491,7 @@ class FortuneController extends ChangeNotifier {
       atTable = _shown = false;
       onLeaving?.call();
     }
-    if (!(_readyWait?.isCompleted ?? true)) _readyWait!.complete(false);
-    _readyWait = null;
+    _readyIs(false);
     _shownWait?.complete(false);
     _shownWait = null;
     if (!_disposed) notifyListeners();
@@ -516,7 +533,7 @@ class FortuneController extends ChangeNotifier {
         _ready = true;
         _broken = false;
         if (native && !_waiting && !_entering) unawaited(_behindHome());
-        if (!(_readyWait?.isCompleted ?? true)) _readyWait!.complete(true);
+        _readyIs(true);
         // Страница ещё готовит рисунки впрок — усыпляем, когда закончит.
         if (!_waiting) {
           Timer(const Duration(seconds: 8), () {
@@ -524,6 +541,8 @@ class FortuneController extends ChangeNotifier {
           });
         }
         notifyListeners();
+      case 'load':
+        if (_readyWait != null) _stillLoading();
       case 'shown':
         atTable = _shown = true;
         _entering = false;
@@ -593,6 +612,7 @@ class FortuneController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (_shown) atTable = false;
+    _readyIs(false);
     _shownWait?.complete(false);
     _shownWait = null;
     if (native && _made && identical(_owner, this)) {
@@ -692,6 +712,7 @@ class _FortuneLayerState extends State<FortuneLayer> {
               cacheMode: CacheMode.LOAD_CACHE_ELSE_NETWORK,
               useShouldOverrideUrlLoading: true,
               useOnRenderProcessGone: true,
+              useOnLoadResource: true,
               isInspectable: kProfileMode || kDebugMode,
             ),
             onWebViewCreated: (w) {
@@ -707,6 +728,8 @@ class _FortuneLayerState extends State<FortuneLayer> {
                 (a.request.url?.host ?? '').endsWith('togetherly.day') && (a.request.url?.path ?? '').startsWith('/fortune/')
                 ? NavigationActionPolicy.ALLOW
                 : NavigationActionPolicy.CANCEL,
+            onProgressChanged: (_, _) => unawaited(c.handle('load', null, _pad)),
+            onLoadResource: (_, _) => unawaited(c.handle('load', null, _pad)),
             onReceivedError: (_, req, _) {
               if (req.isForMainFrame != false) c._failed();
             },

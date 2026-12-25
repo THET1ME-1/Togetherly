@@ -1,6 +1,7 @@
 ﻿package com.togetherly.love
 
 import com.togetherly.love.fortune.FortuneDoor
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import com.google.android.gms.common.GoogleApiAvailability
 import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.plugin.common.MethodChannel
 import com.togetherly.love.restore.RestoreKeyBridge
+import java.lang.ref.WeakReference
 
 class MainActivity : FlutterActivity() {
 
@@ -52,8 +54,42 @@ class MainActivity : FlutterActivity() {
     // receiver stays active even while the activity is in the back-stack.
     private var userPresentReceiver: BroadcastReceiver? = null
 
+    /** Вторая копия рядом с живой: отдаёт ей просьбу и закрывается. */
+    private var extra = false
+
+    /** Поднять эту копию на экран. false — её окно внутри чужого приложения, поднять нельзя. */
+    private fun comeForward(): Boolean = mainTasks().firstOrNull { it.first == taskId }?.let {
+        runCatching { it.second.moveToFront() }.isSuccess
+    } ?: false
+
+    /** Карточки приложения в «недавних»: номер и сама карточка. */
+    private fun mainTasks(): List<Pair<Int, ActivityManager.AppTask>> =
+        getSystemService(ActivityManager::class.java).appTasks.mapNotNull { t ->
+            val info = runCatching { t.taskInfo }.getOrNull() ?: return@mapNotNull null
+            val name = info.baseIntent.component?.className ?: return@mapNotNull null
+            if (name != MainActivity::class.java.name && name.removePrefix(packageName) !in ICON_ALIASES.values) return@mapNotNull null
+            @Suppress("DEPRECATION")
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.taskId else info.persistentId) to t
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Установщик и часть оболочек открывают приложение новым окном рядом с живым, а оба окна
+        // живут в одном процессе и делят стол гадания, связь и базу (26.12.2026). Остаётся первое.
+        val first = alive.get()?.takeIf { it !== this && !it.isFinishing && !it.isDestroyed }
+        extra = first != null && first.comeForward()
+        if (!extra) {
+            first?.finish()
+            alive = WeakReference(this)
+        }
         super.onCreate(savedInstanceState)
+        if (extra) {
+            first?.onNewIntent(intent)
+            if (isTaskRoot) finishAndRemoveTask() else finish()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            return
+        }
+        // Карточка прежнего, уже закрытого запуска: в «недавних» было бы два Togetherly.
+        mainTasks().forEach { (id, task) -> if (id != taskId) runCatching { task.finishAndRemoveTask() } }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         takeSharedText(intent)
         // Пересоздание активности (поворот, тема) приносит тот же интент, и пуш
@@ -164,12 +200,15 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         fortune?.close(applicationContext)
         fortune = null
-        ReelsInviteBridge.detach()
-        RoomPip.detach(this)
-        PushArrivedBridge.detach()
-        // Показ места: движок Dart гибнет с активностью, служба без него не
-        // нужна. Поворот экрана активность пересоздаёт — его пропускаем.
-        if (!isChangingConfigurations) com.togetherly.love.location.PairLocationBridge.detach()
+        // Мосты общие на процесс: если их уже занял новый экран, снимать нельзя.
+        if (alive.get() === this) {
+            ReelsInviteBridge.detach()
+            RoomPip.detach(this)
+            PushArrivedBridge.detach()
+            // Показ места: движок Dart гибнет с активностью, служба без него не
+            // нужна. Поворот экрана активность пересоздаёт — его пропускаем.
+            if (!isChangingConfigurations) com.togetherly.love.location.PairLocationBridge.detach()
+        }
         userPresentReceiver?.let {
             try { unregisterReceiver(it) } catch (_: Exception) {}
         }
@@ -178,6 +217,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        if (extra) return
         super.configureFlutterEngine(flutterEngine)
         ReelsInviteBridge.attach(flutterEngine.dartExecutor.binaryMessenger)
         PushArrivedBridge.attach(flutterEngine.dartExecutor.binaryMessenger)
@@ -628,6 +668,9 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        /** Живая копия приложения: в процессе она должна быть одна. */
+        private var alive = WeakReference<MainActivity>(null)
+
         // Alias, включённый в манифесте. Всё, что в состоянии DEFAULT,
         // считается включённым только для него.
         private const val DEFAULT_ICON_ID = "default"

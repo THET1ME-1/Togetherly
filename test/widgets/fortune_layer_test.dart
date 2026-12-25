@@ -218,6 +218,32 @@ void main() {
       c.dispose();
     });
 
+    // 26.12.2026: стол весит 6 МБ, и после обновления он качается с нуля. На
+    // слабой сети 25 секунд проходили посреди загрузки: «Гадание не загрузилось».
+    testWidgets('страница ещё качается — вход ждёт, а замерла — отпускает', (tester) async {
+      final c = await opened();
+      bool? done;
+      unawaited(c.enter(() async => null, now: true).then((v) => done = v));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(seconds: 20));
+        expect(done, isNull, reason: 'прошло ${(i + 1) * 20} с, страница качается');
+        await says('load', tester.pump);
+      }
+      await tester.pump(const Duration(seconds: 26));
+      expect(done, isFalse, reason: 'загрузка встала');
+      c.dispose();
+    });
+
+    testWidgets('экран закрыли, пока страница качается, — вход кончается сразу', (tester) async {
+      final c = await opened();
+      bool? done;
+      unawaited(c.enter(() async => null, now: true).then((v) => done = v));
+      await tester.pump(const Duration(seconds: 2));
+      c.release();
+      await tester.pump();
+      expect(done, isFalse);
+    });
+
     testWidgets('страница не показалась — вход кончается, а не висит', (tester) async {
       final c = await opened();
       await says('ready', tester.pump);

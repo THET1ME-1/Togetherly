@@ -69,9 +69,18 @@ internal object FortuneStage {
     fun handle(c: Context, m: Message) {
         app = c.applicationContext
         val b = m.data
+        // Стол один, а копий приложения бывает две (26.12.2026): хозяин — тот, кто завёл стол
+        // последним. Прежний узнаёт об этом сразу, и его поздние просьбы чужой стол не трогают.
+        if (m.what == FortuneWire.CREATE && home != null && m.replyTo != home) {
+            destroy(false)
+            fail()
+            home = m.replyTo
+        }
+        if (home == null) home = m.replyTo
+        // Поднять браузер впрок может любой: это ещё не стол.
+        if (m.what == FortuneWire.STOKE) { if (web == null && spare == null) spare = blank(); return }
+        if (m.replyTo != home) return
         when (m.what) {
-            FortuneWire.HELLO -> home = m.replyTo
-            FortuneWire.STOKE -> if (web == null && spare == null) spare = blank()
             FortuneWire.CREATE -> create(b.getString("url") ?: "", b.getBoolean("debug"), b.getInt("w"), b.getInt("h"), b.getBinder("host"), b.getInt("display"))
             FortuneWire.EVAL -> {
                 val id = b.getInt("id")
@@ -125,6 +134,8 @@ internal object FortuneStage {
         spare = null
         web = w
         called = false
+        loaded = false
+        saidLoading = 0
         if (debug) WebView.setWebContentsDebuggingEnabled(true)
         w.setBackgroundColor(Color.rgb(0x1b, 0x07, 0x12))
         w.overScrollMode = View.OVER_SCROLL_NEVER
@@ -148,6 +159,13 @@ internal object FortuneStage {
         w.addJavascriptInterface(Bridge(w), "TGNative")
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = !isOurs(r.url.toString())
+            // Ещё качается: приложение ждёт дальше, а не считает стол сломанным.
+            override fun onLoadResource(v: WebView, url: String) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (v !== web || loaded || now - saidLoading < 1000) return
+                saidLoading = now
+                tell(0, "load", "null")
+            }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
                 if (r.isForMainFrame && v === web) fail()
             }
@@ -266,6 +284,10 @@ internal object FortuneStage {
     /** Человек уже нажал: усыплять нельзя. */
     private var called = false
 
+    /** Страница сказала «готова»; когда последний раз говорила «качаюсь». */
+    private var loaded = false
+    private var saidLoading = 0L
+
     private fun destroy(fade: Boolean) {
         val w = web ?: return
         web = null
@@ -312,6 +334,7 @@ internal object FortuneStage {
             main.post {
                 if (w !== web) return@post
                 // Показ и спуск — сразу здесь, без похода в приложение: ни кадра зазора.
+                if (name == "ready") loaded = true
                 if (name == "shown") raise()
                 if (name == "chest") lower(false)
                 tell(id, name, json)

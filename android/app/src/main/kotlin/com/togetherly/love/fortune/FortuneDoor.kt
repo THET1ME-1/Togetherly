@@ -209,8 +209,8 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
 
     private fun tell(what: Int, fill: android.os.Bundle.() -> Unit = {}) {
         val r = room
-        if (r != null) { FortuneWire.send(r, what, fill = fill); return }
-        if (link != null) early.addLast { FortuneWire.send(it, what, fill = fill) }
+        if (r != null) { FortuneWire.send(r, what, replyTo = inbox, fill = fill); return }
+        if (link != null) early.addLast { FortuneWire.send(it, what, replyTo = inbox, fill = fill) }
     }
 
     private fun bind(act: Activity): Boolean {
@@ -311,7 +311,13 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
                 }
                 FortuneWire.RAISE -> raise(b.getBoolean("soft"))
                 FortuneWire.LOWER -> lower(b.getBoolean("fade"), b.getBoolean("gone"))
-                FortuneWire.FAILED -> { made = false; say { channel.invokeMethod("failed", null) } }
+                FortuneWire.FAILED -> {
+                    made = false
+                    // Ответа на прежние просьбы уже не будет.
+                    waits.values.forEach { it.success(null) }
+                    waits.clear()
+                    say { channel.invokeMethod("failed", null) }
+                }
                 FortuneWire.CALL -> {
                     val id = b.getInt("id")
                     fun back(json: String) = tell(FortuneWire.ANSWER) {
