@@ -200,7 +200,7 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
       <input class="mixer__range" type="range" id="volVoice" min="0" max="200" step="5" value="100" data-i18n-aria="room.volVoice">
       <b class="mixer__val" id="volVoiceValue">100%</b>
     </label>
-    <button class="mixer__duck" id="duck" type="button" role="switch" aria-checked="true" hidden>
+    <button class="mixer__duck" id="duck" type="button" role="switch" aria-checked="false" hidden>
       <svg class="mixer__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M19 8v7M16 12.5l3 3 3-3"/></svg>
       <span class="mixer__name" data-word="duck"></span>
       <i class="mixer__switch" aria-hidden="true"></i>
@@ -236,6 +236,10 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
   <div class="finish__moods" id="finishMoods"></div>
+  <div class="finish__both" id="finishBoth">
+    <small data-word="bothFelt"></small>
+    <div class="finish__moods" id="finishBothRow"></div>
+  </div>
   <button class="btn btn--filled" id="finishSave" type="button" data-word="save"></button>
   <button class="finish__next" id="finishNext" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>

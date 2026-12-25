@@ -943,10 +943,10 @@
      {
       "id": "join",
       "label": "Смотреть вместе",
-      "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
+      "link": "loveapp://open/dates?watch=1&group=g1&src=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
      }
     ],
-    "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
+    "link": "loveapp://open/dates?watch=1&group=g1&src=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
    }
   },
   {
@@ -1292,10 +1292,10 @@
      {
       "id": "join",
       "label": "Смотреть вместе",
-      "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26t%3D5%20s"
+      "link": "loveapp://open/reels?watch=1&group=g1&src=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26t%3D5%20s"
      }
     ],
-    "link": "loveapp://open/watch?group=g1&src=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26t%3D5%20s",
+    "link": "loveapp://open/reels?watch=1&group=g1&src=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26t%3D5%20s",
     "person": {
      "uid": "u1",
      "name": "Алина",
@@ -1327,10 +1327,10 @@
      {
       "id": "join",
       "label": "Watch together",
-      "link": "loveapp://open/watch"
+      "link": "loveapp://open/reels?watch=1"
      }
     ],
-    "link": "loveapp://open/watch"
+    "link": "loveapp://open/reels?watch=1"
    }
   },
   {

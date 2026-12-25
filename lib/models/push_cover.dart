@@ -161,13 +161,15 @@ String _memoryScreen(Map<String, Object?> ctx, {bool reply = false}) {
   return 'memories?memory=$id${reply ? '&reply=1' : ''}';
 }
 
-/// Комната просмотра пары и ролик, который в ней включить.
-String _roomScreen(Map<String, Object?> ctx) {
+/// Комната просмотра пары и ролик, который в ней включить. [screen] — куда
+/// попадут сборки, которые метки `watch=1` не знают.
+String _roomScreen(Map<String, Object?> ctx, String screen) {
   final args = [
+    'watch=1',
     for (final (key, value) in [('group', _s(ctx, 'group_id')), ('src', _s(ctx, 'src'))])
       if (value.isNotEmpty) '$key=${Uri.encodeComponent(value)}',
   ];
-  return 'watch${args.isEmpty ? '' : '?${args.join('&')}'}';
+  return '$screen?${args.join('&')}';
 }
 
 /// События партнёра: у них в обложке отправитель (`person`) — iPhone ставит
@@ -437,7 +439,7 @@ Map<String, Object?>? _buildCover(
       };
     case 'watch':
       // Партнёр зовёт в комнату совместного просмотра: нажатие входит в неё.
-      final screen = _roomScreen(ctx);
+      final screen = _roomScreen(ctx, 'reels');
       return {
         ...base,
         'kicker': '${_t('c_watch', lang)} · $name',
@@ -512,9 +514,9 @@ Map<String, Object?>? _buildCover(
         'art_big': symbol.isNotEmpty ? {'symbol': symbol} : {'app': true},
         // Вечер кино: в дате лежит ролик, напоминание ведёт сразу в комнату.
         'actions': _buttons(lang, [
-          if (_s(ctx, 'src').isNotEmpty) ['join', 'a_join', _roomScreen(ctx)] else ['open', 'a_open', 'dates'],
+          if (_s(ctx, 'src').isNotEmpty) ['join', 'a_join', _roomScreen(ctx, 'dates')] else ['open', 'a_open', 'dates'],
         ]),
-        'link': '$kCoverOpen${_s(ctx, 'src').isNotEmpty ? _roomScreen(ctx) : 'dates'}',
+        'link': '$kCoverOpen${_s(ctx, 'src').isNotEmpty ? _roomScreen(ctx, 'dates') : 'dates'}',
       };
     case 'evening':
       return {

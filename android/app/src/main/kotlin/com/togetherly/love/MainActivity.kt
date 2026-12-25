@@ -117,6 +117,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStart() {
         super.onStart()
+        RoomPip.started = true
         PushArrivedBridge.onScreen = true
         if (userPresentReceiver == null) {
             userPresentReceiver = PhotoDayRotationReceiver()
@@ -131,11 +132,19 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
+        RoomPip.started = false
         PushArrivedBridge.onScreen = false
         super.onStop()
     }
 
     // Фильм из комнаты остаётся окошком поверх других приложений (RoomPip.kt).
+    // Сами открываем чужой экран (выбор файла, ссылка) — это не уход «домой».
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        RoomPip.outgoing()
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         RoomPip.leaving(this)
@@ -144,7 +153,9 @@ class MainActivity : FlutterActivity() {
     override fun onPictureInPictureModeChanged(inWindow: Boolean, config: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(inWindow, config)
         // Человек в другом приложении: сообщения партнёра снова баннером.
-        PushArrivedBridge.onScreen = !inWindow
+        // Закрыли окошко крестиком — система сперва гасит экран (onStop) и лишь
+        // потом зовёт сюда: приложение при этом не на экране.
+        PushArrivedBridge.onScreen = !inWindow && RoomPip.started
         RoomPip.changed(this, inWindow)
     }
 

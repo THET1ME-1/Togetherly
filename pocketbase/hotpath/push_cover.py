@@ -176,14 +176,17 @@ def _экран_записи(ctx, ответ=False):
     return f"memories?memory={номер}" + ("&reply=1" if ответ else "")
 
 
-def _экран_комнаты(ctx):
+def _экран_комнаты(ctx, экран):
     """Комната просмотра пары. Ролик едет в ссылке на случай, если позвавший
     успел выйти и передать его в комнате уже некому. Набор знаков как у
-    `Uri.encodeComponent` в Dart: ссылки сверяются примерами."""
+    `Uri.encodeComponent` в Dart: ссылки сверяются примерами.
+
+    [экран] — что откроют сборки, которые метки `watch=1` не знают: `reels` у
+    них ведёт на вкладку «Смотрим», `dates` — в «Наши даты»."""
     части = [ключ + "=" + quote(знач, safe="!*'()")
              for ключ, знач in (("group", str(ctx.get("group_id") or "").strip()),
                                 ("src", str(ctx.get("src") or "").strip())) if знач]
-    return "watch" + ("?" + "&".join(части) if части else "")
+    return экран + "?" + "&".join(["watch=1"] + части)
 
 
 # Куда ведёт нажатие: своё пространство ссылок уведомлений. Ссылки виджетов
@@ -463,7 +466,7 @@ def _cover(kind, lang, ctx, look):
     if kind == "watch":
         # Партнёр зовёт в комнату совместного просмотра (TOG-123): нажатие
         # входит в комнату.
-        экран = _экран_комнаты(ctx)
+        экран = _экран_комнаты(ctx, "reels")
         return base | {
             "kicker": f"{пуш('c_watch', lang)} · {имя}",
             "title": title,
@@ -532,9 +535,9 @@ def _cover(kind, lang, ctx, look):
             "art_big": {"symbol": символ} if символ else {"app": True},
             # Вечер кино (TOG-129): в дате лежит ролик — напоминание ведёт
             # сразу в комнату с ним, а не в календарь.
-            "actions": _кнопки(lang, ("join", "a_join", _экран_комнаты(ctx)) if ctx.get("src")
+            "actions": _кнопки(lang, ("join", "a_join", _экран_комнаты(ctx, "dates")) if ctx.get("src")
                                else ("open", "a_open", "dates")),
-            "link": ОТКРЫТЬ + (_экран_комнаты(ctx) if ctx.get("src") else "dates"),
+            "link": ОТКРЫТЬ + (_экран_комнаты(ctx, "dates") if ctx.get("src") else "dates"),
         }
 
     if kind == "evening":

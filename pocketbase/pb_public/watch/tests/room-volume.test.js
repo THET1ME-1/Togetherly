@@ -275,8 +275,12 @@ async function duckCase(browser, host) {
   await page.click('#volume');
   check('сборка без слуха: переключателя нет', !(await shown(page, '#duck')));
   await page.evaluate((s) => window.watchVoiceState(s), { ...live, hearsTalk: true });
-  check('в разговоре переключатель есть и включён', await shown(page, '#duck')
-    && await page.getAttribute('#duck', 'aria-checked') === 'true');
+  check('в разговоре переключатель есть, сам не включён', await shown(page, '#duck')
+    && await page.getAttribute('#duck', 'aria-checked') === 'false');
+  await talk(true, 500);
+  check('пока не включили — громкость прежняя', Math.abs(await vol() - 1) < 0.001);
+  await talk(false, 50);
+  await page.click('#duck');
   await page.screenshot({ path: '/tmp/claude-1000/s/801153113000/scratchpad/duck.png' });
 
   // Ход громкости снимаем целиком: рывков быть не должно.

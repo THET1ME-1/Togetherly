@@ -1126,6 +1126,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
         );
+      // Зов в комнату и вечер кино: метка `watch=1` поверх экрана, который
+      // открывают прежние сборки. Комната уже открыта — остаёмся в ней.
+      case 'reels' || 'dates' when paired && query['watch'] == '1':
+        final group = query['group'] ?? '';
+        final pairId = group.isEmpty ? _pairData.pairId : group;
+        if (WatchRoomScreen.openPairId != pairId) unawaited(_joinWatch(pairId, query['src'] ?? ''));
       case 'dates' when paired:
         Navigator.push(
           context,
@@ -1182,11 +1188,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         } else {
           setState(() => _selectedNavIndex = _navTabShown(4) ? 4 : 0);
         }
-      case 'watch' when paired:
-        // Зов в комнату: входим в неё, если она ещё не открыта.
-        final group = query['group'] ?? '';
-        final pairId = group.isEmpty ? _pairData.pairId : group;
-        if (WatchRoomScreen.openPairId != pairId) unawaited(_joinWatch(pairId, query['src'] ?? ''));
       case 'profile':
         setState(() => _selectedNavIndex = 3);
       default:

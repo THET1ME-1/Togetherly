@@ -16,6 +16,7 @@ window.RoomReact = (() => {
   const FLY_MS = 3000;
   const ON_SCREEN = 10;       // больше разом не рисуем: кадр надо видеть
   const KEEP = 300;
+  const NEAR = 12;            // секунд между ответами, чтобы счесть их общими
 
   const picture = (id) => 'react/' + id + '.webp';
 
@@ -96,6 +97,24 @@ window.RoomReact = (() => {
         const count = {};
         moments.forEach((m) => { count[m.id] = (count[m.id] || 0) + 1; });
         return Object.entries(count).map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n).slice(0, 3);
+      },
+      /** Места, где на одно и то же ответили оба: `[{id, at}]`, до трёх,
+       *  в порядке фильма. Рядом — в пределах NEAR секунд. */
+      shared() {
+        const out = [];
+        moments.filter((m) => m.mine).forEach((m) => {
+          const mood = m.id.split('_').slice(1).join('_');
+          const both = moments.some((x) => !x.mine && x.id.endsWith('_' + mood) && Math.abs(x.at - m.at) <= NEAR);
+          if (both && !out.some((o) => Math.abs(o.at - m.at) <= 60)) out.push({ id: m.id, at: m.at });
+        });
+        return out.sort((a, b) => a.at - b.at).slice(0, 3);
+      },
+      /** То же словами, для записи в воспоминаниях: «Смешно 3 · Люблю 2». */
+      words() {
+        const count = {};
+        moments.forEach((m) => { const mood = m.id.split('_').slice(1).join('_'); count[mood] = (count[mood] || 0) + 1; });
+        return Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 3)
+          .map(([mood, n]) => RoomWords.t('mood_' + mood) + ' ' + n).join(' · ');
       },
       reset: () => { moments.length = 0; },
       close: () => toggle(false),

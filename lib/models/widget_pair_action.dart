@@ -59,7 +59,6 @@ const Set<String> kNotificationScreensNeedingPair = {
   'gifts',
   'task',
   'reels',
-  'watch',
   // Совместная карта: «Попросить» партнёра.
   'map',
 };

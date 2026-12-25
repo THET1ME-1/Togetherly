@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
 import androidx.annotation.RequiresApi
@@ -39,6 +40,15 @@ object RoomPip {
     private var pauseLabel = ""
     private var receiver: BroadcastReceiver? = null
 
+    /** Экран приложения виден: между `onStart` и `onStop`. */
+    var started = false
+    private var outgoingAt = 0L
+
+    /** Приложение само открыло другой экран. */
+    fun outgoing() {
+        outgoingAt = SystemClock.elapsedRealtime()
+    }
+
     fun attach(messenger: BinaryMessenger, activity: MainActivity) {
         channel = MethodChannel(messenger, CHANNEL).also {
             it.setMethodCallHandler { call, result ->
@@ -65,7 +75,7 @@ object RoomPip {
     /** Человек уходит из приложения (кнопка или жест «домой»). */
     fun leaving(activity: MainActivity) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
-        if (!armed || !playing) return
+        if (!armed || !playing || SystemClock.elapsedRealtime() - outgoingAt < 1500) return
         safely { activity.enterPictureInPictureMode(params(activity)) }
     }
 

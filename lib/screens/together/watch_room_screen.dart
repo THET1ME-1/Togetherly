@@ -405,7 +405,10 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
     if (voice.active) {
       await voice.stop();
     } else {
+      // Запрос микрофона — чужой экран поверх комнаты, а не уход из неё.
+      _armPip(on: false);
       await voice.start();
+      if (mounted) _armPip();
       if (mounted && voice.state == VoiceCallState.failed) {
         _say(LocaleService.current.voiceNoPermission);
       }
@@ -543,6 +546,9 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
   Animation<double>? _covered;
 
   void _onCovered(AnimationStatus status) {
+    // Под чужим экраном в окошко свернулся бы он, а не фильм.
+    if (status == AnimationStatus.forward) _armPip(on: false);
+    if (status == AnimationStatus.dismissed) _armPip();
     if (!_native || _leaving || status != AnimationStatus.forward) return;
     unawaited(_leave());
   }
@@ -897,6 +903,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
           groupId: widget.pairId,
           url: '${info['url'] ?? ''}',
           title: '${info['title'] ?? ''}',
+          moods: '${info['moods'] ?? ''}'.trim(),
         );
         return {'ok': ok};
       },

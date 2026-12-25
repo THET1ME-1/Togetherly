@@ -12,7 +12,7 @@ class WatchMemory {
 
   static final Set<String> _saved = {};
 
-  static Future<bool> save({required String groupId, required String url, String title = ''}) async {
+  static Future<bool> save({required String groupId, required String url, String title = '', String moods = ''}) async {
     if (groupId.isEmpty || !url.startsWith('http')) return false;
     final key = '$groupId|$url';
     if (_saved.contains(key)) return true;
@@ -29,7 +29,8 @@ class WatchMemory {
       videoUrl: url,
       imageUrl: thumb.isEmpty ? null : thumb,
       title: title.isNotEmpty ? title : known?.label ?? roomVideoSite(url),
-      caption: trKey('wl.together'),
+      // Реакции вечера второй строкой: «Смешно 3 · Люблю 2».
+      caption: [trKey('wl.together'), if (moods.isNotEmpty) moods].join('\n'),
     );
     if (memory == null) return false;
     _saved.add(key);

@@ -95,6 +95,27 @@ const seen = (p, sel) => p.locator(sel).isVisible();
     await guest.waitForSelector('#player video', { timeout: 12000 });
     check('позвавший вышел: ролик из ссылки включился', (await src(guest)) === FILM);
   };
+  /** Вечер кино: оба нажали напоминание в одну минуту. */
+  const twoCase = async () => {
+    const room = await newRoom();
+    const began = Date.now();
+    const both = await Promise.all([open(room, { url: FILM, join: true }), open(room, { url: FILM, join: true })]);
+    await Promise.all(both.map((p) => p.waitForSelector('#player video', { timeout: 12000 })));
+    check('оба пришли разом: фильм есть у обоих', (await src(both[0])) === FILM && (await src(both[1])) === FILM, Date.now() - began + ' мс');
+  };
+  /** Партнёр в комнате, но ничего не включил: ждать от него нечего. */
+  const idleCase = async () => {
+    const room = await newRoom();
+    const idle = await open(room);
+    await idle.waitForTimeout(3000);
+    const began = Date.now();
+    const guest = await open(room, { url: FILM, join: true });
+    await guest.waitForSelector('#player video', { timeout: 12000 });
+    const ms = Date.now() - began;
+    check('у партнёра пусто — включаем сразу', ms < 3500, ms + ' мс');
+    await idle.waitForSelector('#player video', { timeout: 6000 });
+    check('ролик доехал и ему', (await src(idle)) === FILM);
+  };
   const busyCase = async () => {
     const room = await newRoom();
     const host = await film(room);
@@ -140,6 +161,7 @@ const seen = (p, sel) => p.locator(sel).isVisible();
 
   const run = (name, fn) => fn().catch((e) => check(name, false, String(e.message).split('\n')[0]));
   await Promise.all([run('вход по зову', joinCase), run('пустая комната', emptyCase), run('другой ролик', busyCase)]);
+  await Promise.all([run('вместе по напоминанию', twoCase), run('партнёр без ролика', idleCase)]);
   await Promise.all([run('кнопка «Позвать»', buttonCase), run('прежние сборки', oldCase)]);
 
   await browser.close();

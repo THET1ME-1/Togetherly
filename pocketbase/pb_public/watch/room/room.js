@@ -41,6 +41,8 @@
     joining: false,
     // Сколько людей в комнате, канал уже сказал. До ответа `viewers` — догадка.
     counted: false,
+    // Партнёр ответил, что у него пусто: ждать ролик не от кого.
+    nothing: false,
     // Партнёр был в комнате хотя раз: просмотр общий.
     wasTogether: false,
     // Партнёр, передавший нам состояние, уже смотрит свой ролик.
@@ -652,6 +654,8 @@
     title: videoTitle,
     together: () => state.wasTogether,
     top: () => { react.close(); return react.top(); },
+    shared: () => react.shared(),
+    words: () => react.words(),
     app: askApp,
     play: (url) => applySource(url),
     send: (type) => send(type, 0),
@@ -913,7 +917,12 @@
       case 'hello':
         // Кто-то вошёл в уже живую комнату. Сервер ничего не хранит, поэтому
         // ссылку на видео и переписку ему передаёт вкладка того, кто внутри.
-        if (!state.url && !state.file && !state.log.length) break;
+        // Пусто — тоже ответ: двое, вошедшие по напоминанию разом, иначе
+        // ждали бы друг от друга ролик, которого ни у кого нет.
+        if (!state.url && !state.file && !state.log.length) {
+          send('empty', 0, { to: data.from });
+          break;
+        }
         send('state', ytTime(), {
           to: data.from,
           url: state.url,
@@ -921,6 +930,9 @@
           playing: isPlaying(),
           log: state.log.slice(-LOG_LIMIT),
         });
+        break;
+      case 'empty':
+        if (data.to === state.me) state.nothing = true;
         break;
       case 'state':
         adoptState(data);
@@ -1146,7 +1158,7 @@
   async function takeWanted(wanted) {
     await until(() => state.counted || state.synced, COUNT_WAIT);
     if (state.synced || state.viewers > 1) {
-      await until(() => state.synced, state.joining ? JOIN_WAIT : STATE_WAIT);
+      await until(() => state.synced || state.nothing, state.joining ? JOIN_WAIT : STATE_WAIT);
     }
     // Партнёр ничего не включал или никого нет — ставим своё.
     if (!state.kind || !state.url) { applyWanted(wanted); return; }
@@ -1353,8 +1365,10 @@
   const DUCK_TO = 0.3;            // доля громкости, пока говорят
   const DUCK_DOWN = 260;          // за сколько тише, мс
   const DUCK_UP = 1100;           // за сколько обратно, мс
-  const duck = { on: true, can: false, talking: false, now: 1, timer: 0 };
-  try { duck.on = localStorage.getItem(DUCK_KEY) !== '0'; } catch (_) { /* хранилище закрыто */ }
+  // Включает человек сам: звук фильма из динамика микрофон партнёра может
+  // принять за голос, и пока это не проверено живым звонком, по умолчанию нет.
+  const duck = { on: false, can: false, talking: false, now: 1, timer: 0 };
+  try { duck.on = localStorage.getItem(DUCK_KEY) === '1'; } catch (_) { /* хранилище закрыто */ }
 
   function duckRun() {
     const target = duck.on && duck.talking && volume.live ? DUCK_TO : 1;
