@@ -274,6 +274,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
     }
     final voice = WatchVoiceService(channel: room, me: me);
     voice.addListener(_onVoiceChanged);
+    voice.talking.addListener(_pushTalking);
     voice.onCallEnded = (talked, peer) => _recordCall(me, talked, peer);
     setState(() {
       _room = room;
@@ -338,8 +339,18 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
       'micOn': voice?.micOn ?? true,
       'speakerOn': voice?.speakerOn ?? true,
       'voiceVolume': voice?.volume ?? 1.0,
+      // Сборка сообщает, когда говорят (`watchTalking`): без этой метки
+      // страница не показывает переключатель, который ничего бы не делал.
+      'hearsTalk': true,
     });
     unawaited(web.evaluateJavascript(source: 'window.watchVoiceState && window.watchVoiceState($data)'));
+  }
+
+  /// Кто-то заговорил или замолчал: страница приглушает и возвращает фильм.
+  void _pushTalking() {
+    final on = _voice?.talking.value ?? false;
+    unawaited(_web?.evaluateJavascript(source: 'window.watchTalking && window.watchTalking($on)') ??
+        Future<void>.value());
   }
 
   /// Нажатие на странице: позвонить, положить трубку, приглушить микрофон,
@@ -554,6 +565,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> with WidgetsBindingOb
     ScreenAwake.release(this);
     WidgetsBinding.instance.removeObserver(this);
     _voice?.removeListener(_onVoiceChanged);
+    _voice?.talking.removeListener(_pushTalking);
     _voice?.dispose();
     unawaited(_room?.dispose() ?? Future<void>.value());
     _reelsStall?.cancel();

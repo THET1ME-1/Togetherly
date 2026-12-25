@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../models/speech_gate.dart';
 import 'pb_data_service.dart';
 import 'ui_prefs.dart';
 import 'watch_channel_service.dart';
@@ -61,6 +62,20 @@ double? voiceGain(Object? raw) {
   final value = raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}');
   if (value == null || !value.isFinite) return null;
   return value.clamp(0.0, kMaxVoiceGain);
+}
+
+/// Уровни своего микрофона и собеседника (0..1) из отчётов WebRTC. Своего
+/// или чужого отчёта может не быть — тогда ноль.
+({double mine, double peer}) voiceLevels(Iterable<(String, Map<dynamic, dynamic>)> reports) {
+  var mine = 0.0, peer = 0.0;
+  for (final (type, values) in reports) {
+    if ('${values['kind'] ?? values['mediaType'] ?? 'audio'}' != 'audio') continue;
+    final raw = values['audioLevel'];
+    final level = raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}') ?? 0;
+    if (type == 'media-source' && level > mine) mine = level;
+    if (type == 'inbound-rtp' && level > peer) peer = level;
+  }
+  return (mine: mine, peer: peer);
 }
 
 /// Голос между двумя в комнате совместного просмотра.
@@ -142,6 +157,56 @@ class WatchVoiceService extends ChangeNotifier {
 
   bool get active => _state != VoiceCallState.off;
 
+  // ── кто-то говорит (TOG-124) ─────────────────────────────────────────────
+
+  /// Говорит кто-то из двоих: страница комнаты приглушает фильм. Отдельно от
+  /// остального состояния, чтобы не перерисовывать экран на каждом слове.
+  final ValueNotifier<bool> talking = ValueNotifier(false);
+
+  static const Duration _listenStep = Duration(milliseconds: 200);
+  final SpeechGate _mineGate = SpeechGate();
+  final SpeechGate _peerGate = SpeechGate();
+  final Stopwatch _listenClock = Stopwatch();
+  Timer? _listenTimer;
+  bool _listenBusy = false;
+
+  /// Слушаем уровни, только пока разговор идёт.
+  void _listen(bool on) {
+    if (on == (_listenTimer != null)) return;
+    _listenTimer?.cancel();
+    _listenTimer = null;
+    _mineGate.reset();
+    _peerGate.reset();
+    _listenClock
+      ..stop()
+      ..reset();
+    if (!on) {
+      talking.value = false;
+      return;
+    }
+    _listenClock.start();
+    _listenTimer = Timer.periodic(_listenStep, (_) => unawaited(_measure()));
+  }
+
+  Future<void> _measure() async {
+    final pc = _pc;
+    if (pc == null || _listenBusy) return;
+    _listenBusy = true;
+    try {
+      final levels = voiceLevels((await pc.getStats()).map((r) => (r.type, r.values)));
+      if (_listenTimer == null) return;
+      final at = _listenClock.elapsed;
+      // Выключенный микрофон и заглушённый собеседник фильм не приглушают.
+      final mine = _mineGate.add(_micOn ? levels.mine : 0, at);
+      final peer = _peerGate.add(_speakerOn && _volume > 0 ? levels.peer : 0, at);
+      talking.value = mine || peer;
+    } catch (_) {
+      // Соединение закрывается прямо сейчас: следующий замер решит.
+    } finally {
+      _listenBusy = false;
+    }
+  }
+
   /// Разговор кончился: сколько говорили и с кем. Экран кладёт запись в чат
   /// пары (`call_record.dart`).
   void Function(Duration talked, String peer)? onCallEnded;
@@ -162,6 +227,7 @@ class WatchVoiceService extends ChangeNotifier {
       _liveSince = null;
       onCallEnded?.call(talked, _talkPeer);
     }
+    _listen(s == VoiceCallState.live);
     notifyListeners();
   }
 
@@ -405,6 +471,7 @@ class WatchVoiceService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _listen(false);
     unawaited(stop());
     super.dispose();
   }

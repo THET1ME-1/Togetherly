@@ -1182,7 +1182,7 @@
   /** Отдаёт плееру громкость с ползунка. Плеер, который ещё не готов,
    *  получит её сам, когда отзовётся (см. onFrameMessage и onReady). */
   function applyVolume() {
-    const gain = videoGain(volume.level);
+    const gain = videoGain(volume.level) * duck.now;
     try {
       if (state.kind === 'video' && state.player && state.player.video) {
         state.player.video.volume = gain;
@@ -1199,6 +1199,38 @@
     } catch (_) { /* плеер ещё не готов */ }
   }
 
+  // ── фильм тише, когда говорите (TOG-124) ─────────────────────────────────
+  //
+  // Приложение слышит звонок и сообщает «говорят» и «замолчали»
+  // (`watchTalking`). Вниз громкость уходит быстро, чтобы не съесть первое
+  // слово, назад возвращается медленно. Ползунок «Видео» при этом стоит на
+  // месте: приглушение временное и поверх выбранного уровня.
+  const DUCK_KEY = 'watch-duck';
+  const DUCK_TO = 0.3;            // доля громкости, пока говорят
+  const DUCK_DOWN = 260;          // за сколько тише, мс
+  const DUCK_UP = 1100;           // за сколько обратно, мс
+  const duck = { on: true, can: false, talking: false, now: 1, timer: 0 };
+  try { duck.on = localStorage.getItem(DUCK_KEY) !== '0'; } catch (_) { /* хранилище закрыто */ }
+
+  function duckRun() {
+    const target = duck.on && duck.talking && volume.live ? DUCK_TO : 1;
+    clearInterval(duck.timer);
+    if (duck.now === target) return;
+    const from = duck.now;
+    const began = performance.now();
+    const ms = target < from ? DUCK_DOWN : DUCK_UP;
+    // Чужому плееру каждое изменение — сообщение: двадцати в секунду хватает
+    // для ровного хода и не забивает кадр.
+    duck.timer = setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / ms);
+      duck.now = from + (target - from) * (t * t * (3 - 2 * t));
+      if (t === 1) { duck.now = target; clearInterval(duck.timer); }
+      applyVolume();
+    }, 50);
+  }
+
+  window.watchTalking = (on) => { duck.talking = on === true; duckRun(); };
+
   /** Кнопок две, панель одна: `#volume` в шапке и `#volumeCin` в полосе
    *  «кино», где шапки нет. Какая из них видна, решает room.css. */
   const volumeButtons = () => ['#volume', '#volumeCin'].map($).filter(Boolean);
@@ -1211,6 +1243,8 @@
     const voice = volume.live && volume.voice !== null;
     $('#volVideoRow').hidden = !video;
     $('#volVoiceRow').hidden = !voice;
+    // Приглушать нечего, когда плеер не принимает громкость (iPhone, Диск).
+    $('#duck').hidden = !(video && volume.live && duck.can);
     btns.forEach((b) => { b.hidden = !video && !voice; });
     if (!video && !voice) mixerClose();
   }
@@ -1279,6 +1313,16 @@
       TgPair.voice.say('volume', { value: volume.voice });
     });
 
+    const duckBtn = $('#duck');
+    const duckPaint = () => duckBtn.setAttribute('aria-checked', String(duck.on));
+    duckPaint();
+    duckBtn.addEventListener('click', () => {
+      duck.on = !duck.on;
+      try { localStorage.setItem(DUCK_KEY, duck.on ? '1' : '0'); } catch (_) {}
+      duckPaint();
+      duckRun();
+    });
+
     // Касание мимо панели и мимо кнопки закрывает панель.
     document.addEventListener('pointerdown', (e) => {
       if (box.hidden || box.contains(e.target) || btns.some((b) => b.contains(e.target))) return;
@@ -1293,6 +1337,8 @@
     TgPair.voice.onState((data) => {
       const s = data || {};
       volume.live = s.state === 'live';
+      duck.can = s.hearsTalk === true;
+      duckRun();
       volume.voice = typeof s.voiceVolume === 'number' ? s.voiceVolume : null;
       if (volume.voice !== null && document.activeElement !== voice) {
         voice.value = String(Math.round(volume.voice * 100));

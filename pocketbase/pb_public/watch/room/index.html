@@ -194,6 +194,11 @@ window.watchVoiceState = (s) => { window.__voicePending = s; };
       <input class="mixer__range" type="range" id="volVoice" min="0" max="200" step="5" value="100" data-i18n-aria="room.volVoice">
       <b class="mixer__val" id="volVoiceValue">100%</b>
     </label>
+    <button class="mixer__duck" id="duck" type="button" role="switch" aria-checked="true" hidden>
+      <svg class="mixer__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M19 8v7M16 12.5l3 3 3-3"/></svg>
+      <span class="mixer__name" data-word="duck"></span>
+      <i class="mixer__switch" aria-hidden="true"></i>
+    </button>
   </div>
 
   <!-- Полноэкранный режим: чат свёрнут в кнопку, пришедшее сообщение

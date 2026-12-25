@@ -917,3 +917,47 @@
 }
 .offer span { grid-column: 1 / -1; font: 600 15px/1.35 'Onest'; text-align: center; text-wrap: pretty; }
 .offer .btn { min-height: 46px; padding: 0 10px; font-size: 14.5px; }
+
+/* ── «тише, когда говорите» (TOG-124) ────────────────────────────────────── */
+/* Строка-переключатель в панели громкости: те же колонки, что у ползунков,
+   подпись занимает середину целиком. Нажимается вся строка. */
+.mixer__duck {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mixer__duck .mixer__name { grid-column: 2 / 4; white-space: normal; line-height: 1.25; }
+.mixer__switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--line);
+  transition: background .2s cubic-bezier(.2, 0, 0, 1);
+}
+.mixer__switch::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+  transition: transform .2s cubic-bezier(.2, 0, 0, 1), background .2s;
+}
+.mixer__duck[aria-checked="true"] .mixer__switch { background: var(--accent-deep); }
+.mixer__duck[aria-checked="true"] .mixer__switch::after { transform: translateX(18px); background: var(--on-accent); }
+.mixer__duck:focus-visible { outline: 3px solid var(--accent-deep); outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .mixer__switch, .mixer__switch::after { transition: none; }
+}

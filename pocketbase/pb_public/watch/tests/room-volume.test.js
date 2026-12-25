@@ -20,6 +20,8 @@
  *     ползунок шлёт приложению действие `volume`;
  *  4. iPhone: громкость встроенного плеера там не меняется, строки видео нет;
  *     звонка нет — нет и кнопки;
+ *  6. «Тише, когда говорите»: фильм уходит на треть громкости и плавно
+ *     возвращается, переключатель выключает (TOG-124);
  *  5. Google Диск команд не принимает — строки видео нет.
  *
  * Запуск: node pocketbase/pb_public/watch/tests/room-volume.test.js
@@ -261,18 +263,64 @@ async function cinemaCase(browser, host) {
   await ctx.close();
 }
 
+/** «Тише, когда говорите» (TOG-124): вниз быстро, назад плавно, выключается. */
+async function duckCase(browser, host) {
+  console.log('тише, когда говорите');
+  const { ctx, page } = await open(browser, host, CLIP, { app: true, level: 100 });
+  const vol = () => page.evaluate(() => document.querySelector('#player video').volume);
+  const talk = async (on, ms) => { await page.evaluate((v) => window.watchTalking(v), on); await page.waitForTimeout(ms); };
+  const live = { state: 'live', micOn: true, speakerOn: true, voiceVolume: 1 };
+
+  await page.evaluate((s) => window.watchVoiceState(s), live);
+  await page.click('#volume');
+  check('сборка без слуха: переключателя нет', !(await shown(page, '#duck')));
+  await page.evaluate((s) => window.watchVoiceState(s), { ...live, hearsTalk: true });
+  check('в разговоре переключатель есть и включён', await shown(page, '#duck')
+    && await page.getAttribute('#duck', 'aria-checked') === 'true');
+  await page.screenshot({ path: '/tmp/claude-1000/s/801153113000/scratchpad/duck.png' });
+
+  // Ход громкости снимаем целиком: рывков быть не должно.
+  const track = await page.evaluate(async () => {
+    const v = document.querySelector('#player video');
+    const log = [];
+    const t = setInterval(() => log.push(v.volume), 25);
+    window.watchTalking(true);
+    await new Promise((r) => setTimeout(r, 600));
+    const low = v.volume;
+    window.watchTalking(false);
+    await new Promise((r) => setTimeout(r, 1500));
+    clearInterval(t);
+    return { log, low };
+  });
+  check('говорят — фильм на трети громкости', Math.abs(track.low - 0.3) < 0.01, 'volume=' + track.low);
+  check('замолчали — громкость вернулась', Math.abs(await vol() - 1) < 0.001);
+  const back = track.log.slice(track.log.lastIndexOf(track.low));
+  const jump = Math.max(...back.slice(1).map((x, i) => Math.abs(x - back[i])));
+  check('назад без рывков', back.length > 20 && jump < 0.12, 'шаг ' + jump.toFixed(3));
+  check('ползунок стоит на месте', (await page.textContent('#volVideoValue')).trim() === '100%');
+
+  await page.click('#duck');
+  await talk(true, 600);
+  check('выключили — громкость не трогаем', Math.abs(await vol() - 1) < 0.001);
+  await page.click('#duck');
+  await page.waitForTimeout(500);
+  check('включили посреди речи — приглушилось', Math.abs(await vol() - 0.3) < 0.01);
+  await page.evaluate(() => window.watchVoiceState({ state: 'off', voiceVolume: 1, hearsTalk: true }));
+  await page.waitForTimeout(1500);
+  check('звонок кончился — громкость вернулась', Math.abs(await vol() - 1) < 0.001);
+  await ctx.close();
+}
+
 (async () => {
   const srv = await serve();
   const host = `http://127.0.0.1:${PORT}`;
   const browser = await chromium.launch({
     args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'],
   });
-  await fileCase(browser, host);
-  await vkCase(browser, host);
-  await voiceCase(browser, host);
-  await iphoneCase(browser, host);
-  await driveCase(browser, host);
-  await cinemaCase(browser, host);
+  // По две страницы разом: случаи друг от друга не зависят.
+  await Promise.all([fileCase(browser, host), vkCase(browser, host)]);
+  await Promise.all([voiceCase(browser, host), iphoneCase(browser, host), driveCase(browser, host)]);
+  await Promise.all([cinemaCase(browser, host), duckCase(browser, host)]);
   await browser.close();
   srv.close();
   console.log(ok ? '\nВСЁ ХОРОШО' : '\nЕСТЬ ПРОВАЛЫ');

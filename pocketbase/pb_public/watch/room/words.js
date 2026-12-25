@@ -12,6 +12,11 @@ window.RoomWords = (() => {
       ru: 'Позвать', en: 'Invite', pt: 'Chamar', uk: 'Покликати', zh: '邀请',
       de: 'Einladen', fr: 'Inviter', es: 'Invitar', it: 'Invita',
     },
+    duck: {
+      ru: 'Тише, когда говорите', en: 'Quieter while you talk', pt: 'Baixar quando vocês falam',
+      uk: 'Тихіше, коли говорите', zh: '说话时调低视频', de: 'Leiser, wenn ihr redet',
+      fr: 'Moins fort quand vous parlez', es: 'Bajar cuando habláis', it: 'Più basso quando parlate',
+    },
     otherVideo: {
       ru: 'Партнёр смотрит другое видео', en: 'Your partner is watching something else',
       pt: 'Seu par está vendo outro vídeo', uk: 'Партнер дивиться інше відео', zh: '对方正在看别的视频',
