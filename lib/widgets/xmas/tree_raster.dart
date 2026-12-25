@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 import '../../debug/perf_ablate.dart';
 import '../../models/xmas_tree_geometry.dart';
+import '../../services/launch_calm.dart';
 import 'tree_draw.dart';
 import 'tree_stage.dart' show kXtSpan;
 
@@ -222,7 +223,16 @@ class XtTreeRaster {
         // Размер, который давно не просили, больше не нужен.
         _queue.removeWhere((_, j) => now - (_asked['${j.k}|${j.garland}|${j.px}'] ?? 0) > 1500);
         if (_queue.isEmpty) break;
-        final entry = _queue.entries.reduce((a, b) => a.value.order <= b.value.order ? a : b);
+        // Пока идёт запуск, рисуется только первая поза: ёлка уже видна, а
+        // остальные нужны качанию и ждут, пока главную не листают.
+        final first = LaunchCalm.instance.waiting
+            ? _queue.entries.where((e) => _ready['${e.value.k}|${e.value.garland}|${e.value.px}']?.isEmpty ?? true)
+            : _queue.entries;
+        if (first.isEmpty) {
+          await LaunchCalm.instance.turn(cap: const Duration(milliseconds: 500));
+          continue;
+        }
+        final entry = first.reduce((a, b) => a.value.order <= b.value.order ? a : b);
         _queue.remove(entry.key);
         await _rasterPose(entry.value);
         ready.value++;

@@ -62,8 +62,11 @@ class FortuneView(
         when (call.method) {
             "create" -> {
                 val url = call.argument<String>("url")
-                result.success(isOurs(url) && create(url!!, call.argument<Boolean>("debug") == true))
+                val ok = isOurs(url) && create(url!!, call.argument<Boolean>("debug") == true)
+                if (ok && call.argument<Boolean>("parked") == true) park()
+                result.success(ok)
             }
+            "park" -> { park(); result.success(true) }
             "eval" -> {
                 val w = web ?: return result.success(null)
                 w.evaluateJavascript(call.arguments as String) { result.success(it) }
@@ -73,6 +76,7 @@ class FortuneView(
             "now" -> {
                 soft = true
                 val w = web ?: return result.success(false)
+                wake(w)
                 w.evaluateJavascript("${call.arguments};TG.enter({now:1})", null)
                 result.success(true)
             }
@@ -137,6 +141,7 @@ class FortuneView(
     private fun enter(extra: String, result: MethodChannel.Result) {
         val w = web ?: return result.success(false)
         w.onResume()
+        wake(w)
         fun go(img: String) {
             if (w !== web) return result.success(false)
             w.evaluateJavascript("$extra;TG.enter({img:\"$img\"})", null)
@@ -168,8 +173,22 @@ class FortuneView(
         return null
     }
 
+    /**
+     * Стол наготове под чужим экраном не рисуется вовсе. Видимое окно, даже закрытое Flutter,
+     * рисовало каждый кадр страницы, и главный поток, общий с Flutter, ждал его: пока стол
+     * готовился, главная стояла секунд пять при каждом входе (25.12.2026).
+     */
+    private fun park() {
+        web?.visibility = View.INVISIBLE
+    }
+
+    private fun wake(w: WebView) {
+        w.visibility = View.VISIBLE
+    }
+
     private fun raise() {
         val w = web ?: return
+        wake(w)
         w.animate().cancel()
         w.alpha = if (soft) 0f else 1f
         w.translationZ = ON_TOP

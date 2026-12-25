@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/xmas_text.dart';
 import '../../models/xmas_tree.dart';
 import '../../services/catalog_service.dart';
+import '../../services/launch_calm.dart';
 import '../../services/xmas_tree_service.dart';
 import '../../theme/profile_theme.dart';
 import 'home_half_tile.dart';
@@ -47,7 +48,9 @@ class _TreeHomeTileState extends State<TreeHomeTile> {
     _bind();
     // Через 6 с на главной (запуск уже прошёл) — средняя поза вечерней ёлки
     // экрана наряжения: открытая ёлка видна сразу, а не после растра.
-    _prewarm = Timer(const Duration(seconds: 6), () {
+    // Главную в это время могут листать — тогда позже.
+    _prewarm = Timer(const Duration(seconds: 6), () async {
+      await LaunchCalm.instance.turn();
       if (!mounted) return;
       final size = MediaQuery.sizeOf(context);
       final tree = XmasTreeService.instance.state?.tree ?? const PairTree();

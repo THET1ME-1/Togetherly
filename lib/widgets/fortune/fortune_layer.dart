@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../debug/frame_log.dart';
+import '../../debug/perf_ablate.dart';
 import '../../dict_strings.dart' show trKey;
 import '../../services/locale_service.dart';
 import '../../services/centrifugo_service.dart';
@@ -88,8 +90,14 @@ class FortuneController extends ChangeNotifier {
     _parked?.dispose();
     _parked = this;
     _shown = atTable = _entering = _waiting = false;
-    unawaited(_eval('TG.home()'));
+    unawaited(_eval('TG.home()').whenComplete(_park));
     _parkTimer = Timer(const Duration(minutes: 6), drop);
+  }
+
+  /// Окно под чужим экраном не рисуется. Успели войти снова — не прячем.
+  void _park() {
+    if (_disposed || !_made || !identical(_parked, this)) return;
+    unawaited(_channel.invokeMethod<bool>('park').then((_) {}, onError: (_) {}));
   }
 
   /// Памяти мало или блок гадания с главной ушёл.
@@ -103,6 +111,8 @@ class FortuneController extends ChangeNotifier {
   /// Приготовить стол заранее: на главной стоит блок «Гадание».
   static Future<void> warm(FortuneHost host) async {
     if (!native || _parked != null || _live > 0) return;
+    if (PerfAblate.off('fortune')) return;
+    FrameLog.mark('гадание: стол наготове');
     final c = FortuneController(host: host);
     _parked = c;
     c._parkTimer = Timer(const Duration(minutes: 6), drop);
@@ -317,6 +327,8 @@ class FortuneController extends ChangeNotifier {
       final ok = await _channel.invokeMethod<bool>('create', {
         'url': FortuneService.pageUrl(page!, still: still, lang: lang),
         'debug': kProfileMode || kDebugMode,
+        // Наготове под главной страница грузится, но не рисуется.
+        'parked': identical(_parked, this),
       });
       if (ok != true && _made) {
         _lost();

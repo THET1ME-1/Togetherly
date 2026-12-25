@@ -15,6 +15,7 @@ import '../../models/mascot_anim.dart';
 import '../../models/mascot_widget_data.dart';
 import '../catalog_service.dart';
 import '../home_widget_service.dart';
+import '../launch_calm.dart';
 import '../locale_service.dart';
 import '../offline/media_view_cache.dart';
 import '../pb_media_service.dart';
@@ -103,6 +104,7 @@ class MascotWidgetService {
     final signature = [
       groupId,
       mascot.id,
+      data.name,
       art.kind.name,
       art.ref,
       data.atlasLevel,
@@ -117,7 +119,16 @@ class MascotWidgetService {
       when.month,
     ].join('|');
     if (!force && signature == _lastSignature) return;
+    // Кадр прошлого запуска ещё годится — не рисуем его заново на каждом входе.
+    // Вторая просьба с тем же состоянием отпадает здесь же, до очереди.
+    _lastSignature = signature;
+    if (!force) {
+      await LaunchCalm.instance.turn();
+      if (_lastSignature != signature) return;
+      if (await _stillThere(groupId, signature)) return;
+    }
 
+    var done = false;
     try {
       var frames = <MascotWidgetFrame, Uint8List>{};
       var strips = <MascotWidgetFrame, MascotFrameStrip>{};
@@ -171,11 +182,35 @@ class MascotWidgetService {
       for (final e in keys.entries) {
         await HomeWidget.saveWidgetData<String>(e.key, e.value);
       }
+      await HomeWidget.saveWidgetData<String>(_drawnKey(groupId), '$_drawnVersion|$signature');
       await _publishToAppGroup(keys, paths, data);
       await _wakeProviders();
-      _lastSignature = signature;
+      done = true;
     } catch (e) {
       debugPrint('MascotWidgetService.publish не справился: $e');
+    } finally {
+      // Не вышло — следующая просьба попробует снова.
+      if (!done && _lastSignature == signature) _lastSignature = null;
+    }
+  }
+
+  /// Меняется вместе с тем, КАК рисуется кадр: иначе после обновления на столе
+  /// останется прежний рисунок.
+  static const int _drawnVersion = 1;
+
+  static String _drawnKey(String groupId) => 'mascot_${groupId.isEmpty ? 'solo' : groupId}_drawn';
+
+  /// На столе уже это состояние, и файл кадра цел. Данные виджетов стираются
+  /// вместе с аккаунтом, поэтому отметка чужого не переживает.
+  Future<bool> _stillThere(String groupId, String signature) async {
+    try {
+      final g = groupId.isEmpty ? 'solo' : groupId;
+      if (await HomeWidget.getWidgetData<String>(_drawnKey(groupId)) != '$_drawnVersion|$signature') return false;
+      if (await HomeWidget.getWidgetData<String>('mascot_latest_group') != g) return false;
+      final frame = await HomeWidget.getWidgetData<String>('mascot_${g}_frame_day') ?? '';
+      return frame.isNotEmpty && File(frame).existsSync();
+    } catch (_) {
+      return false;
     }
   }
 

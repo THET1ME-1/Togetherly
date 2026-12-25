@@ -8,6 +8,8 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter/services.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/sentry_config.dart';
+import 'debug/frame_log.dart';
+import 'debug/perf_ablate.dart';
 import 'services/crash_noise.dart';
 import 'services/network/server_route.dart';
 import 'services/stale_pointer_sweeper.dart';
@@ -77,6 +79,10 @@ import 'services/app_motion.dart';
 import 'widgets/common/keyboard_inset_guard.dart';
 import 'services/app_zone.dart';
 import 'services/restore_key_service.dart';
+import 'services/launch_calm.dart';
+import 'services/launch_meter.dart';
+import 'services/web_start.dart';
+import 'services/plus_service.dart';
 
 // ATT/трекинг убран НАМЕРЕННО: приложение НЕ отслеживает пользователей
 // (в App Store Connect: App Privacy → Tracking = None). Без ATT-авторизации
@@ -312,6 +318,10 @@ Future<void> _homeWidgetBackgroundCallback(Uri? uri) async {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FrameLog.start();
+  // Тяжёлое, чего на экране не видно, ждёт, пока главную не листают.
+  LaunchCalm.instance.begin();
+  LaunchMeter.begin();
   // Запасной путь к серверу для тех, кому режут основной (Украина,
   // 22.10.2026). Ставится до первого запроса: клиенты, созданные раньше,
   // пошли бы мимо него.
@@ -654,6 +664,7 @@ void main() async {
   // Приложение на экране: обновления виджетов рабочего стола склеиваются и
   // отсеиваются по стоящим (фоновые входы main не проходят и шлют сразу).
   WidgetUpdates.foreground = true;
+  FrameLog.mark('runApp');
   runApp(const LoveApp());
 }
 
@@ -870,7 +881,14 @@ class _LoveAppState extends State<LoveApp> with WidgetsBindingObserver {
     }
     if (Platform.isAndroid || Platform.isIOS) {
       try {
-        await _initConsentAndAds();
+        // Плюс рекламы не видит — ему можно и позже. Остальным ждать не дольше
+        // шести секунд: баннер на главной без рекламы пуст.
+        await LaunchCalm.instance.turn(cap: PlusService.instance.active ? null : const Duration(seconds: 6));
+        FrameLog.mark('реклама: начало');
+        await WebStart.ready();
+        FrameLog.mark('браузер поднят');
+        if (!PerfAblate.off('ads_init')) await _initConsentAndAds();
+        FrameLog.mark('реклама: конец');
       } catch (e) {
         debugPrint('Старт: согласие и реклама не поднялись — $e');
       }

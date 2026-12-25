@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/avatar_look.dart';
 import 'avatar_art.dart';
 import 'home_widget_service.dart';
+import 'launch_calm.dart';
 import 'pb_data_service.dart';
 import 'pocketbase_service.dart';
 import 'widget_updates.dart';
@@ -109,7 +110,7 @@ class AvatarService extends ChangeNotifier {
     await p.setString(_prefsKey, look.encode());
     await p.setString(_prefsOwner, _uid);
     notifyListeners();
-    await syncWidget();
+    await syncWidget(now: true);
     await _push(force: true);
   }
 
@@ -137,7 +138,10 @@ class AvatarService extends ChangeNotifier {
 
   /// Картинка пары для виджета. Кто образ не собрал (я или партнёр) — стоит
   /// образом по умолчанию по своему полу.
-  Future<void> syncWidget() async {
+  Future<void> syncWidget({bool now = false}) async {
+    // На входе образ партнёра приезжает вслед за своим: рисуем раз, когда оба
+    // уже здесь и главную не листают.
+    if (!now) await LaunchCalm.instance.turn();
     await ensureLoaded();
     final g = _group.isEmpty ? 'solo' : _group;
     final hw = HomeWidgetService.instance;
@@ -151,10 +155,13 @@ class AvatarService extends ChangeNotifier {
       final sig = '$g|${mine.encode()}|${partner.encode()}';
       final meKey = avatarMeKey(g), partnerKey = avatarPartnerKey(g);
       final known = [await HomeWidget.getWidgetData<String>(meKey) ?? '', await HomeWidget.getWidgetData<String>(partnerKey) ?? ''];
-      if (sig == _artSig && known.every((p) => p.isNotEmpty && File(p).existsSync())) return;
+      // Имя картинки держит образ, поэтому прежние видно и после перезапуска:
+      // раньше обе рисовались заново на каждом входе.
+      final tag = sig.hashCode.toUnsigned(32).toRadixString(36);
+      final same = sig == _artSig || known.every((p) => p.endsWith('_$tag.png'));
+      if (same && known.every((p) => p.isNotEmpty && File(p).existsSync())) return;
       final dir = Directory('${(await getApplicationSupportDirectory()).path}/avatar_widget')..createSync(recursive: true);
       // имя меняется с образом: расширение iPhone держит картинку по пути
-      final tag = sig.hashCode.toUnsigned(32).toRadixString(36);
       for (final f in dir.listSync()) {
         if (f is File && f.path.contains('ava_${g}_')) f.deleteSync();
       }

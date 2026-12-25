@@ -11,11 +11,11 @@ import 'dart:io';
 class PerfAblate {
   PerfAblate._();
 
-  static const bool _enabled = bool.fromEnvironment('PERF_ABLATE');
+  static const bool enabled = bool.fromEnvironment('PERF_ABLATE');
   static Set<String>? _names;
 
   static bool off(String name) {
-    if (!_enabled) return false;
+    if (!enabled) return false;
     return (_names ??= _read()).contains(name);
   }
 

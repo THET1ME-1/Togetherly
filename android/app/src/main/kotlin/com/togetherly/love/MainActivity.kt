@@ -216,6 +216,12 @@ class MainActivity : FlutterActivity() {
             if (isFinishing || isDestroyed) null else this
         }
 
+        // Браузер рекламы и гадания поднимается заранее и по частям (WebStart.kt).
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WebStart.CHANNEL
+        ).setMethodCallHandler(WebStart(applicationContext))
+
         // Вибрация стикеров Ту с силой (FxHaptics.kt).
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

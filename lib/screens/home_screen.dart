@@ -213,6 +213,8 @@ import '../widgets/season/season_backdrop_layer.dart';
 import '../widgets/theme/theme_leaves_layer.dart';
 import '../widgets/theme/theme_snow_layer.dart';
 import '../services/snowball_service.dart';
+import '../services/launch_calm.dart';
+import '../services/launch_meter.dart';
 import '../widgets/theme/theme_pattern_layer.dart';
 import '../widgets/theme/theme_preview_countdown.dart';
 import '../widgets/unfold/unfold_route.dart';
@@ -552,6 +554,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         .of('pair_reset')
         .listen((_) => _checkPartnerReset());
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkPartnerReset());
+    WidgetsBinding.instance.addPostFrameCallback((_) => LaunchCalm.instance.homeShown());
+    unawaited(LaunchMeter.report(() => mounted ? _pairData.pairId : ''));
 
     // Присутствие: «я жив» летит в канал пары через Centrifugo, а в базу
     // уходит редкая отметка «был в сети». До 14 августа 2026 это была запись
@@ -668,6 +672,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     // Пересчёт расписания уведомлений о праздниках при каждом старте.
     Future.microtask(() async {
+      await LaunchCalm.instance.turn();
+      if (!mounted) return;
       await CelebrationNotificationService.instance.rescheduleOnAppStart();
       // Постоянный счётчик «дней вместе» (если включён) — пересчитать число,
       // в цветах темы человека.
@@ -2007,7 +2013,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           Positioned.fill(child: ThemeLeavesLayer(theme: _t)),
           // -- Снегопад темы («Новый год»): снег и снежки за интерфейсом, под
           // всеми вкладками. Снежок ловится касанием пустого места.
-          Positioned.fill(child: ThemeSnowLayer(key: _snowKey, theme: _t)),
+          if (!PerfAblate.off('snow')) Positioned.fill(child: ThemeSnowLayer(key: _snowKey, theme: _t)),
           // -- Сезонный фон под содержимым (только главная вкладка) --
           // Слот стоит всегда: появлялся бы он только в сезон — Flutter
           // пересобрал бы соседей. Сам фон, даты и картинки приходят каталогом.
@@ -2889,6 +2895,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final shown = <HomeBlock>[];
     final items = <Widget>[];
     for (final b in layout.visibleBlocks) {
+      if (PerfAblate.off('home_${b.name}')) continue;
       final w = block(b);
       if (w == null) continue;
       shown.add(b);

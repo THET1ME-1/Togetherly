@@ -235,3 +235,9 @@ dependency_overrides:
   # перенести правку в InAppWebViewFlutterPlugin.swift.
   flutter_inappwebview_ios:
     path: third_party/flutter_inappwebview_ios
+  # Копия 0.9.2 с одной правкой: команды виджетов на Android исполняет фоновая
+  # очередь, а не главный поток. Каждое сохранение переписывает файл виджетов
+  # целиком и ждёт диск; на входе таких записей 22–38, и главная всё это время
+  # стояла. Обновляя плагин, перенести правку в HomeWidgetPlugin.kt.
+  home_widget:
+    path: third_party/home_widget

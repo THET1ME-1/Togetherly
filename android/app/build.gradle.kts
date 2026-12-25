@@ -94,6 +94,9 @@ android {
     buildTypes {
         debug {
         }
+        // Профильная сборка для замеров: отлаживаемое приложение Android
+        // исполняет Java построчно, и замер главного потока врёт в разы.
+        maybeCreate("profile").isDebuggable = false
         release {
             signingConfig = if (keyPropertiesFile.exists())
                 signingConfigs.getByName("release")
@@ -134,6 +137,10 @@ dependencies {
     // воспоминания. Встроенный в систему ExifInterface на старых Android WebP
     // не пишет, а четыре кадра из пяти в Togetherly — WebP.
     implementation("androidx.exifinterface:exifinterface:1.4.1")
+
+    // Запуск браузера системы по частям (WebStart.kt). Версия — как у
+    // webview_flutter_android, плагин тянет её как implementation.
+    implementation("androidx.webkit:webkit:1.15.0")
 
     // Разовая задача пакета workmanager из пуша и виджета карты
     // (WidgetRefreshWake.kt). Плагин тянет work-runtime как implementation, и

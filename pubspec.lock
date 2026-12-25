@@ -985,10 +985,9 @@ packages:
   home_widget:
     dependency: "direct main"
     description:
-      name: home_widget
-      sha256: "7a32f7d6a3afd542126fb0004acba939a41ee57d874172926212774fbce684d3"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/home_widget"
+      relative: true
+    source: path
     version: "0.9.2"
   hooks:
     dependency: transitive
