@@ -33,6 +33,11 @@ class AdUnits {
   static String yandexRewardedWardrobe({required bool ios}) =>
       ios ? 'R-M-19461868-6' : 'R-M-19386995-6';
 
+  /// Ролик гадания («Гадание» в кабинете, 26.12.2026): третий и четвёртый
+  /// камень или новый вопрос в тот же день.
+  static String yandexRewardedFortune({required bool ios}) =>
+      ios ? 'R-M-19461868-7' : 'R-M-19386995-7';
+
   static String yandexInterstitial({required bool ios}) =>
       ios ? 'R-M-19461868-3' : 'R-M-19386995-3';
 

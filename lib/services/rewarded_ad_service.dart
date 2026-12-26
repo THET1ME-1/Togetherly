@@ -26,7 +26,7 @@ import 'pb_coins_service.dart';
 /// (`/api/coins/ad-reward`, с дневным лимитом) прямо в [_showYandex] и
 /// [_showAdmob] — одним маршрутом для обеих сетей, SSV AdMob не нужен.
 class RewardedAdService {
-  RewardedAdService({this.chest = false, this.wardrobe = false});
+  RewardedAdService({this.chest = false, this.wardrobe = false, this.fortune = false});
 
   /// Ролик сундука недели: свой блок Яндекса, чтобы вся статистика сундука
   /// лежала в одном блоке РСЯ.
@@ -34,6 +34,9 @@ class RewardedAdService {
 
   /// Ролик гардероба Ту: тоже свой блок.
   final bool wardrobe;
+
+  /// Ролик гадания: свой блок Яндекса, запасной AdMob общий с сундуком.
+  final bool fortune;
   // Яндекс — основная сеть. Debug использует официальный demo-блок Яндекса.
   static const String _demoYandexRewardedUnit = 'demo-rewarded-yandex';
 
@@ -67,11 +70,13 @@ class RewardedAdService {
           ? AdUnits.yandexRewardedChest(ios: Platform.isIOS)
           : wardrobe
               ? AdUnits.yandexRewardedWardrobe(ios: Platform.isIOS)
-              : AdUnits.yandexRewarded(ios: Platform.isIOS);
+              : fortune
+                  ? AdUnits.yandexRewardedFortune(ios: Platform.isIOS)
+                  : AdUnits.yandexRewarded(ios: Platform.isIOS);
 
   String get _admobAdUnitId => kDebugMode
       ? AdUnits.admobTestRewarded(ios: Platform.isIOS)
-      : chest
+      : chest || fortune
           ? AdUnits.admobRewardedChest(ios: Platform.isIOS)
           : wardrobe
               ? AdUnits.admobRewardedWardrobe(ios: Platform.isIOS)

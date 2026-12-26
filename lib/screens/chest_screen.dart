@@ -231,6 +231,9 @@ class _Slot {
 class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin, WidgetsBindingObserver {
   final RewardedAdService _ad = RewardedAdService(chest: true);
 
+  /// Ролик гадания: свой блок в РСЯ, доход считается отдельно от сундука.
+  final RewardedAdService _tellAd = RewardedAdService(fortune: true);
+
   late final List<_Slot> _slots = [_Slot(null)];
   late final PageController _pager;
 
@@ -397,10 +400,10 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     if (_free) return const FortuneAd(ok: true, plus: true);
     // Сборка для замеров: рекламу без человека не показываем.
     if (PerfAblate.off('ads')) return const FortuneAd(ok: true);
-    if (!await ensureAdReady(_ad)) return FortuneAd(text: LocaleService.current.streakRestoreNoAd);
-    final earned = await _ad.show(uid: PocketBaseService().userId ?? '');
-    _ad.load();
-    final coins = _ad.lastServerCoins;
+    if (!await ensureAdReady(_tellAd)) return FortuneAd(text: LocaleService.current.streakRestoreNoAd);
+    final earned = await _tellAd.show(uid: PocketBaseService().userId ?? '');
+    _tellAd.load();
+    final coins = _tellAd.lastServerCoins;
     if (coins != null) widget.onCoins?.call(coins);
     await untilAppVisible();
     if (mounted && _telling) _tellBars();
@@ -442,7 +445,11 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
           });
         }
         _tellBars();
-        Timer(const Duration(milliseconds: 1500), _raiseChest);
+        Timer(const Duration(milliseconds: 1500), () {
+          _raiseChest();
+          // Ролик понадобится не раньше третьего камня: успеет без спешки.
+          if (mounted && !_free && !_noAd) unawaited(_tellAd.load(calm: true));
+        });
         unawaited(SeasonMusic.instance.stop());
         unawaited(ChestSound.instance.stop());
       } else {
@@ -532,6 +539,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     }
     _clock?.cancel();
     _ad.dispose();
+    _tellAd.dispose();
     _pager.dispose();
     _flash.dispose();
     _curtainRun.dispose();

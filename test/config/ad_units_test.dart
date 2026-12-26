@@ -42,6 +42,17 @@ void main() {
       expect(AdUnits.yandexRewardedWardrobe(ios: false), 'R-M-19386995-6');
     });
 
+    test('у гадания свой ролик за награду, а не блок сундука', () {
+      // «Гадание» в кабинете (26.12.2026).
+      expect(AdUnits.yandexRewardedFortune(ios: true), 'R-M-19461868-7');
+      expect(AdUnits.yandexRewardedFortune(ios: false), 'R-M-19386995-7');
+      final screen = File('lib/screens/chest_screen.dart').readAsStringSync();
+      final from = screen.indexOf('Future<FortuneAd> _fortuneAd()');
+      final body = screen.substring(from, screen.indexOf('\n  }', from));
+      expect(body, contains('_tellAd.show('));
+      expect(RegExp(r'\b_ad\b').hasMatch(body), isFalse);
+    });
+
     test('у комнаты просмотра свой межстраничный блок', () {
       // «Совместный просмотр» в кабинете (19.10.2026): доход комнаты РСЯ
       // считает своей строкой.
