@@ -8,6 +8,7 @@ touch/ по командам в /tmp/tgtouch. Главный вопрос — д
 import json, os, subprocess, sys, time, urllib.request
 
 U, OUT = sys.argv[1], sys.argv[2]
+ONLY_DAY = sys.argv[3:4] == ["day"]  # только раздел «карта дня»
 D = "/tmp/tgtouch/"
 bad, n, shots = [], 0, 0
 START, LIMIT = time.time(), 24 * 60  # машины GitHub медленные, но вечно не ждём
@@ -214,6 +215,10 @@ def main():
             if time.time() - t > 90:
                 raise
             time.sleep(.5)
+    if ONLY_DAY:
+        part("карта дня", day)
+        print("ИТОГ:", "всё прошло" if not bad else "НЕ ПРОШЛО: " + "; ".join(bad))
+        return
     call("/open")
     time.sleep(1.5)
     shot("сундук")
@@ -267,6 +272,7 @@ def main():
     print("ошибки страницы:", js("__er.slice(0,5)"))
     check("ошибок страницы нет", not js("__er.length"))
     part("возврат", back)
+    part("карта дня", day)
     print("ИТОГ:", "всё прошло" if not bad else "НЕ ПРОШЛО: " + "; ".join(bad))
 
 
@@ -339,6 +345,41 @@ def sky():
         time.sleep(.6)
         js("TG.back()")
         time.sleep(1)
+
+
+def day():
+    """Виджет «Карта дня»: вход сразу к карте, потом нажатие при открытом столе."""
+    paper = "!!document.querySelector('.dl')&&!!document.querySelector('#plank.up')"
+    menu = "__g.state=='menu'&&!!document.querySelector('#duoM.up')"
+    for _ in range(3):
+        call("/pop")
+        time.sleep(1.2)
+    check("первое нажатие открывает новый экран", call("/day") is False)
+    t = time.time()
+    while not (call("/state") or {}).get("shown") and time.time() - t < 150:
+        time.sleep(.2)
+    check("стол открылся сам", call("/state")["shown"], f"{time.time() - t:.0f} с")
+    calm()
+    wait(paper, 25)
+    time.sleep(.6)
+    shot("карта дня с виджета")
+    line = js("document.querySelector('.dl').innerText")
+    tap("#plank")
+    wait(menu, 12)
+    time.sleep(1)
+    shot("меню стола")
+    w = call("/widget")
+    print("  виджету положено:", w)
+    check("виджет получил ту же карту", w["line"].split() == line.split() and w["deed"] and w["size"] > 5000 and w["back"] and w["group"] == "stand", str(w))
+    alive("меню стола", 3)
+    check("второе нажатие берёт открытый экран", call("/day") is True)
+    wait(paper, 20)
+    shot("карта дня при открытом столе")
+    check("карта та же", js("document.querySelector('.dl').innerText") == line)
+    tap("#plank")
+    wait(menu, 12)
+    time.sleep(2)
+    check("после «Понятно» карта не открывается снова", bool(js(menu)), st())
 
 
 def back():

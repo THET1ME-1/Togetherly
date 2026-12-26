@@ -179,6 +179,7 @@ flutter:
     # Слои аватара виджета «Дни вместе» (рисунки художницы, холст 768):
     # собирает `togetherly-badges-hand/widget-avatar/export_app.py`
     - assets/avatar/
+    - assets/day_card/
     - assets/images/mascots/
     - assets/images/gif/
     - assets/images/icons/

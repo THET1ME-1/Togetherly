@@ -123,7 +123,7 @@ void main() {
       const link = 'loveapp://open/fortune?card=1';
       expect(provider, contains(link));
       expect(swift, contains(link));
-      expect(File('lib/screens/home_screen.dart').readAsStringSync(), contains("openDayCard: screen == 'fortune' && query['card'] == '1'"));
+      expect(File('lib/screens/home_screen.dart').readAsStringSync(), stringContainsInOrder(["final card = screen == 'fortune' && query['card'] == '1'", 'openDayCard: card']));
       expect(File('lib/screens/chest_screen.dart').readAsStringSync(), contains('_fortune.openCard()'));
     });
     test('объявлен на iPhone и назван на всех языках', () {

@@ -10,7 +10,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:love_app/screens/chest_screen.dart';
+import 'package:love_app/services/day_card_widget_service.dart';
 import 'package:love_app/services/fortune_service.dart';
 import 'package:love_app/services/locale_service.dart';
 import 'package:love_app/services/pocketbase_service.dart';
@@ -26,12 +28,16 @@ final _nav = GlobalKey<NavigatorState>();
 FortuneController? _table;
 int _ads = 0;
 
+/// Меню стола с картой дня — только в разделе «карта дня»: остальные разделы
+/// проверяют гадание, которое без меню начинается сразу.
+bool _duo = false;
+
 // ── сервер в памяти ─────────────────────────────────────────────────────────
 final List<Map<String, dynamic>> _db = [];
 String get _today => FortuneController.dayKey(DateTime.now());
 
 Map<String, dynamic> _state() => {
-      'ok': true, 'on': true, 'can': false, 'page': _page, 'day': _today,
+      'ok': true, 'on': true, if (_duo) 'duo': true, 'can': false, 'page': _page, 'day': _today,
       'mine': _db.where((x) => x['day'] == _today).length,
       'items': _db,
       'sky': [for (final x in _db.reversed) [x['id'], x['st'], x['mark'], x['day']]],
@@ -89,7 +95,15 @@ Future<void> _sheet() async {
   await Future<void>.delayed(const Duration(milliseconds: 500));
 }
 
-void _open() {
+/// Нажали виджет «Карта дня»: та же развилка, что в `home_screen.dart`.
+bool _fromWidget() {
+  _duo = true;
+  if (ChestScreen.again('stand', table: true, card: true)) return true;
+  _open(card: true);
+  return false;
+}
+
+void _open({bool card = false}) {
   final t = _table = FortuneController(
     host: FortuneHost(
       groupId: 'stand', partnerName: 'Маша', plus: () => false, noAd: () => false,
@@ -104,7 +118,7 @@ void _open() {
   final theme = buildAppTheme(kPalettes.first, Brightness.light);
   unawaited(_nav.currentState!
       .push(MaterialPageRoute<void>(
-          builder: (_) => ChestScreen(theme: theme, groupId: 'stand', partnerName: 'Маша', debugSeasons: const [], debugFortune: t)))
+          builder: (_) => ChestScreen(theme: theme, groupId: 'stand', partnerName: 'Маша', debugSeasons: const [], debugFortune: t, openFortune: card, openDayCard: card)))
       .then((_) {
     if (identical(_table, t)) _table = null;
     Timer(const Duration(seconds: 1), t.dispose);
@@ -124,6 +138,12 @@ Future<void> _serve() async {
           out = await t?.debugEval(body);
         case '/open':
           _open();
+        case '/day':
+          out = _fromWidget();
+        case '/widget':
+          final w = await DayCardWidgetService.instance.now('stand');
+          final size = File(w.cardPath).existsSync() ? File(w.cardPath).lengthSync() : 0;
+          out = {'line': w.card?.line ?? '', 'deed': w.card?.deed ?? '', 'path': w.cardPath, 'size': size, 'back': File(w.backPath).existsSync(), 'group': await HomeWidget.getWidgetData<String>('daycard_latest_group')};
         case '/modal':
           await _modal();
         case '/sheet':
@@ -145,6 +165,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final p = await SharedPreferences.getInstance();
   await p.clear();
+  await HomeWidget.setAppGroupId('group.com.togetherly.love');
   // Вход понарошку и адрес, на котором никого нет: до настоящего сервера
   // доходит только загрузка самой страницы.
   final pb = PocketBase('http://127.0.0.1:9');

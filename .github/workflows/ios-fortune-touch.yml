@@ -19,6 +19,10 @@ on:
         description: 'Только эти телефоны через запятую: new,ios26,se (пусто — все)'
         default: ''
 
+      part:
+        description: 'day — только «Карта дня» (виджет); пусто — всё'
+        default: ''
+
 permissions:
   contents: read
   actions: read
@@ -143,7 +147,7 @@ jobs:
           [ -e /tmp/tgtouch/alive ] || { echo "рука не поднялась"; tail -60 out/touch.log; exit 1; }
           echo "рука поднялась за $i с"
           xcrun simctl launch --stdout=/tmp/app.log --stderr=/tmp/app.err "$DEVICE" com.togetherly.love
-          python3 -u tool/fortune_ios_stand/check.py "$DEVICE" out | tee out/check.txt
+          python3 -u tool/fortune_ios_stand/check.py "$DEVICE" out ${{ inputs.part }} | tee out/check.txt
           R=${PIPESTATUS[0]}
           cp /tmp/app.log /tmp/app.err out/ 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/Runner*.ips out/ 2>/dev/null || true
