@@ -131,9 +131,68 @@ struct SnapshotHarness: App {
         return ok
     }
 
+    /// «Карта дня»: каждое состояние рисуем и проверяем по точкам. Закрыта или
+    /// открыта — по точке карты: рубашка «Карпы» синяя, карта «Луна» по краю
+    /// бумажная, а вчерашняя карта обязана быть закрытой.
+    @MainActor
+    static func dayCard() -> Bool {
+        let cal = Calendar(identifier: .gregorian), now = Date(), docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        func key(_ d: Date) -> String {
+            let c = cal.dateComponents([.year, .month, .day], from: d)
+            return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+        }
+        let plain = "#2b5a6e,#35697e,#22495a,#efc267,star", ny = "#a52f3f,#b8404c,#84222f,#efc267,snow", tomorrow = cal.date(byAdding: .day, value: 1, to: now)!
+        func fill(table: String, back: String, card: String?, day: String, line: String, deed: String, lang: Bool = false) {
+            reset()
+            let d = AppGroup.defaults
+            d?.set("g1", forKey: "daycard_latest_group")
+            if !table.isEmpty { d?.set(table, forKey: "daycard_g1_table") }
+            if !back.isEmpty { d?.set(fixture("day_back_\(back).webp"), forKey: "daycard_g1_back") }
+            d?.set(fixture("day_tu_wow.webp"), forKey: "daycard_tu_wow")
+            d?.set(fixture("day_tu_look.webp"), forKey: "daycard_tu_look")
+            if let card {
+                d?.set(day, forKey: "daycard_g1_day"); d?.set(fixture("day_card_\(card).webp"), forKey: "daycard_g1_card")
+                d?.set(line, forKey: "daycard_g1_line"); d?.set(deed, forKey: "daycard_g1_deed")
+            }
+            if lang { d?.set("Karte des Tages", forKey: "wl_dc_title"); d?.set("Eine für euch zwei", forKey: "wl_dc_one"); d?.set("Aufdecken", forKey: "wl_dc_open") }
+        }
+        // имя, ширина, высота, дата показа, открыта ли обязана быть, сукно
+        let moon = ("Вечер будет лучше утра", "Напишите друг другу перед сном что-нибудь тёплое"), rings = ("Heute klingen Versprechen besonders ernst", "Versprecht euch eine Kleinigkeit und haltet sie bis zum Abend ein")
+        let cases: [(String, CGFloat, CGFloat, Date, Bool, Bool, () -> Void)] = [
+            ("day_medium_closed", 364, 170, now, false, false, { fill(table: plain, back: "b_koi", card: nil, day: "", line: "", deed: "") }),
+            ("day_medium_open", 364, 170, now, true, false, { fill(table: plain, back: "b_koi", card: "ru_moon", day: key(now), line: moon.0, deed: moon.1) }),
+            ("day_medium_yesterday", 364, 170, tomorrow, false, false, { fill(table: plain, back: "b_koi", card: "ru_moon", day: key(now), line: moon.0, deed: moon.1) }),
+            ("day_small_closed", 170, 170, now, false, false, { fill(table: plain, back: "b_koi", card: nil, day: "", line: "", deed: "") }),
+            ("day_small_open", 170, 170, now, true, true, { fill(table: ny, back: "b_ny", card: "ru_moon", day: key(now), line: moon.0, deed: moon.1) }),
+            ("day_se_open_de", 291, 141, now, true, true, { fill(table: ny, back: "b_ny", card: "de_rings", day: key(now), line: rings.0, deed: rings.1) }),
+            ("day_se_closed_de", 291, 141, now, false, true, { fill(table: ny, back: "b_ny", card: nil, day: "", line: "", deed: "", lang: true) }),
+            ("day_ipad", 342, 342, now, false, false, { fill(table: plain, back: "b_koi", card: nil, day: "", line: "", deed: "") }),
+            ("day_empty", 364, 170, now, false, false, { reset() }),
+            ("day_broken", 364, 170, now, false, false, { fill(table: "мусор", back: "нет", card: "нет", day: key(now), line: "x", deed: "y") }),
+        ]
+        var ok = true
+        for (name, w, h, date, open, red, set) in cases {
+            set()
+            let s = Store(), g = s.latestGroup("daycard_latest_group"), isOpen = s.string("daycard_\(g)_day") == key(date) && s.uiImage("daycard_\(g)_card") != nil
+            let table = red ? Color(hex: 0xA52F3F) : Color(hex: 0x2B5A6E)
+            let r = ImageRenderer(content: DayCardView(today: date).frame(width: w, height: h).background(table).clipShape(RoundedRectangle(cornerRadius: 24)))
+            r.scale = 3
+            guard let img = r.uiImage, let png = img.pngData() else { say("ИТОГ: \(name) — НЕ нарисовался"); ok = false; continue }
+            try? png.write(to: docs.appendingPathComponent("\(name).png"))
+            // золотая строчка по верхнему краю посередине: рамка на месте
+            let u = (w / h > 1.45 ? min(h / 158, w / 280) : min(w, h) / 158)
+            let gold = (-2...2).contains { d in color(img, 0.5, (9 * u + CGFloat(d) * 0.4) / h).map { $0.0 > 190 && $0.1 > 140 && $0.2 < 150 } ?? false }
+            let right = isOpen == open && gold
+            say("ИТОГ: \(name) — \(isOpen ? "открыта" : "закрыта"), строчка \(gold ? "есть" : "НЕТ") \(right ? "верно" : "НЕВЕРНО")")
+            ok = ok && right
+        }
+        return ok
+    }
+
     @MainActor
     static func run() {
         var ok = true
+        ok = dayCard() && ok
 
         // ── обычное фото: контроль стенда ──
         reset(); base()

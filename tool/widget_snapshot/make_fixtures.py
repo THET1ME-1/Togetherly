@@ -41,4 +41,10 @@ photo.save(os.path.join(out, 'photo.jpg'), 'JPEG', quality=90)
 manifest = {'cols': COLS, 'rows': ROWS, 'cell': CELL, 'frames': 18, 'step_ms': 83, 'source': 'video'}
 with open(os.path.join(out, 'manifest.json'), 'w') as f:
     json.dump(manifest, f)
+# «Карта дня»: настоящие рубашка, карты и Ту с сервера, те же, что качает приложение
+import urllib.request
+for name in ('back/b_koi', 'back/b_ny', 'card/ru/moon', 'card/de/rings', 'tu_wow', 'tu_look'):
+    req = urllib.request.Request(f'https://togetherly.day/fortune/widget/{name}.webp', headers={'User-Agent': 'togetherly-ci'})
+    with urllib.request.urlopen(req, timeout=40) as r, open(os.path.join(out, 'day_' + name.replace('/', '_') + '.webp'), 'wb') as f:
+        f.write(r.read())
 print('готово:', sorted(os.listdir(out)))

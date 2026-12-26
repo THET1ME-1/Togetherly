@@ -115,7 +115,8 @@ private struct DayCardCloth: View {
     }
 }
 
-private struct DayCardView: View {
+/// Открыт для стенда снимков (`tool/widget_snapshot`).
+struct DayCardView: View {
     @Environment(\.widgetRenderingMode) private var mode
     let today: Date
 
