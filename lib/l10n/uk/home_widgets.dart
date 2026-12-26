@@ -92,4 +92,8 @@ const Map<String, String> homeWidgetsUk = {
   'wlYouNotMarked': 'Ви ще не відмітилися',
   'wlMeColon': 'Я: {mood}',
   'wlNameSilent': '{name} мовчить',
+  'wlDcTitle': 'Карта дня',
+  'wlDcOne': 'Одна на вас двох',
+  'wlDcOpen': 'Відкрити',
+  'wlDcAbout': 'Карта ворожіння на сьогодні. Сорочка і стіл ті, що ви обрали',
 };

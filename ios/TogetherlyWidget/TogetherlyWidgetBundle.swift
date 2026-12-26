@@ -48,6 +48,7 @@ struct TogetherlyWidgetBundle: WidgetBundle {
         // «Чем заняты» стоит здесь, а не в `newWidgets`: там уже десять, а
         // больше один блок не держит.
         DoingWidget()
+        DayCardWidget()
     }
 
     @WidgetBundleBuilder

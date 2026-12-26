@@ -95,11 +95,15 @@ class ChestScreen extends StatefulWidget {
     this.initialSeason,
     this.initialSeasonState,
     this.openFortune = false,
+    this.openDayCard = false,
     this.debugFortune,
   });
 
   /// Сразу за стол гадания: уведомление «партнёр гадает на вас двоих».
   final bool openFortune;
+
+  /// Пришли с виджета «Карта дня»: стол открывается сразу на ней.
+  final bool openDayCard;
 
   /// Превью и тесты: гадание без сервера и браузера.
   @visibleForTesting
@@ -274,6 +278,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   /// Открыли сразу гадание: пока страница готовится, на экране комната с
   /// шаром, а не сундук. Не вышло за срок — остаётся сундук.
   late bool _direct = widget.openFortune;
+  bool _dayCardShown = false;
 
   /// Сам сундук собран. Идущему прямо к столу он пока не виден: собирается,
   /// когда стол уже на экране, а не вместе с его открытием.
@@ -510,6 +515,10 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     final ready = _shotReady;
     _shotReady = null;
     final ok = await _fortune.enter(() => ready ?? _snapshot(), now: _direct);
+    if (ok && widget.openDayCard && !_dayCardShown) {
+      _dayCardShown = true;
+      unawaited(_fortune.openCard());
+    }
     if (!ok && mounted && _direct) setState(() => _direct = false);
     if (!ok) _raiseChest();
     if (!ok && mounted && _fortune.open) _snack(trKey('ft.failed'));

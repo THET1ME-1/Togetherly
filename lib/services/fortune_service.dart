@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pocketbase/pocketbase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'day_card_widget_service.dart';
 import 'network/server_route.dart';
 import 'pocketbase_service.dart';
 
@@ -44,8 +45,10 @@ class FortuneService {
         r = res is Map ? Map<String, dynamic>.from(res) : {'error': 'bad answer'};
       }
       if (op['op'] == 'state') unawaited(_keep(groupId, r));
+      unawaited(DayCardWidgetService.instance.onApi(groupId, op, r));
       return r;
     } on ClientException catch (e) {
+      if (op['op'] == 'day_open') unawaited(DayCardWidgetService.instance.onApi(groupId, op, const {}));
       final wait = e.statusCode == 0 || e.statusCode == 401 || e.statusCode == 429 || e.statusCode >= 500;
       return wait ? {'net': true} : {'error': (e.response['error'] ?? e.statusCode).toString()};
     } catch (_) {

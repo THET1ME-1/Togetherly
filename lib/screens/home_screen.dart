@@ -1158,6 +1158,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               onCoins: widget.userData.applyServerCoins,
               userData: widget.userData,
               openFortune: screen == 'fortune',
+              openDayCard: screen == 'fortune' && query['card'] == '1',
             ),
           ),
         );

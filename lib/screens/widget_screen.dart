@@ -11,7 +11,11 @@ import '../widgets/doing/doing_rooms.dart';
 import '../widgets/doing/doing_sheet.dart';
 import '../models/counter_pause.dart';
 import '../models/doing.dart';
+import '../models/day_card_widget.dart';
+import '../services/day_card_widget_service.dart';
 import '../services/doing_service.dart';
+import '../services/fortune_service.dart';
+import '../widgets/fortune/day_card_view.dart';
 import '../widgets/mood_image.dart';
 import '../widgets/storage_image.dart';
 import 'package:characters/characters.dart';
@@ -379,6 +383,8 @@ class _WidgetScreenState extends State<WidgetScreen>
     _ws.addListener(_onDataChanged);
     unawaited(_loadNote());
     unawaited(_loadDoing());
+    unawaited(_loadDayCard());
+    DayCardWidgetService.instance.changed.addListener(_loadDayCard);
     unawaited(_loadLiveSheet());
     // Холсты для карточки «Рисунок на столе»: заодно готовятся картинки для
     // виджета, чтобы он не встал пустым сразу после установки.
@@ -1239,6 +1245,7 @@ class _WidgetScreenState extends State<WidgetScreen>
           'year_grid' => 'year_grid',
           'map' => 'map',
           'doing' => 'doing',
+          'daycard' => 'daycard',
           // Парный виджет тоже помнит свою связь: до 04.09.2026 он один на все
           // пары показывал ту, что открыта в приложении последней. Ключ зовётся
           // по ТИПУ виджета (`pair_next_bind_group`) — его и ищет
@@ -1331,6 +1338,8 @@ class _WidgetScreenState extends State<WidgetScreen>
   Future<void> _syncWidgetDataAfterPin(String widgetType) async {
     final hws = HomeWidgetService.instance;
     switch (widgetType) {
+      case 'daycard':
+        await DayCardWidgetService.instance.sync(_pair.pairId, force: true);
       case 'doing':
         // Обе половины и кадры занятий — сразу, иначе свежий виджет стоит
         // пустыми комнатками до следующей общей синхронизации.
@@ -1579,6 +1588,7 @@ class _WidgetScreenState extends State<WidgetScreen>
 
   @override
   void dispose() {
+    DayCardWidgetService.instance.changed.removeListener(_loadDayCard);
     _rewardedAd.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _missYouSub?.cancel();
@@ -2072,6 +2082,10 @@ class _WidgetScreenState extends State<WidgetScreen>
       if (isPaired)
         card('doing', pair, trKey('doing.title'), trKey('doing.subtitle'),
             ['DoingWidgetProvider'], '2026-11-11', _cardDoing),
+      // Только тем, кому сервер открыл гадание с картой дня.
+      if (isPaired && _dayCardOpen)
+        card('daycard', pair, trKey('wlDcTitle'), trKey('wlDcAbout'),
+            DayCardWidgetService.androidProviders.values.toList(), '2026-12-27', _cardDayCard),
       if (isPaired)
         card('canvas', photos, s.canvasWidgetTitle, s.canvasWidgetSubtitle,
             const ['CanvasWidget2x2Provider', 'CanvasWidget2x3Provider', 'CanvasWidget4x4Provider'],
@@ -2646,6 +2660,63 @@ class _WidgetScreenState extends State<WidgetScreen>
       _noteAt = at;
     });
   }
+
+  // ── Карта дня ──
+
+  bool _dayCardOpen = false;
+  ({DayCardTable table, String backPath, DayCard? card, String cardPath})? _dayCard;
+  String _dayCardWow = '', _dayCardLook = '';
+
+  Future<void> _loadDayCard() async {
+    final service = DayCardWidgetService.instance, group = _pair.pairId;
+    final open = DayCardWidgetService.available(await FortuneService.instance.cached(group));
+    if (open && _dayCard == null) await service.sync(group);
+    final now = open ? await service.now(group) : null;
+    final wow = await HomeWidget.getWidgetData<String>('daycard_tu_wow') ?? '';
+    final look = await HomeWidget.getWidgetData<String>('daycard_tu_look') ?? '';
+    if (!mounted) return;
+    setState(() {
+      _dayCardOpen = open;
+      _dayCard = now;
+      _dayCardWow = wow;
+      _dayCardLook = look;
+    });
+  }
+
+  Widget _dayCardPreview(double aspect) => AspectRatio(
+        aspectRatio: aspect,
+        child: DayCardView(
+          table: _dayCard?.table ?? DayCardAssets.builtin.tableOf(null),
+          back: DayCardView.file(_dayCard?.backPath ?? ''),
+          face: DayCardView.file(_dayCard?.cardPath ?? ''),
+          card: _dayCard?.card,
+          tuWow: DayCardView.file(_dayCardWow),
+          tuLook: DayCardView.file(_dayCardLook),
+        ),
+      );
+
+  /// «Карта дня»: рубашка и стол пары, а после открытия — сама карта.
+  Widget _cardDayCard() => _buildGalleryItem(
+        title: trKey('wlDcTitle'),
+        subtitle: trKey('wlDcAbout'),
+        svgString: _heartSvg,
+        qualifiedName: 'com.togetherly.love.DayCardWidget4x2Provider',
+        widgetType: 'daycard',
+        sizes: [
+          _WidgetSizeOption(
+            label: '4×2',
+            hint: _s.tgSizeHintWide,
+            qualifiedName: 'com.togetherly.love.DayCardWidget4x2Provider',
+            previewBuilder: () => _dayCardPreview(338 / 158),
+          ),
+          _WidgetSizeOption(
+            label: '2×2',
+            hint: _s.tgSizeHintCompact,
+            qualifiedName: 'com.togetherly.love.DayCardWidget2x2Provider',
+            previewBuilder: () => _dayCardPreview(1),
+          ),
+        ],
+      );
 
   // ── Чем заняты ──
 

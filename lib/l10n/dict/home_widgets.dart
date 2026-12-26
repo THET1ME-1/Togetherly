@@ -134,4 +134,8 @@ const Map<String, Map<String, String>> homeWidgetsStrings = {
   'wlYouNotMarked': {'ru': 'Вы ещё не отметились', 'en': 'You haven’t logged yet', 'de': 'Du hast noch nichts eingetragen', 'fr': 'Vous n’avez pas encore noté', 'es': 'Aún no has marcado', 'it': 'Non hai ancora segnato', 'pt': 'Você ainda não marcou'},
   'wlMeColon': {'ru': 'Я: {mood}', 'en': 'Me: {mood}', 'de': 'Ich: {mood}', 'fr': 'Moi : {mood}', 'es': 'Yo: {mood}', 'it': 'Io: {mood}', 'pt': 'Eu: {mood}'},
   'wlNameSilent': {'ru': '{name} молчит', 'en': '{name} is quiet', 'de': '{name} schweigt', 'fr': '{name} est silencieux', 'es': '{name} no dice nada', 'it': '{name} tace', 'pt': '{name} está em silêncio'},
+  'wlDcTitle': {'ru': 'Карта дня', 'en': 'Card of the day', 'de': 'Karte des Tages', 'fr': 'Carte du jour', 'es': 'Carta del día', 'it': 'Carta del giorno', 'pt': 'Carta do dia'},
+  'wlDcOne': {'ru': 'Одна на вас двоих', 'en': 'One for the two of you', 'de': 'Eine für euch zwei', 'fr': 'Une pour vous deux', 'es': 'Una para los dos', 'it': 'Una per voi due', 'pt': 'Uma para vocês dois'},
+  'wlDcOpen': {'ru': 'Открыть', 'en': 'Open', 'de': 'Aufdecken', 'fr': 'Ouvrir', 'es': 'Abrir', 'it': 'Apri', 'pt': 'Abrir'},
+  'wlDcAbout': {'ru': 'Карта гадания на сегодня. Рубашка и стол те, что вы выбрали', 'en': 'Today’s fortune card, with the back and table you chose', 'de': 'Die Karte für heute, mit eurer Rückseite und eurem Tisch', 'fr': 'La carte du jour, avec le dos et la table que vous avez choisis', 'es': 'La carta de hoy, con el dorso y la mesa que eligieron', 'it': 'La carta di oggi, con il dorso e il tavolo scelti da voi', 'pt': 'A carta de hoje, com o verso e a mesa que vocês escolheram'},
 };

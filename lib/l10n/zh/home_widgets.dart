@@ -91,4 +91,8 @@ const Map<String, String> homeWidgetsZh = {
   'wlYouNotMarked': '你还没有记录',
   'wlMeColon': '我：{mood}',
   'wlNameSilent': '{name}还没动静',
+  'wlDcTitle': '今日之牌',
+  'wlDcOne': '你们俩共用一张',
+  'wlDcOpen': '翻开',
+  'wlDcAbout': '今日占卜牌，用你们选的牌背和桌布',
 };

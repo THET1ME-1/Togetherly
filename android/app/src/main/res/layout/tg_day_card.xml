@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  «Карта дня», 4×2 и 2×2. Вся картинка рисуется на холсте (DayCardPainter) под
+  настоящий размер и кладётся в одну ImageView. Только классы из белого списка
+  RemoteViews.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/day_card_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:contentDescription="@string/tg_desc_day_card" />
+</FrameLayout>

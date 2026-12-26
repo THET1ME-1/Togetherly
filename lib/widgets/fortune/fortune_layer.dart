@@ -14,6 +14,7 @@ import '../../debug/perf_ablate.dart';
 import '../../dict_strings.dart' show trKey;
 import '../../services/locale_service.dart';
 import '../../services/centrifugo_service.dart';
+import '../../services/day_card_widget_service.dart';
 import '../../services/launch_calm.dart';
 import '../../services/fortune_service.dart';
 import '../../services/offline/media_view_cache.dart';
@@ -277,6 +278,7 @@ class FortuneController extends ChangeNotifier {
     switch (r['id']) {
       case 'pair':
         if (r['by'] != PocketBaseService().userId) _send({'t': 'pair', 'back': r['back'], 'table': r['table']});
+        unawaited(DayCardWidgetService.instance.look(host.groupId, r).catchError((Object _) {}));
       case 'call':
         break;
       default:
@@ -437,6 +439,9 @@ class FortuneController extends ChangeNotifier {
     // Страница ответит «shown», когда сундук уже нарисован на ней.
     return true;
   }
+
+  /// Нажали виджет «Карта дня»: стол открыт — сразу к карте.
+  Future<void> openCard() => _eval('globalThis.TG&&TG.card&&TG.card()');
 
   /// Дождаться показа. Не показалась — окно бросаем, а не держим человека
   /// перед шаром; свёрнутому приложению кадров не дают, там ждём дальше.

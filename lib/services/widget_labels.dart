@@ -91,6 +91,8 @@ String widgetLabelDataKey(String dictKey) {
 
 /// Провайдеры виджетов Android (из AndroidManifest.xml).
 const List<String> kAndroidWidgetProviders = [
+  'DayCardWidget4x2Provider',
+  'DayCardWidget2x2Provider',
   'LoveWidgetProvider', 'MoodTilesWidget2x2Provider', 'MoodTilesWidget4x2Provider',
   'CountdownWidget2x2Provider', 'CountdownWidget4x2Provider', 'TogetherWidget2x2Provider',
   'TogetherWidget4x2Provider', 'TogetherWidget4x4Provider', 'PairMapWidget2x2Provider',
@@ -108,6 +110,7 @@ const List<String> kAndroidWidgetProviders = [
 
 /// Виды виджетов iPhone (`kind` в расширении TogetherlyWidget).
 const List<String> kIosWidgetKinds = [
+  'DayCardWidget',
   'CanvasWidget', 'CountdownWidget2x2Provider', 'DaysCounterWidgetProvider', 'LockDaysWidget',
   'LockMissWidget', 'LockMoodWidget', 'LoveWidgetProvider', 'MascotWidget',
   'MissWidget4x2Provider', 'MoodTilesWidget2x2Provider', 'MoodWidgetProvider',

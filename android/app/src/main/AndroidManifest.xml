@@ -772,6 +772,32 @@
                 android:resource="@xml/tg_note_2x2_info" />
         </receiver>
 
+        <!-- Выключен, пока сервер не открыл человеку гадание: включает приложение. -->
+        <receiver android:name=".DayCardWidget4x2Provider"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Карта дня · 4×2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tg_day_card_4x2_info" />
+        </receiver>
+
+        <!-- Выключен, пока сервер не открыл человеку гадание: включает приложение. -->
+        <receiver android:name=".DayCardWidget2x2Provider"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Карта дня · 2×2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tg_day_card_2x2_info" />
+        </receiver>
+
         <receiver android:name=".DoingWidgetProvider"
             android:exported="true"
             android:label="Чем заняты · 4×2">

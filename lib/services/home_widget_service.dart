@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/widget_couple_art.dart';
 import 'avatar_service.dart';
 import 'background_refresh_gate.dart';
+import 'day_card_widget_service.dart';
 import 'doing_service.dart';
 import 'pb_data_service.dart';
 import 'pb_media_service.dart';
@@ -2369,6 +2370,7 @@ class HomeWidgetService {
       // поэтому виджет занятий обновляется там же. Идёт рядом с заметкой, а
       // дожидаемся его в конце: тихий пуш гасит движок сразу после ответа, и
       // недокачанный кадр партнёра так и не попал бы на рабочий стол.
+      unawaited(DayCardWidgetService.instance.sync(groupId).catchError((Object _) {}));
       doing = DoingService.instance.sync(groupId, records: records).catchError((Object e) {
         debugPrint('HomeWidgetService: «Чем заняты» не синхронизировался — $e');
       });

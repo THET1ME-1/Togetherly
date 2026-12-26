@@ -500,6 +500,26 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // Виджеты, которые в списке телефона видны не всем («Карта дня»: только у
+        // тех, кому открыто гадание). Принимаем лишь свои имена.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "love_app/widget_switch").setMethodCallHandler { call, result ->
+            val names = call.argument<List<String>>("names").orEmpty().filter { it.startsWith("DayCardWidget") }
+            val on = call.argument<Boolean>("on") == true
+            if (call.method != "enable") return@setMethodCallHandler result.notImplemented()
+            try {
+                val state = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                for (name in names) {
+                    val component = ComponentName(packageName, "com.togetherly.love.$name")
+                    if (packageManager.getComponentEnabledSetting(component) != state) {
+                        packageManager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+                    }
+                }
+                result.success(true)
+            } catch (e: Exception) {
+                result.success(false)
+            }
+        }
+
         // ── Кастомизация launcher-иконки через activity-alias ──
         // (продолжение ниже; здесь же живёт опрос состояния)
         // Включает выбранный alias и гасит остальные. DONT_KILL_APP — чтобы по
