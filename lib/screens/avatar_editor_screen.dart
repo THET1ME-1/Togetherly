@@ -715,6 +715,12 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
           _tile(_nm(e), e.key == 'old' ? _look.copyWith(clearEyeShape: true) : _look.copyWith(eyeShape: e.key),
               selected: (_look.eyeShape ?? 'old') == e.key, zoom: _zoomEye),
       ])),
+      // У «Прежних» глаз синяк нарисован в самой картинке.
+      if (_look.eyeShape != null)
+        _section(cs, trKey('ava.bags'), _tiles([
+          _tile(trKey('ava.bagsOff'), _look.copyWith(bags: false), selected: !_look.bags, zoom: _zoomEye),
+          _tile(trKey('ava.bagsOn'), _look.copyWith(bags: true), selected: _look.bags, zoom: _zoomEye),
+        ])),
       _section(cs, trKey('ava.eyeColor'), _swatches(kAvatarEyeColors, _look.eyeColor, (c) => _look.copyWith(eyeColor: c),
           plusFrom: kAvatarEyeFree, eye: true)),
       if (_look.eyeShape != null)
@@ -724,7 +730,11 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> with TickerProv
           _tile(trKey('ava.noBrows'), _look.copyWith(clearBrow: true), selected: _look.brow == null, zoom: _zoomBrow),
         ])),
       _section(cs, trKey('ava.mouth'), _tiles([
-        _tile(trKey('ava.smile'), _look.copyWith(mouth: true), selected: _look.mouth, zoom: _zoomMouth),
+        _tile(trKey('ava.smile'), _look.copyWith(mouth: true, clearMouthShape: true),
+            selected: _look.mouth && _look.mouthShape == null, zoom: _zoomMouth),
+        for (final m in AvatarCatalog.instance.items('mouth'))
+          _tile(_nm(m), _look.copyWith(mouth: true, mouthShape: m.key),
+              selected: _look.mouth && _look.mouthShape == m.key, zoom: _zoomMouth),
         _tile(trKey('ava.noMouth'), _look.copyWith(mouth: false), selected: !_look.mouth, zoom: _zoomMouth),
       ])),
     ]);

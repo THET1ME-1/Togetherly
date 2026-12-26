@@ -22,7 +22,7 @@
     fill.webp   слои: имя файла = имя слоя (у причёски fill/shade/shine/lines,
     shade.webp  у одежды fill/shade/lines или ещё deep/light/buttons, у глаз
     …           bag/white/front/iris/lines, у брови — по форме глаз n1…n11,
-                у украшения img, у затылка и чёлки — `<пара>_<слой>`: f1_fill…)
+                у украшения и рта img (рты видят сборки от 296), у затылка и чёлки — `<пара>_<слой>`: f1_fill…)
 
 Цена вшитых вещей — та, что была в сборке (`--builtin` повторяет её): по этим
 записям сервер продаёт и выпущенным сборкам, поэтому их заводят ДО того, как
@@ -44,7 +44,8 @@ from pathlib import Path
 PB = "http://127.0.0.1:8090"
 PB_DIR = "/opt/pocketbase"
 PUBLIC = "https://togetherly.day"
-SLOTS = {"front", "back", "whole", "male", "top", "acc", "eye", "brow"}
+FILE_PREFIX = "ava_"
+SLOTS = {"front", "back", "whole", "male", "top", "acc", "eye", "brow", "mouth"}
 
 # Вшитые платные вещи и их цены — как в сборке до каталога
 # (kAvatarBackPrice, kAvatarTopPrice, kAvatarAccPrice в avatar_look.dart).
@@ -82,7 +83,7 @@ def multipart(fields: dict[str, str], files: list[tuple[str, Path]]) -> tuple[by
         body += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
     for k, path in files:
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"; filename=\"{path.name}\"\r\n"
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"; filename=\"{FILE_PREFIX}{path.name}\"\r\n"
                  f"Content-Type: {ctype}\r\n\r\n").encode() + path.read_bytes() + b"\r\n"
     return body + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
@@ -154,9 +155,10 @@ def upload_dir(folder: Path, token: str) -> None:
     if len(stored) != len(layers):
         sys.exit(f"залилось {len(stored)} файлов из {len(layers)}")
     # PocketBase дописывает к имени файла хвост — слой узнаём по началу имени
+    # с нашей приставкой: имя короче трёх букв (n1) он меняет по-своему.
     urls = {}
     for p in layers:
-        name = next((s for s in stored if s.startswith(p.stem + "_") or s == p.name), None)
+        name = next((s for s in stored if s.startswith(f"{FILE_PREFIX}{p.stem}_")), None)
         if name is None:
             sys.exit(f"не нашёл залитый файл слоя {p.name}")
         urls[p.stem] = f"{PUBLIC}/api/files/catalog_items/{item_id}/{name}"

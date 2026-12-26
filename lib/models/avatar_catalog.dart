@@ -16,8 +16,9 @@ import 'avatar_look.dart';
 /// ключом правит вшитую: цену, название, порядок, слои или прячет её.
 /// Заливает записи `pocketbase/upload_ava_items.py`.
 
-/// Разделы: чёлка, затылок, цельная, мужская, одежда, украшение, глаза, брови.
-const Set<String> kAvatarSlots = {'front', 'back', 'whole', 'male', 'top', 'acc', 'eye', 'brow'};
+/// Разделы: чёлка, затылок, цельная, мужская, одежда, украшение, глаза, брови,
+/// рот (26.12.2026; сборки до него раздел пропускают).
+const Set<String> kAvatarSlots = {'front', 'back', 'whole', 'male', 'top', 'acc', 'eye', 'brow', 'mouth'};
 
 @immutable
 class AvatarCatalogItem {

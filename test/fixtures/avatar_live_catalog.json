@@ -1,0 +1,916 @@
+[
+ {
+  "id": "ava_acc_glasses",
+  "kind": "ava_item",
+  "price": 20,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "acc",
+   "key": "glasses"
+  }
+ },
+ {
+  "id": "ava_acc_hoop",
+  "kind": "ava_item",
+  "price": 20,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "acc",
+   "key": "hoop"
+  }
+ },
+ {
+  "id": "ava_acc_studs",
+  "kind": "ava_item",
+  "price": 20,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "acc",
+   "key": "studs"
+  }
+ },
+ {
+  "id": "ava_acc_tongue",
+  "kind": "ava_item",
+  "price": 20,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "acc",
+   "key": "tongue"
+  }
+ },
+ {
+  "id": "ava_back_b1",
+  "kind": "ava_item",
+  "price": 40,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "back",
+   "key": "b1"
+  }
+ },
+ {
+  "id": "ava_back_b3",
+  "kind": "ava_item",
+  "price": 40,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "back",
+   "key": "b3"
+  }
+ },
+ {
+  "id": "ava_back_b5",
+  "kind": "ava_item",
+  "price": 40,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "back",
+   "key": "b5"
+  }
+ },
+ {
+  "id": "ava_brow_arc",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "brow",
+   "key": "arc",
+   "name": {},
+   "layers": {
+    "almond": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_almond_0uosvyprkk.webp",
+    "happy": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_happy_x020vsrze7.webp",
+    "hearts": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_hearts_cmev7rrnyz.webp",
+    "kind": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_kind_7zob9lbco0.webp",
+    "loving": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_loving_jko5wfh58u.webp",
+    "sleepy": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_sleepy_jqw7vq45yk.webp",
+    "soft": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_soft_atv4fjb1bs.webp",
+    "strict": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_strict_ybtd910jn0.webp",
+    "warm": "https://togetherly.day/api/files/catalog_items/ava_brow_arc/ava_warm_vqowz0ai94.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_brow_gentle",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "brow",
+   "key": "gentle",
+   "name": {
+    "ru": "Мягкие",
+    "en": "Soft",
+    "pt": "Suaves",
+    "it": "Morbide",
+    "es": "Suaves",
+    "fr": "Doux",
+    "de": "Sanft",
+    "uk": "М’які",
+    "zh": "柔和"
+   },
+   "sort": 100,
+   "layers": {
+    "almond": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_almond_n1rgy3ye45.webp",
+    "happy": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_happy_e2w34m4ir4.webp",
+    "hearts": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_hearts_skrop4n3cz.webp",
+    "kind": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_kind_h9gbw0p1p1.webp",
+    "loving": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_loving_b52uyw7ivq.webp",
+    "n1": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n1_dwagpbekwq.webp",
+    "n10": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n10_b3f3ay19ub.webp",
+    "n11": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n11_kuek17xzf1.webp",
+    "n2": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n2_adnp430skk.webp",
+    "n3": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n3_l5vf9qr8ms.webp",
+    "n4": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n4_uhms404zog.webp",
+    "n5": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n5_92js1zyzli.webp",
+    "n6": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n6_lfv7o5oax1.webp",
+    "n7": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n7_32gn0v4o11.webp",
+    "n8": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n8_ksf412kaal.webp",
+    "n9": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_n9_l6hdzj8jqx.webp",
+    "sleepy": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_sleepy_o06ihcdlgz.webp",
+    "soft": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_soft_tn9ok5py63.webp",
+    "strict": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_strict_6ql0iz28y5.webp",
+    "warm": "https://togetherly.day/api/files/catalog_items/ava_brow_gentle/ava_warm_6tz8xmt73m.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_brow_sharp",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "brow",
+   "key": "sharp",
+   "name": {},
+   "layers": {
+    "almond": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_almond_myv71ddgwk.webp",
+    "happy": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_happy_mam95jvqhs.webp",
+    "hearts": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_hearts_av5c7641uw.webp",
+    "kind": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_kind_1e3869vmac.webp",
+    "loving": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_loving_6fr8v5q2ja.webp",
+    "sleepy": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_sleepy_vt4q2529ze.webp",
+    "soft": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_soft_7thuybxd2x.webp",
+    "strict": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_strict_up6adsgnl1.webp",
+    "warm": "https://togetherly.day/api/files/catalog_items/ava_brow_sharp/ava_warm_y85wdlf736.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_brow_straight",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "brow",
+   "key": "straight",
+   "name": {},
+   "layers": {
+    "almond": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_almond_fwhuaavqvw.webp",
+    "happy": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_happy_s2v24ok1iz.webp",
+    "hearts": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_hearts_1avemen0m5.webp",
+    "kind": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_kind_xqynqcgw45.webp",
+    "loving": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_loving_cvubn4eghg.webp",
+    "sleepy": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_sleepy_2abncrftj4.webp",
+    "soft": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_soft_aqipgbathi.webp",
+    "strict": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_strict_eg04lpz479.webp",
+    "warm": "https://togetherly.day/api/files/catalog_items/ava_brow_straight/ava_warm_skfk0h27du.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_brow_thin",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "brow",
+   "key": "thin",
+   "name": {},
+   "layers": {
+    "almond": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_almond_pm3hv3drft.webp",
+    "happy": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_happy_uu6pr9entt.webp",
+    "hearts": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_hearts_r9h7todysv.webp",
+    "kind": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_kind_10soy7b4dv.webp",
+    "loving": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_loving_8bf0skzkqt.webp",
+    "sleepy": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_sleepy_644ut0whys.webp",
+    "soft": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_soft_64pk2setwt.webp",
+    "strict": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_strict_h09aqx6cc8.webp",
+    "warm": "https://togetherly.day/api/files/catalog_items/ava_brow_thin/ava_warm_u94er5y6iy.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_almond",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "almond",
+   "name": {
+    "ru": "Миндаль",
+    "en": "Almond",
+    "pt": "Amendoados",
+    "it": "A mandorla",
+    "es": "Almendrados",
+    "fr": "En amande",
+    "de": "Mandelförmig",
+    "uk": "Мигдаль",
+    "zh": "杏眼"
+   },
+   "sort": -160,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_almond/ava_bag_r6dg13wh6z.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_almond/ava_front_i2wlp2qc4k.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_almond/ava_iris_sz6bondy4m.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_almond/ava_lines_jlzbgri2wm.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_almond/ava_white_zlsjnb906c.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_happy",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "happy",
+   "name": {
+    "ru": "Довольные",
+    "en": "Happy",
+    "pt": "Felizes",
+    "it": "Felici",
+    "es": "Felices",
+    "fr": "Heureux",
+    "de": "Glücklich",
+    "uk": "Задоволені",
+    "zh": "开心"
+   },
+   "sort": -140,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_happy/ava_bag_95nbrd82cg.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_happy/ava_front_35dwvkqj37.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_happy/ava_iris_yw43ekecxx.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_happy/ava_lines_o5lq27l7gy.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_happy/ava_white_iz7n33qda8.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_hearts",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "hearts",
+   "name": {
+    "ru": "Сердечки",
+    "en": "Hearts",
+    "pt": "Corações",
+    "it": "Cuoricini",
+    "es": "Corazones",
+    "fr": "Cœurs",
+    "de": "Herzchen",
+    "uk": "Сердечка",
+    "zh": "爱心"
+   },
+   "sort": -170,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_hearts/ava_bag_h7ekah07sz.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_hearts/ava_front_dfhl8cbwi1.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_hearts/ava_iris_99eggspjfy.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_hearts/ava_lines_psl25w7sux.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_hearts/ava_white_hmztg9gytv.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_kind",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "kind",
+   "name": {
+    "ru": "Добрые",
+    "en": "Kind",
+    "pt": "Gentis",
+    "it": "Gentili",
+    "es": "Amables",
+    "fr": "Gentils",
+    "de": "Freundlich",
+    "uk": "Добрі",
+    "zh": "和善"
+   },
+   "sort": -150,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_kind/ava_bag_9dkw5w3l7g.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_kind/ava_front_493safmzri.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_kind/ava_iris_wvm7v330w9.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_kind/ava_lines_gfeuw7bq54.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_kind/ava_white_yuw9wapzux.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_loving",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "loving",
+   "name": {
+    "ru": "Влюблённые",
+    "en": "Loving",
+    "pt": "Apaixonados",
+    "it": "Innamorati",
+    "es": "Enamorados",
+    "fr": "Amoureux",
+    "de": "Verliebt",
+    "uk": "Закохані",
+    "zh": "深情"
+   },
+   "sort": -180,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_loving/ava_bag_00lpitxbgk.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_loving/ava_front_qrifewtked.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_loving/ava_iris_ahjibo061r.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_loving/ava_lines_wahi35mjcf.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_loving/ava_white_b2i8u7a3v6.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_sleepy",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "sleepy",
+   "name": {
+    "ru": "Сонные",
+    "en": "Sleepy",
+    "pt": "Sonolentos",
+    "it": "Assonnati",
+    "es": "Somnolientos",
+    "fr": "Endormis",
+    "de": "Schläfrig",
+    "uk": "Сонні",
+    "zh": "困倦"
+   },
+   "sort": -130,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_sleepy/ava_bag_pcjotrewhk.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_sleepy/ava_front_axqm1hvdby.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_sleepy/ava_iris_9tlcnwza2a.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_sleepy/ava_lines_n61i5spyb0.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_sleepy/ava_white_o022zp8ucg.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_soft",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "soft",
+   "name": {
+    "ru": "Мягкие",
+    "en": "Soft",
+    "pt": "Suaves",
+    "it": "Dolci",
+    "es": "Suaves",
+    "fr": "Doux",
+    "de": "Sanft",
+    "uk": "М’які",
+    "zh": "温柔"
+   },
+   "sort": -190,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_soft/ava_bag_mufn69npia.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_soft/ava_front_x9iuuqdagh.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_soft/ava_iris_7j46i56n85.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_soft/ava_lines_aqqkv766sr.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_soft/ava_white_v4sg4jni1f.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_strict",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "strict",
+   "name": {
+    "ru": "Строгие",
+    "en": "Stern",
+    "pt": "Sérios",
+    "it": "Severi",
+    "es": "Serios",
+    "fr": "Sévères",
+    "de": "Streng",
+    "uk": "Суворі",
+    "zh": "严肃"
+   },
+   "sort": -120,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_strict/ava_bag_lh6ur48ug6.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_strict/ava_front_08c6ft1g5v.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_strict/ava_iris_pz4aqnkjrd.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_strict/ava_lines_z20j3qw67k.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_strict/ava_white_im3jij08ze.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_eye_warm",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "eye",
+   "key": "warm",
+   "name": {
+    "ru": "Тёплые",
+    "en": "Warm",
+    "pt": "Calorosos",
+    "it": "Caldi",
+    "es": "Cálidos",
+    "fr": "Chaleureux",
+    "de": "Warm",
+    "uk": "Теплі",
+    "zh": "温暖"
+   },
+   "sort": -200,
+   "layers": {
+    "bag": "https://togetherly.day/api/files/catalog_items/ava_eye_warm/ava_bag_ffpjupr3rg.webp",
+    "front": "https://togetherly.day/api/files/catalog_items/ava_eye_warm/ava_front_anz2nblqc5.webp",
+    "iris": "https://togetherly.day/api/files/catalog_items/ava_eye_warm/ava_iris_7kxuge6ovy.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_eye_warm/ava_lines_8r7l894qxb.webp",
+    "white": "https://togetherly.day/api/files/catalog_items/ava_eye_warm/ava_white_0jol4emfwb.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_boyish",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "boyish",
+   "name": {
+    "ru": "Лохматая",
+    "en": "Shaggy",
+    "pt": "Desgrenhado",
+    "it": "Arruffato",
+    "es": "Greñudo",
+    "fr": "Hirsute",
+    "de": "Zottelig",
+    "uk": "Кудлата",
+    "zh": "蓬松短发"
+   },
+   "sort": -150,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_boyish/ava_fill_i0d98hjvgg.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_boyish/ava_lines_oyu9x49wbp.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_boyish/ava_shade_bt29qgogrn.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_boyish/ava_shine_7x3icj6587.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_bun",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "bun",
+   "name": {
+    "ru": "Пучок",
+    "en": "Man bun",
+    "pt": "Coque",
+    "it": "Chignon",
+    "es": "Moño",
+    "fr": "Chignon",
+    "de": "Dutt",
+    "uk": "Пучок",
+    "zh": "丸子头"
+   },
+   "sort": -140,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_bun/ava_fill_d3evo4krs9.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_bun/ava_lines_ui33nhbd6w.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_bun/ava_shade_qs8hobeljf.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_bun/ava_shine_ivnmbwwxl3.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_curls",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "curls",
+   "name": {
+    "ru": "Кудри",
+    "en": "Curls",
+    "pt": "Cachos",
+    "it": "Ricci",
+    "es": "Rizos",
+    "fr": "Boucles",
+    "de": "Locken",
+    "uk": "Кучері",
+    "zh": "卷发"
+   },
+   "sort": -170,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_curls/ava_fill_95vmig83bm.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_curls/ava_lines_81nr6m91is.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_curls/ava_shade_x9ip9y734r.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_curls/ava_shine_brboe8u5dv.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_ragged",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "ragged",
+   "name": {
+    "ru": "Рваная",
+    "en": "Choppy",
+    "pt": "Desfiado",
+    "it": "Scalato",
+    "es": "Desfilado",
+    "fr": "Effilé",
+    "de": "Fransig",
+    "uk": "Рвана",
+    "zh": "碎发"
+   },
+   "sort": -180,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_ragged/ava_fill_oo6bptsows.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_ragged/ava_lines_jhdshj8p2i.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_ragged/ava_shade_46nih8qxy2.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_ragged/ava_shine_28x6icn1wy.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_shoulder",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "shoulder",
+   "name": {
+    "ru": "До плеч",
+    "en": "Shoulder length",
+    "pt": "Até os ombros",
+    "it": "Alle spalle",
+    "es": "Hasta los hombros",
+    "fr": "Aux épaules",
+    "de": "Schulterlang",
+    "uk": "До плечей",
+    "zh": "及肩长发"
+   },
+   "sort": -110,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_shoulder/ava_fill_mmlmsw6ur3.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_shoulder/ava_lines_6xf76kpwb0.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_shoulder/ava_shade_7aabbvz58k.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_shoulder/ava_shine_psh0h9y2yb.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_sidepart",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "sidepart",
+   "name": {
+    "ru": "На пробор",
+    "en": "Side part",
+    "pt": "Risca lateral",
+    "it": "Riga laterale",
+    "es": "Raya al lado",
+    "fr": "Raie sur le côté",
+    "de": "Seitenscheitel",
+    "uk": "На проділ",
+    "zh": "侧分"
+   },
+   "sort": -190,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_sidepart/ava_fill_9se2ast53e.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_sidepart/ava_lines_9g0z284jbq.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_sidepart/ava_shade_5283ezzy8h.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_sidepart/ava_shine_xx6nhy3zup.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_standup",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "standup",
+   "name": {
+    "ru": "Дыбом",
+    "en": "Spiky",
+    "pt": "Arrepiado",
+    "it": "Dritti in su",
+    "es": "De punta",
+    "fr": "En pétard",
+    "de": "Stachelig",
+    "uk": "Сторчма",
+    "zh": "刺猬头"
+   },
+   "sort": -120,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_standup/ava_fill_on936srgkw.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_standup/ava_lines_ojh2v54sti.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_standup/ava_shade_9xny1x5lr5.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_standup/ava_shine_cqlllqq1vk.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_swept",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "swept",
+   "name": {
+    "ru": "С длинной чёлкой",
+    "en": "Long fringe",
+    "pt": "Franja longa",
+    "it": "Ciuffo lungo",
+    "es": "Flequillo largo",
+    "fr": "Longue mèche",
+    "de": "Langer Pony",
+    "uk": "З довгим чубчиком",
+    "zh": "长刘海"
+   },
+   "sort": -160,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_swept/ava_fill_uauk1j62l4.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_swept/ava_lines_48zja1x1r0.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_swept/ava_shade_7upswrn9ho.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_swept/ava_shine_x49c7h9s3t.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_tousled",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "tousled",
+   "name": {
+    "ru": "Растрёпанная",
+    "en": "Tousled",
+    "pt": "Despenteado",
+    "it": "Spettinato",
+    "es": "Despeinado",
+    "fr": "Ébouriffé",
+    "de": "Verstrubbelt",
+    "uk": "Розтріпана",
+    "zh": "凌乱中长发"
+   },
+   "sort": -200,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_tousled/ava_fill_n6rzlm8bma.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_tousled/ava_lines_6qx0fokiwv.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_tousled/ava_shade_t67vk4hjil.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_tousled/ava_shine_2izp2r4ljw.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_hair_waves",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "male",
+   "key": "waves",
+   "name": {
+    "ru": "Волны назад",
+    "en": "Swept back",
+    "pt": "Ondas para trás",
+    "it": "Onde all’indietro",
+    "es": "Ondas hacia atrás",
+    "fr": "Vagues en arrière",
+    "de": "Wellen nach hinten",
+    "uk": "Хвилі назад",
+    "zh": "后梳波浪"
+   },
+   "sort": -130,
+   "layers": {
+    "fill": "https://togetherly.day/api/files/catalog_items/ava_hair_waves/ava_fill_p4epodk34i.webp",
+    "lines": "https://togetherly.day/api/files/catalog_items/ava_hair_waves/ava_lines_7z82sesg4m.webp",
+    "shade": "https://togetherly.day/api/files/catalog_items/ava_hair_waves/ava_shade_wls1iraaoy.webp",
+    "shine": "https://togetherly.day/api/files/catalog_items/ava_hair_waves/ava_shine_g14b27wje8.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_mouth_calm",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "mouth",
+   "key": "calm",
+   "name": {
+    "ru": "Спокойный",
+    "en": "Calm",
+    "pt": "Calma",
+    "it": "Calma",
+    "es": "Tranquila",
+    "fr": "Calme",
+    "de": "Ruhig",
+    "uk": "Спокійний",
+    "zh": "平静"
+   },
+   "sort": 100,
+   "layers": {
+    "img": "https://togetherly.day/api/files/catalog_items/ava_mouth_calm/ava_img_2uk2jxpkit.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_mouth_happy",
+  "kind": "ava_item",
+  "price": 0,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "mouth",
+   "key": "happy",
+   "name": {
+    "ru": "Радостный",
+    "en": "Cheerful",
+    "pt": "Alegre",
+    "it": "Allegra",
+    "es": "Alegre",
+    "fr": "Joyeux",
+    "de": "Fröhlich",
+    "uk": "Радісний",
+    "zh": "开怀"
+   },
+   "sort": 110,
+   "layers": {
+    "img": "https://togetherly.day/api/files/catalog_items/ava_mouth_happy/ava_img_dmqlqtq1zc.webp"
+   }
+  }
+ },
+ {
+  "id": "ava_top_cuff",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "cuff"
+  }
+ },
+ {
+  "id": "ava_top_elbow",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "elbow"
+  }
+ },
+ {
+  "id": "ava_top_hoodie",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "hoodie"
+  }
+ },
+ {
+  "id": "ava_top_hoodvest",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "hoodvest"
+  }
+ },
+ {
+  "id": "ava_top_offsh",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "offsh"
+  }
+ },
+ {
+  "id": "ava_top_stand",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "stand"
+  }
+ },
+ {
+  "id": "ava_top_three",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "three"
+  }
+ },
+ {
+  "id": "ava_top_wide",
+  "kind": "ava_item",
+  "price": 30,
+  "sort": 500,
+  "enabled": true,
+  "data": {
+   "slot": "top",
+   "key": "wide"
+  }
+ }
+]

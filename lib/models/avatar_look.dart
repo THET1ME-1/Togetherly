@@ -247,6 +247,12 @@ class AvatarLook {
   final Color eyeColor;
   final String? brow;
   final bool mouth;
+
+  /// Рот из каталога; null — вшитая улыбка.
+  final String? mouthShape;
+
+  /// Синяки под глазами: у новых глаз это отдельный слой.
+  final bool bags;
   final String? top;
   final Color clothColor;
   final List<String> acc;
@@ -260,6 +266,8 @@ class AvatarLook {
     required this.eyeColor,
     required this.brow,
     required this.mouth,
+    this.mouthShape,
+    this.bags = true,
     required this.top,
     required this.clothColor,
     this.acc = const [],
@@ -282,6 +290,7 @@ class AvatarLook {
     int? skin, String? hair, Color? hairColor, String? eyeShape, bool clearEyeShape = false,
     Color? eyeColor, String? brow, bool clearBrow = false, bool? mouth, String? top,
     bool clearTop = false, Color? clothColor, List<String>? acc, Map<String, AccPos>? pos,
+    String? mouthShape, bool clearMouthShape = false, bool? bags,
   }) =>
       AvatarLook(
         skin: skin ?? this.skin,
@@ -291,6 +300,8 @@ class AvatarLook {
         eyeColor: eyeColor ?? this.eyeColor,
         brow: clearBrow ? null : (brow ?? this.brow),
         mouth: mouth ?? this.mouth,
+        mouthShape: clearMouthShape ? null : (mouthShape ?? this.mouthShape),
+        bags: bags ?? this.bags,
         top: clearTop ? null : (top ?? this.top),
         clothColor: clothColor ?? this.clothColor,
         acc: acc ?? this.acc,
@@ -308,6 +319,9 @@ class AvatarLook {
         'ec': _hex(eyeColor),
         'brow': brow ?? '',
         'mouth': mouth ? 1 : 0,
+        // Отдельными полями: прежняя сборка у партнёра рисует обычную улыбку.
+        if (mouthShape != null) 'mk': mouthShape,
+        if (!bags) 'bag': 0,
         'top': top ?? '',
         'cc': _hex(clothColor),
         'acc': acc,
@@ -343,6 +357,8 @@ class AvatarLook {
       eyeColor: _color(j['ec']) ?? d.eyeColor,
       brow: brow,
       mouth: j['mouth'] != 0,
+      mouthShape: ok(j['mk']) ? j['mk'] as String : null,
+      bags: j['bag'] != 0,
       top: top,
       clothColor: _color(j['cc']) ?? d.clothColor,
       acc: acc,
@@ -475,15 +491,18 @@ List<AvatarLayer> avatarLayers(AvatarLook l) {
     out.add(AvatarLayer('eye_${nearestOldEye(l.eyeColor)}'));
   } else {
     AvatarLayer part(String name, {Color? tint}) => AvatarLayer('eye_${shape}_$name', tint: tint, url: eyeItem.layers[name]);
+    if (l.bags) out.add(part('bag', tint: avatarBagColor(kAvatarSkins[l.skin])));
     out
-      ..add(part('bag', tint: avatarBagColor(kAvatarSkins[l.skin])))
       ..add(part('white'))
       ..add(part('front', tint: l.eyeColor))
       ..add(part('iris', tint: kAvatarPupil))
       ..add(part('lines'));
   }
   out.add(const AvatarLayer('blush'));
-  if (l.mouth) out.add(const AvatarLayer('mouth'));
+  if (l.mouth) {
+    final m = l.mouthShape == null ? null : cat.find('mouth', l.mouthShape!);
+    out.add(m == null ? const AvatarLayer('mouth') : AvatarLayer('mouth_${m.key}', url: m.layers['img']));
+  }
   final browItem = l.brow == null ? null : cat.find('brow', l.brow!);
   if (shape != null && browItem != null) {
     // У брови слой на каждую форму глаз — ключом формы.
