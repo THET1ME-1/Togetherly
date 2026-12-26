@@ -65,7 +65,7 @@ jobs:
         include:
           - { runner: xcode-27, ios: '', phone: 'iPhone 17 Pro', name: new }
           - { runner: macos-latest, ios: '26', phone: 'iPhone 17', name: ios26 }
-          - { runner: macos-latest, ios: '26', phone: 'iPhone SE (3rd generation)', name: se }
+          - { runner: xcode-27, ios: '', phone: 'iPhone SE (3rd generation)', name: se }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -110,6 +110,7 @@ jobs:
           print("на машине:", rt["version"], [d["name"] for d in have], file=sys.stderr)
           kinds = {k["name"]: k["identifier"] for k in rt["supportedDeviceTypes"]}
           print("умеет:", list(kinds), file=sys.stderr)
+          open("out/phones.txt", "w").write(rt["version"] + "\n" + "\n".join(kinds))
           if phone not in kinds:  # новая iOS старых моделей не знает: берём готовый или свежий
               phone = next((d["name"] for d in have), None) or [k for k in kinds if k.startswith("iPhone")][-1]
           print("телефон:", phone, file=sys.stderr)

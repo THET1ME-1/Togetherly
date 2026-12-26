@@ -52,7 +52,10 @@ def step(name):
 def shot(name):
     global shots
     shots += 1
-    subprocess.run(["xcrun", "simctl", "io", U, "screenshot", f"{OUT}/{shots:02d}-{name}.png"], capture_output=True, timeout=60)
+    try:
+        subprocess.run(["xcrun", "simctl", "io", U, "screenshot", f"{OUT}/{shots:02d}-{name}.png"], capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:  # слабая машина: снимок не повод бросать проверку
+        print(f"  снимок «{name}» не вышел", flush=True)
 
 
 def check(name, ok, detail=""):
