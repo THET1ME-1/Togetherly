@@ -182,8 +182,15 @@ struct SnapshotHarness: App {
             // золотая строчка по верхнему краю посередине: рамка на месте
             let u = (w / h > 1.45 ? min(h / 158, w / 280) : min(w, h) / 158)
             let gold = (-2...2).contains { d in color(img, 0.5, (9 * u + CGFloat(d) * 0.4) / h).map { $0.0 > 190 && $0.1 > 140 && $0.2 < 150 } ?? false }
-            let right = isOpen == open && gold
-            say("ИТОГ: \(name) — \(isOpen ? "открыта" : "закрыта"), строчка \(gold ? "есть" : "НЕТ") \(right ? "верно" : "НЕВЕРНО")")
+            // карта на месте: по её площади много разных цветов, у голой тени один-два
+            let cw = (w / h > 1.45 ? 93 : 86) * u, cx = w / h > 1.45 ? 24 * u + cw / 2 : w / 2
+            var tones = Set<Int>()
+            for i in -4...4 { for j in -5...5 {
+                if let c = color(img, (cx + CGFloat(i) * cw * 0.09) / w, (h / 2 + CGFloat(j) * cw * 0.1) / h) { tones.insert((c.0 / 40) * 100 + (c.1 / 40) * 10 + c.2 / 40) }
+            } }
+            let card = tones.count > 6
+            let right = isOpen == open && gold && card
+            say("ИТОГ: \(name) — \(isOpen ? "открыта" : "закрыта"), карта \(card ? "есть" : "НЕТ") (\(tones.count)), строчка \(gold ? "есть" : "НЕТ") \(right ? "верно" : "НЕВЕРНО")")
             ok = ok && right
         }
         return ok

@@ -147,7 +147,8 @@ struct DayCardView: View {
                         .rotationEffect(angle)
                         .offset(x: at.minX + 6 * s, y: at.minY + 7 * s)
                 }
-                if let picture = face ?? store.uiImage("daycard_\(g)_back", maxSide: 480) {
+                // Вшитая рубашка — пока приложение не скачало выбранную парой: без неё на столе лежала одна тень.
+                if let picture = face ?? store.uiImage("daycard_\(g)_back", maxSide: 480) ?? UIImage(named: "day_card_back") {
                     Image(uiImage: picture)
                         .resizable()
                         .tgFullColorImage()
@@ -155,7 +156,7 @@ struct DayCardView: View {
                         .rotationEffect(angle)
                         .offset(x: at.minX, y: at.minY)
                 }
-                if !open, let tu = store.uiImage(spec.wide ? "daycard_tu_wow" : "daycard_tu_look", maxSide: 240) {
+                if !open, let tu = store.uiImage(spec.wide ? "daycard_tu_wow" : "daycard_tu_look", maxSide: 240) ?? UIImage(named: spec.wide ? "day_card_tu_wow" : "day_card_tu_look") {
                     Image(uiImage: tu)
                         .resizable()
                         .tgFullColorImage()

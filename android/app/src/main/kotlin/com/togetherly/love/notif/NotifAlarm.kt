@@ -255,6 +255,7 @@ class NotifAlarmBoot : BroadcastReceiver() {
                 val pending = goAsync()
                 Thread {
                     try {
+                        com.togetherly.love.DayCardWidgetProvider.refresh(app)
                         NotifAlarm.rearm(app)
                     } catch (e: Exception) {
                         Log.w("NotifAlarm", "расписание после перезагрузки сорвалось: ${e.message}")

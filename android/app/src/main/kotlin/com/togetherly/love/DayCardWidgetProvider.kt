@@ -3,10 +3,13 @@ package com.togetherly.love
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -60,8 +63,10 @@ open class DayCardWidgetProvider : HomeWidgetProvider() {
             painter.draw(
                 DayCardPainter.Look(
                     c[0], c[1], c[2], c[3], snow,
-                    back = WidgetImages.fitted(read("back"), side), face = face,
-                    tu = WidgetImages.fitted(data.getString(if (painter.wide) "daycard_tu_wow" else "daycard_tu_look", null), side),
+                    // Вшитая рубашка — пока приложение не скачало выбранную парой.
+                    back = WidgetImages.fitted(read("back"), side) ?: BitmapFactory.decodeResource(context.resources, R.drawable.day_card_back), face = face,
+                    tu = WidgetImages.fitted(data.getString(if (painter.wide) "daycard_tu_wow" else "daycard_tu_look", null), side)
+                        ?: BitmapFactory.decodeResource(context.resources, if (painter.wide) R.drawable.day_card_tu_wow else R.drawable.day_card_tu_look),
                     title = WidgetText.get(context, "dc_title", "Карта дня"),
                     one = WidgetText.get(context, "dc_one", "Одна на вас двоих"),
                     open = WidgetText.get(context, "dc_open", "Открыть"),
@@ -80,14 +85,25 @@ open class DayCardWidgetProvider : HomeWidgetProvider() {
         })
     }
 
-    /** Будильник не будит телефон: карта закроется, как только на экран посмотрят. */
+    /**
+     * Будильник не будит телефон: карта закроется, как только на экран посмотрят.
+     * Простой `set` система сдвигала на час, и вчерашняя карта висела до часа ночи
+     * (эмулятор, 27.12.2026). Точный не разрешён — окно в десять минут, меньше
+     * Android не даёт.
+     */
     private fun atMidnight(context: Context) {
         try {
-            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(android.content.ComponentName(context, javaClass))
+            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, javaClass))
             val intent = Intent(context, javaClass).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).set(AlarmManager.RTC, DayCardPainter.nextMidnight(), pending)
+            val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val midnight = DayCardPainter.nextMidnight()
+            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+                alarms.setExact(AlarmManager.RTC, midnight, pending)
+            } else {
+                alarms.setWindow(AlarmManager.RTC, midnight, 10 * 60_000L, pending)
+            }
         } catch (e: Exception) {
             // не встал — обновит плановый проход раз в полчаса
         }
@@ -95,6 +111,18 @@ open class DayCardWidgetProvider : HomeWidgetProvider() {
 
     companion object {
         private const val PLAIN = "#2b5a6e,#35697e,#22495a,#efc267,star"
+
+        /** Сменили часы или пояс: сегодняшний день мог стать другим, полночь тоже. */
+        fun refresh(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            for (type in listOf(DayCardWidget4x2Provider::class.java, DayCardWidget2x2Provider::class.java)) {
+                val ids = manager.getAppWidgetIds(ComponentName(context, type))
+                if (ids.isEmpty()) continue
+                context.sendBroadcast(
+                    Intent(context, type).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                )
+            }
+        }
     }
 }
 

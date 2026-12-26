@@ -62,6 +62,8 @@ jobs:
             $SRC tool/widget_snapshot/Harness.swift \
             -o "$APP/Harness"
           cp /tmp/fixtures/* "$APP/fixtures/"
+          # Вшитые картинки расширения: без каталога запасная рубашка не нашлась бы.
+          xcrun actool ios/TogetherlyWidget/Assets.xcassets --compile "$APP" --platform iphonesimulator --minimum-deployment-target 17.0 > /dev/null
           cat > "$APP/Info.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
