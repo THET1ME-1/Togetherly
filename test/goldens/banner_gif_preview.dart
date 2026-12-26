@@ -139,7 +139,7 @@ void main() {
           });
 
       await shot('$name-hero');
-      showBannerSourceSheet(ctx, cs: cs, gifGate: gate);
+      showBannerSourceSheet(ctx, cs: cs, gifGate: gate, canRemove: true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.runAsync(

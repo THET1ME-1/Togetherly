@@ -198,6 +198,7 @@ const Map<String, String> smallCUk = {
   'plusBannerTitle': 'Живий банер',
   'plusBannerBody': 'GIF у шапці профілю, його бачить і партнер',
   'bannerGif': 'Анімований GIF',
+  'bannerRemove': 'Прибрати обкладинку',
   'bannerGifTooBig': 'GIF більший за {mb} МБ. Оберіть менший файл.',
 
   // home_layout

@@ -194,6 +194,7 @@ const Map<String, String> smallCZh = {
   'plusBannerTitle': '动态横幅',
   'plusBannerBody': '个人资料顶部放一张 GIF，另一半也能看到',
   'bannerGif': 'GIF 动图',
+  'bannerRemove': '移除封面',
   'bannerGifTooBig': 'GIF 超过 {mb} MB，请换一个小一点的。',
 
   // home_layout

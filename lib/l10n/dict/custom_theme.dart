@@ -193,6 +193,15 @@ const Map<String, Map<String, String>> customThemeStrings = {
     'fr': 'GIF animé',
     'de': 'Animiertes GIF',
   },
+  'bannerRemove': {
+    'ru': 'Убрать обложку',
+    'en': 'Remove cover',
+    'pt': 'Remover capa',
+    'it': 'Rimuovi copertina',
+    'es': 'Quitar portada',
+    'fr': 'Retirer la couverture',
+    'de': 'Titelbild entfernen',
+  },
   'bannerGifTooBig': {
     'ru': 'GIF больше {mb} МБ. Выберите файл поменьше.',
     'en': 'The GIF is over {mb} MB. Choose a smaller one.',

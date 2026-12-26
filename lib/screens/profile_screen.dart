@@ -1338,8 +1338,13 @@ class _ProfileScreenState extends State<ProfileScreen>
       context,
       cs: _cs,
       gifGate: PlusService.instance.gate,
+      canRemove: widget.userData.bannerUrl.isNotEmpty || _bannerPath != null,
     );
     if (source == null || !mounted) return;
+    if (source == BannerSource.remove) {
+      await _removeBanner();
+      return;
+    }
     if (source == BannerSource.gif) {
       // Гейт читаем заново: Плюс мог открыться, пока лист был на экране.
       if (PlusService.instance.gate == PlusGate.locked) {
@@ -1362,6 +1367,21 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
     if (image == null || !mounted) return;
     await _cropBanner(image.path);
+  }
+
+  /// Обложки больше нет ни у меня, ни у партнёра (письмо 26.12.2026: «не могу
+  /// удалить обложку»). Не дошло до сервера — обложка остаётся, и человек об
+  /// этом знает: иначе партнёр видел бы её дальше.
+  Future<void> _removeBanner() async {
+    final ok = await widget.userData.removeBanner();
+    if (!ok) {
+      if (mounted) _showError(trKey('gs.failed'));
+      return;
+    }
+    // Обложка старых сборок лежала файлом только на этом телефоне.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('profileBannerPath');
+    if (mounted) setState(() => _bannerPath = null);
   }
 
   /// GIF с Togetherly+: без кропа и пересжатия, иначе от него остаётся

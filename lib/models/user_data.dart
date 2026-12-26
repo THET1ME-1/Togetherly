@@ -46,6 +46,9 @@ class UserData extends ChangeNotifier {
   String _email = '';
   String _avatarUrl = '';
   String _bannerUrl = '';
+
+  /// Обложка, которую последней видели на сервере: см. [bannerAfterSync].
+  String _bannerSeen = '';
   Gender? _gender;
   /// Произвольный пол для «Свой пол» (когда [_gender] == unspecified).
   String? _customGender;
@@ -1014,6 +1017,7 @@ class UserData extends ChangeNotifier {
       _email = prefs.getString('email') ?? '';
       _avatarUrl = prefs.getString('avatarUrl') ?? '';
       _bannerUrl = prefs.getString('bannerUrl') ?? '';
+      _bannerSeen = prefs.getString('bannerSeen') ?? '';
       _uid = prefs.getString('uid') ?? '';
       _applyGenderString(prefs.getString('gender'));
       _themeId = prefs.getInt('themeId') ?? -1;
@@ -1113,8 +1117,10 @@ class UserData extends ChangeNotifier {
         // preserve whatever the user set locally in that case.
         final firestoreAvatar = data['avatarUrl'] as String? ?? '';
         if (firestoreAvatar.isNotEmpty) _avatarUrl = firestoreAvatar;
-        final serverBanner = data['bannerUrl'] as String? ?? '';
-        if (serverBanner.isNotEmpty) _bannerUrl = serverBanner;
+        final serverBanner = data['bannerUrl'] as String?;
+        _bannerUrl = bannerAfterSync(
+            local: _bannerUrl, seen: _bannerSeen, server: serverBanner);
+        if (serverBanner != null) _bannerSeen = serverBanner;
         _applyGenderString(data['gender'] as String?);
         _badge = data['badge'] as String?;
         // Старый сервер поля не отдаёт — тогда держим то, что надето локально.
@@ -1217,6 +1223,7 @@ class UserData extends ChangeNotifier {
       await prefs.setString('email', _email);
       await prefs.setString('avatarUrl', _avatarUrl);
       await prefs.setString('bannerUrl', _bannerUrl);
+      await prefs.setString('bannerSeen', _bannerSeen);
       await prefs.setString('uid', _uid);
       await prefs.setString('gender', genderToStorage());
       await prefs.setInt('themeId', _themeId);
@@ -1377,6 +1384,35 @@ class UserData extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Какую обложку показывать после ответа сервера.
+  ///
+  /// Пусто на сервере значит «убрали», только если моя там уже была: её сняли
+  /// с другого телефона. Моя, которой сервер ещё не видел, просто не дошла —
+  /// остаётся.
+  @visibleForTesting
+  static String bannerAfterSync({
+    required String local,
+    required String seen,
+    required String? server,
+  }) {
+    if (server == null) return local;
+    if (server.isNotEmpty) return server;
+    return local == seen ? '' : local;
+  }
+
+  /// Убрать обложку профиля. Сначала сервер: false — не дошло, всё как было.
+  Future<bool> removeBanner() async {
+    final uid = PocketBaseService().userId ?? '';
+    if (!PocketBaseService().isLoggedIn || uid.isEmpty) return false;
+    if (!await PbDataService().updateUserProfile(uid, {'bannerUrl': ''})) {
+      return false;
+    }
+    _bannerUrl = _bannerSeen = '';
+    await _saveLocal();
+    notifyListeners();
+    return true;
+  }
+
   Future<void> updateProfile({
     String? displayName,
     String? email,
@@ -1528,7 +1564,7 @@ class UserData extends ChangeNotifier {
     _displayName = '';
     _email = '';
     _avatarUrl = '';
-    _bannerUrl = '';
+    _bannerUrl = _bannerSeen = '';
     _gender = null;
     _uid = '';
     // Дата регистрации прежнего аккаунта не должна открыть следующему

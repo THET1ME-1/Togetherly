@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../dict_strings.dart' show trKey;
 import '../../services/locale_service.dart';
 import '../../services/plus_access.dart';
 import '../../theme/profile_theme.dart';
 import '../../widgets/app_sheet.dart';
 
-/// Откуда взять баннер профиля.
-enum BannerSource { camera, gallery, gif }
+/// Откуда взять баннер профиля; [remove] — убрать его совсем.
+enum BannerSource { camera, gallery, gif, remove }
 
-/// Лист смены баннера: камера, галерея и GIF.
+/// Лист смены баннера: камера, галерея, GIF и «Убрать обложку», когда она
+/// стоит ([canRemove]).
 ///
 /// GIF — вещь Togetherly+. Без Плюса строка стоит с замком и подписью
 /// «Togetherly+»: человек видит, что так можно, а нажатие ведёт на витрину
@@ -18,21 +20,29 @@ Future<BannerSource?> showBannerSourceSheet(
   BuildContext context, {
   required ColorScheme cs,
   required PlusGate gifGate,
+  bool canRemove = false,
 }) {
   return showAppSheet<BannerSource>(
     context,
     background: cs.surfaceContainerHigh,
-    builder: (_) => BannerSourceSheet(cs: cs, gifGate: gifGate),
+    builder: (_) =>
+        BannerSourceSheet(cs: cs, gifGate: gifGate, canRemove: canRemove),
   );
 }
 
 /// Содержимое листа [showBannerSourceSheet]: отдельный виджет, чтобы его
 /// можно было снять тестом без экрана профиля.
 class BannerSourceSheet extends StatelessWidget {
-  const BannerSourceSheet({super.key, required this.cs, required this.gifGate});
+  const BannerSourceSheet({
+    super.key,
+    required this.cs,
+    required this.gifGate,
+    this.canRemove = false,
+  });
 
   final ColorScheme cs;
   final PlusGate gifGate;
+  final bool canRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +78,13 @@ class BannerSourceSheet extends StatelessWidget {
                       color: cs.onSurfaceVariant,
                     )
                   : null,
+            ),
+          if (canRemove)
+            _tile(
+              context,
+              icon: Icons.delete_outline_rounded,
+              title: trKey('bannerRemove'),
+              value: BannerSource.remove,
             ),
         ],
       ),
