@@ -105,6 +105,20 @@ class ChestScreen extends StatefulWidget {
   /// Пришли с виджета «Карта дня»: стол открывается сразу на ней.
   final bool openDayCard;
 
+  /// Экран этой пары уже открыт (нажали виджет или уведомление, не уходя от
+  /// стола): второй поверх не класть — стол у приложения один, и карта в нём
+  /// не открылась бы. Закрывает то, что лежит над экраном, и ведёт к столу.
+  /// false — такого экрана нет, открывать новый.
+  static bool again(String groupId, {required bool table, required bool card}) {
+    final s = _ChestScreenState._last;
+    if (s == null || !s.mounted || s._leaving || s.widget.groupId != groupId) return false;
+    final route = ModalRoute.of(s.context);
+    if (route == null || !route.isActive) return false;
+    if (!route.isCurrent) Navigator.of(s.context).popUntil((r) => identical(r, route));
+    if (table) s._backToTable(card: card);
+    return true;
+  }
+
   /// Превью и тесты: гадание без сервера и браузера.
   @visibleForTesting
   final FortuneController? debugFortune;
@@ -278,7 +292,25 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   /// Открыли сразу гадание: пока страница готовится, на экране комната с
   /// шаром, а не сундук. Не вышло за срок — остаётся сундук.
   late bool _direct = widget.openFortune;
-  bool _dayCardShown = false;
+  /// Просили карту дня: откроется, как только стол встанет.
+  late bool _wantCard = widget.openDayCard;
+
+  static _ChestScreenState? _last;
+
+  void _backToTable({required bool card}) {
+    _wantCard = card;
+    if (_telling) {
+      _showCard();
+    } else if (_fortune.open) {
+      unawaited(_toFortune());
+    }
+  }
+
+  void _showCard() {
+    if (!_wantCard) return;
+    _wantCard = false;
+    unawaited(_fortune.openCard());
+  }
 
   /// Сам сундук собран. Идущему прямо к столу он пока не виден: собирается,
   /// когда стол уже на экране, а не вместе с его открытием.
@@ -349,6 +381,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     if (!_s.isMain && _chestUp) _startMusic(_s);
     FortuneController.screenOpened();
+    _last = this;
     _fortune
       ..onClose = _closeScreen
       ..onLeaving = _leaveFortune
@@ -515,10 +548,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     final ready = _shotReady;
     _shotReady = null;
     final ok = await _fortune.enter(() => ready ?? _snapshot(), now: _direct);
-    if (ok && widget.openDayCard && !_dayCardShown) {
-      _dayCardShown = true;
-      unawaited(_fortune.openCard());
-    }
+    if (ok) _showCard();
     if (!ok && mounted && _direct) setState(() => _direct = false);
     if (!ok) _raiseChest();
     if (!ok && mounted && _fortune.open) _snack(trKey('ft.failed'));
@@ -535,6 +565,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     CatalogService.instance.removeListener(_onJar);
     ChestSound.instance.removeListener(_onJar);
     if (_telling) _usualBars();
+    if (identical(_last, this)) _last = null;
     _fortunePrep?.cancel();
     _fortune.removeListener(_onFortune);
     FortuneController.screenClosed();

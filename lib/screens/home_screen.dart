@@ -1147,6 +1147,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         );
       case 'chest' || 'fortune' when paired:
+        final card = screen == 'fortune' && query['card'] == '1';
+        if (ChestScreen.again(_pairData.pairId, table: screen == 'fortune', card: card)) break;
         Navigator.push(
           context,
           MaterialPageRoute<void>(
@@ -1158,7 +1160,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               onCoins: widget.userData.applyServerCoins,
               userData: widget.userData,
               openFortune: screen == 'fortune',
-              openDayCard: screen == 'fortune' && query['card'] == '1',
+              openDayCard: card,
             ),
           ),
         );
