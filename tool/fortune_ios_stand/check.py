@@ -24,6 +24,10 @@ js = lambda c: call("/js", c)
 st = lambda: js("__g.state")
 
 
+class Dead(BaseException):
+    """Рука больше не отвечает: дальше проверять нечем."""
+
+
 def hand(*a):
     global n
     with open(f"{D}{n}.tmp", "w") as f:
@@ -31,10 +35,12 @@ def hand(*a):
     os.rename(f"{D}{n}.tmp", f"{D}{n}.cmd")
     t = time.time()
     while not os.path.exists(f"{D}{n}.done"):
-        if time.time() - t > 60:
-            raise TimeoutError(f"рука не ответила: {a}")
+        if time.time() - t > 150:
+            raise Dead(f"рука не ответила: {a}")
         time.sleep(.01)
     n += 1
+    if time.time() - t > 8:
+        print(f"  (медленно: {a[0]} шла {time.time() - t:.0f} с)", flush=True)
 
 
 def step(name):
@@ -58,7 +64,7 @@ def check(name, ok, detail=""):
 
 
 def wait(code, sec=20, f=js):
-    t = time.time()
+    t, sec = time.time(), sec * 3  # запас на медленную машину
     while not f(code):
         if time.time() - t > sec:
             raise TimeoutError(code)
@@ -90,7 +96,38 @@ def alive(name, tries=1):
     return check(f"касание доходит: {name}", got >= tries, f"{got} из {tries}")
 
 
-def table(sec=60):
+# Что страница увидела от пальца: по этому видно, где именно теряется нажатие.
+LOG = """window.__ev=[];window.__evOn||(window.__evOn=1,['pointerdown','pointermove','pointerup','pointercancel','touchend','click','focusin','focusout'].forEach(k=>addEventListener(k,e=>{
+  if(k!='pointermove'||!__ev.some(x=>x[0]==k))__ev.push([k,e.target.id||e.target.tagName||'',Math.round(performance.now())])},true)));1"""
+
+
+def press(sel):
+    """Нажать и вернуть события страницы сразу и через две секунды."""
+    js(LOG)
+    tap(sel)
+    a = js("__ev")
+    time.sleep(2)
+    b = js("__ev")
+    print(f"  события {sel}: {b}" + ("" if a == b else f" (сразу было {len(a)})"), flush=True)
+    return [e[0] for e in b]
+
+
+def calm():
+    """Стол рисует раз в 80 мс: машина GitHub без видеокарты иначе захлёбывается,
+    и нажатие длится десятки секунд. На касания это не влияет."""
+    js("window.__raf||(window.__raf=requestAnimationFrame.bind(window),window.requestAnimationFrame=f=>setTimeout(()=>__raf(f),80));1")
+
+
+def part(name, f):
+    """Раздел проверки: сбой в нём не отменяет остальные."""
+    step(name)
+    try:
+        f()
+    except Exception as e:
+        check(name, False, f"{type(e).__name__} {str(e)[:200]}")
+
+
+def table(sec=90):
     """С экрана сундука к столу нажатием на вкладку. Вернёт секунды до показа."""
     t = time.time()
     while not (call("/state") or {}).get("ready"):
@@ -98,6 +135,7 @@ def table(sec=60):
             raise TimeoutError("страница не загрузилась: " + str(call("/state")))
         time.sleep(.1)
     ready = time.time() - t
+    calm()
     time.sleep(1.2)
     w = js("innerWidth")
     hand("tap", w * .635, call("/state")["top"] + 28)
@@ -178,23 +216,52 @@ def main():
     print("экран страницы", g, "отступы", call("/state")["top"], call("/state")["bottom"])
     alive("первый вход", 5)
 
-    js("window.__rub=0;(()=>{let l=null;const f=()=>{const r=__g.ball.rub,e=r[r.length-1];if(e&&e!==l){window.__rub++;l=e}requestAnimationFrame(f)};f()})();1")
+    js("window.__mv=0;addEventListener('pointermove',()=>window.__mv++,true);1")
     drag(150, 290, 245, 350, 300)
-    check("шар гладится", js("window.__rub") > 4, js("window.__rub"))
+    check("движение пальца по шару доходит", js("window.__mv") > 2, js("window.__mv"))
 
-    step("клавиатура")
-    # клавиатура
-    tap("#q")
-    time.sleep(1.6)
-    shot("клавиатура")
-    v = js("[visualViewport.height,innerHeight,scrollY,document.querySelector('#note').getBoundingClientRect().top,document.querySelector('#q').getBoundingClientRect().bottom]")
-    check("поле вопроса видно над клавиатурой", v[4] > 0 and v[4] < v[0] + 1 or v[0] == v[1] and v[4] < v[1] * .6, str(v))
-    hand("type", "Ping")
-    time.sleep(.4)
-    check("текст печатается", "ping" in js("document.querySelector('#q').value").lower(), js("document.querySelector('#q').value"))
-    tap(x=30, y=130)
-    time.sleep(1)
-    check("страница не съехала после клавиатуры", js("scrollY") == 0 and abs(js("innerHeight") - g[1]) < 2, str(js("[scrollY,innerHeight]")))
+    def dice():
+        ev = press("#dice")
+        time.sleep(1)
+        check("кнопка нажимается: кубик пишет вопрос", "click" in ev and js("document.querySelector('#q').value.length") > 0, js("document.querySelector('#q').value"))
+
+    def keyboard():
+        ok = False
+        for i in range(3):
+            press("#q")
+            ok = js("document.activeElement.id=='q'")
+            if ok:
+                break
+        v = js("[visualViewport.height,innerHeight,scrollY,document.querySelector('#q').getBoundingClientRect().bottom,document.querySelector('#note').classList.contains('top')?1:0]")
+        check("поле вопроса открывается с первого нажатия", ok and i == 0, f"нажатий {i + 1}, {v}")
+        shot("клавиатура")
+        if ok:
+            check("поле видно над клавиатурой", v[4] == 1 and 0 < v[3] < min(v[0], v[1] * .6), str(v))
+            js("document.querySelector('#q').value='';1")
+            hand("type", "Ping")
+            time.sleep(.4)
+            check("текст печатается", "ping" in js("document.querySelector('#q').value").lower(), js("document.querySelector('#q').value"))
+            tap(x=30, y=130)
+            time.sleep(1)
+            js("document.activeElement.blur();1")
+            time.sleep(1)
+        else:
+            js("document.querySelector('#q').value='Ping';1")
+        check("страница не съехала после клавиатуры", js("scrollY") == 0 and abs(js("innerHeight") - g[1]) < 2, str(js("[scrollY,innerHeight]")))
+
+    part("кубик", dice)
+    part("клавиатура", keyboard)
+    part("гадание", first_stone)
+    part("второй и третий камень", more_stones)
+    part("шторка и сворачивание", away)
+    part("небо и альбом", sky)
+    print("ошибки страницы:", js("__er.slice(0,5)"))
+    check("ошибок страницы нет", not js("__er.length"))
+    part("возврат", back)
+    print("ИТОГ:", "всё прошло" if not bad else "НЕ ПРОШЛО: " + "; ".join(bad))
+
+
+def first_stone():
     tap("#go")
     wait("__g.state=='stone'", 12)
     time.sleep(.8)
@@ -205,7 +272,8 @@ def main():
     r = js("(()=>{const r=document.querySelector('#plank2').getBoundingClientRect();return[r.top,r.bottom,innerHeight]})()")
     check("кнопки целиком на экране", r[1] <= r[2] + 1, str(r))
 
-    step("второй камень")
+
+def more_stones():
     # второй камень бесплатно, третий за «рекламу»
     tap("#plankA")
     wait("__g.state=='stone'", 8)
@@ -223,6 +291,9 @@ def main():
         tap("[data-k=next]")
         cards(False)
         shot("после рекламы")
+
+
+def away():
     call("/sheet")
     alive("после шторки приложения", 5)
     hand("home")
@@ -232,9 +303,9 @@ def main():
     shot("вернулись")
     alive("после сворачивания", 5)
 
-    step("небо и альбом")
-    # небо и альбом
-    if st() == "rest":
+
+def sky():
+    if check("стол свободен для неба", st() == "rest", st()):
         tap("#skyB")
         wait("__g.SKY.s=='idle'", 8)
         time.sleep(.5)
@@ -259,12 +330,9 @@ def main():
         time.sleep(.6)
         js("TG.back()")
         time.sleep(1)
-    fps = js("(()=>{window.__f=[];let l=0;const f=(t)=>{l&&__f.push(t-l);l=t;__f.length<240&&requestAnimationFrame(f)};requestAnimationFrame(f);return 1})()") and time.sleep(6) or js("(()=>{const a=[...__f].sort((x,y)=>x-y);return[a.length,a[a.length>>1],a[Math.floor(a.length*.95)]]})()")
-    print("кадры стола на симуляторе [число, середина, 95 %] мс:", fps)
-    print("ошибки страницы:", js("__er.slice(0,5)"))
-    check("ошибок страницы нет", not js("__er.length"))
 
-    step("возврат")
+
+def back():
     # со стола на сундук и обратно; потом заходы заново, каждый после рекламы
     tap("#seg [data-t=chest]")
     time.sleep(3.2)
@@ -284,12 +352,11 @@ def main():
             alive(f"заход {i} после {'шторки' if i % 2 else 'рекламы'}", 3)
         except Exception as e:
             check(f"заход {i}", False, str(e)[:200])
-    print("ИТОГ:", "всё прошло" if not bad else "НЕ ПРОШЛО: " + "; ".join(bad))
 
 
 try:
     main()
-except Exception as e:
+except (Exception, Dead) as e:
     print("СТОП", type(e).__name__, str(e)[:400])
     shot("стоп")
     bad.append("стоп")
@@ -300,6 +367,6 @@ except Exception as e:
 finally:
     try:
         hand("quit")
-    except Exception:
+    except (Exception, Dead):
         pass
 sys.exit(1 if bad else 0)

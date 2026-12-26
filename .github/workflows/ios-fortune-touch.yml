@@ -64,7 +64,7 @@ jobs:
           - { runner: macos-latest, ios: '26', phone: 'iPhone 17', name: ios26 }
           - { runner: macos-latest, ios: '26', phone: 'iPhone SE (3rd generation)', name: se }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 80
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -97,10 +97,14 @@ jobs:
           rt = max(rts, key=lambda r: [int(x) for x in r["version"].split(".")])
           have = json.loads(sim("list", "devices", "available", "-j"))["devices"].get(rt["identifier"], [])
           print("на машине:", rt["version"], [d["name"] for d in have], file=sys.stderr)
+          kinds = {k["name"]: k["identifier"] for k in rt["supportedDeviceTypes"]}
+          print("умеет:", list(kinds), file=sys.stderr)
+          if phone not in kinds:  # новая iOS старых моделей не знает: берём готовый или свежий
+              phone = next((d["name"] for d in have), None) or [k for k in kinds if k.startswith("iPhone")][-1]
+          print("телефон:", phone, file=sys.stderr)
           dev = next((d["udid"] for d in have if d["name"] == phone), None)
           if not dev:
-              kind = {k["name"]: k["identifier"] for k in rt["supportedDeviceTypes"]}[phone]
-              dev = sim("create", phone, kind, rt["identifier"]).strip()
+              dev = sim("create", phone, kinds[phone], rt["identifier"]).strip()
           print("DEVICE=" + dev)
           PY
           DEVICE=$(tail -1 "$GITHUB_ENV" | cut -d= -f2)
