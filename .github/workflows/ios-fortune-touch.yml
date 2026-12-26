@@ -15,6 +15,9 @@ on:
       from_run:
         description: 'Взять стенд из прошлого прогона (его номер), не собирая заново'
         default: ''
+      only:
+        description: 'Только эти телефоны через запятую: new,ios26,se (пусто — все)'
+        default: ''
 
 permissions:
   contents: read
@@ -65,15 +68,22 @@ jobs:
           - { runner: macos-latest, ios: '26', phone: 'iPhone SE (3rd generation)', name: se }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    env:
+      SKIP: ${{ inputs.only != '' && !contains(inputs.only, matrix.name) }}
     steps:
+      - name: Этот телефон не просили
+        if: env.SKIP == 'true'
+        run: echo "пропуск"
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        if: env.SKIP != 'true'
         with:
           name: fortune-stand
           path: /tmp/stand
           run-id: ${{ inputs.from_run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Самый свежий Xcode
+        if: env.SKIP != 'true'
         run: |
           NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
           sudo xcode-select -s "${NEWEST:-/Applications/Xcode.app}"
@@ -83,6 +93,7 @@ jobs:
       # (замер 26.12.2026), поэтому берём готовый, без окна и записи экрана, а
       # тест касаний собираем, пока телефон грузится.
       - name: Симулятор и тест касаний
+        if: env.SKIP != 'true'
         env:
           WANT: ${{ matrix.ios }}
           PHONE: ${{ matrix.phone }}
@@ -114,6 +125,7 @@ jobs:
           cd tool/fortune_ios_stand/touch && xcodegen generate
           xcodebuild build-for-testing -project Touch.xcodeproj -scheme Touch -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd > "$GITHUB_WORKSPACE/out/touch-build.log" 2>&1 || { tail -40 "$GITHUB_WORKSPACE/out/touch-build.log"; exit 1; }
       - name: Телефон включился, приложение стоит
+        if: env.SKIP != 'true'
         timeout-minutes: 30
         run: |
           set -eux
@@ -121,6 +133,7 @@ jobs:
           xcrun simctl spawn "$DEVICE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl install "$DEVICE" /tmp/stand/Runner.app
       - name: Касания
+        if: env.SKIP != 'true'
         timeout-minutes: 32
         run: |
           set -uo pipefail

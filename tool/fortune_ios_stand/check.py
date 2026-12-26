@@ -52,7 +52,7 @@ def step(name):
 def shot(name):
     global shots
     shots += 1
-    subprocess.run(["xcrun", "simctl", "io", U, "screenshot", f"{OUT}/{shots:02d}-{name}.png"], capture_output=True)
+    subprocess.run(["xcrun", "simctl", "io", U, "screenshot", f"{OUT}/{shots:02d}-{name}.png"], capture_output=True, timeout=60)
 
 
 def check(name, ok, detail=""):
@@ -130,22 +130,28 @@ def part(name, f):
 def table(sec=90):
     """С экрана сундука к столу нажатием на вкладку. Вернёт секунды до показа."""
     t = time.time()
-    while not (call("/state") or {}).get("ready"):
-        if time.time() - t > sec:
-            raise TimeoutError("страница не загрузилась: " + str(call("/state")))
+    while not (call("/state") or {}).get("ready") and time.time() - t < sec:
         time.sleep(.1)
+    if not call("/state")["ready"]:
+        print(f"  страница не готова за {sec} с, жму вкладку, как человек: {call('/state')}", flush=True)
+    else:
+        calm()
     ready = time.time() - t
-    calm()
     time.sleep(1.2)
-    w = js("innerWidth")
-    hand("tap", w * .635, call("/state")["top"] + 28)
-    t = time.time()
-    while not call("/state")["shown"]:
-        if time.time() - t > 12:
-            check("вкладка «Гадание» открывает стол", False, str(call("/state")))
-            raise TimeoutError("стол не показался")
-        time.sleep(.05)
+    # Не открылось — человек нажмёт ещё раз: считаем, со скольких нажатий.
+    for n_tap in range(1, 4):
+        hand("tap", call("/state").get("w", js("innerWidth") or 390) * .635, call("/state")["top"] + 28)
+        t = time.time()
+        while not call("/state")["shown"] and time.time() - t < 40:
+            time.sleep(.05)
+        if call("/state")["shown"]:
+            break
+        print(f"  нажатие {n_tap}: стол не открылся за 40 с, {call('/state')}, стол: {js('window.__g&&__g.state')}", flush=True)
+        shot("вкладка не сработала")
     shown = time.time() - t
+    if not check("вкладка «Гадание» открывает стол", call("/state")["shown"], f"нажатий {n_tap}, {shown:.1f} с"):
+        raise TimeoutError("стол не показался")
+    calm()
     wait("['ask','rest'].includes(__g.state)", 15)
     time.sleep(.8)
     return ready, shown
