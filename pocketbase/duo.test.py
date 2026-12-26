@@ -44,6 +44,9 @@ st, r = go("b", op="duo"); x = next(q for q in r["rounds"] if q["id"] == i); che
 check("заданные вопросы помнятся", {1, 2, 4} <= set(r["used"]["moon"]), r["used"])
 st, r = go("a", op="duo_call", id=i); check("позвать", st == 200 and "pushed" in r, f"{st} {r}")
 st, r = go("a", op="duo_xxx", id=i); check("неизвестное дело — 400", st == 400, f"{st} {r}")
+st, r = go("a", op="day_open"); check("карта дня открыта мной", st == 200 and A in r["who"] and r["day"], f"{st} {r}")
+st, r = go("a", op="day_open"); check("второй раз не двоится", r["who"].count(A) == 1, r)
+st, r = go("b", op="state"); check("второй видит, что я открыл", A in r["card"]["who"], r.get("card"))
 st, r = go("a", op="state"); check("карты на месте", st == 200 and r.get("on") is True, st)
 import json, urllib.request
 q = urllib.request.Request(f.BASE + f"/api/collections/users/records/{A}", method="PATCH", data=json.dumps({"birth_date": was}).encode(), headers={"Content-Type": "application/json", "Authorization": tok["a"], "User-Agent": "togetherly-test"}); urllib.request.urlopen(q, timeout=30)

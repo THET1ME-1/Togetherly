@@ -24,3 +24,12 @@ CREATE TABLE IF NOT EXISTS duo_rounds (
 CREATE INDEX IF NOT EXISTS duo_rounds_group ON duo_rounds (group_id, created DESC);
 -- Незаконченный раунд в сфере у пары один: начали вдвоём разом — вопросы общие
 CREATE UNIQUE INDEX IF NOT EXISTS duo_rounds_open ON duo_rounds (group_id, k) WHERE NOT done;
+
+-- Карта дня: кто её сегодня открыл. Сама карта — счёт страницы по номеру пары и числу.
+CREATE TABLE IF NOT EXISTS fortune_days (
+  group_id  text NOT NULL,
+  day       date NOT NULL,
+  uid       text NOT NULL,
+  at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (group_id, day, uid)
+);

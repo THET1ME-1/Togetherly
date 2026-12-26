@@ -3190,7 +3190,7 @@ async def гадание(request: Request):
     if not group_id or group_id not in groups:
         return ORJSONResponse({"ok": False, "error": "not a member"}, status_code=403)
     try:
-        if isinstance(op, str) and (op == "here" or op.startswith("duo")):
+        if isinstance(op, str) and (op == "here" or op.startswith(("duo", "day"))):
             return await _совместимость_дело(request, uid, group_id, op, body)
         return await _гадание_дело(uid, group_id, op, body)
     except fortune.Отказ as e:
@@ -3230,6 +3230,16 @@ async def _совместимость_дело(request: Request, uid: str, group
         if рядом and был != пришёл:
             await _гадание_всем(group_id, {"id": "table", "group_id": group_id, "by": uid, "here": 1 if пришёл else 0})
         return ORJSONResponse({"ok": True, "her": рядом})
+
+    if op == "day_open":
+        # Карта дня: какая она, решает страница по номеру пары и числу, здесь —
+        # только кто её сегодня уже открыл.
+        день = ф.день(body.get("tz"))
+        новый = await pg.fetchval("INSERT INTO fortune_days (group_id, day, uid) VALUES ($1, $2::text::date, $3) "
+                                  "ON CONFLICT DO NOTHING RETURNING 1", group_id, день, uid)
+        if новый:
+            await _гадание_всем(group_id, {"id": "day", "group_id": group_id, "by": uid, "day": день})
+        return ORJSONResponse({"ok": True, **await _карта_дня(group_id, день)})
 
     год = time.gmtime().tm_year
 
@@ -3333,6 +3343,11 @@ async def _совместимость_дело(request: Request, uid: str, group
     return ORJSONResponse({"ok": True, "round": д.раунд(з, uid), "won": звёзды, "her": any(_сидит(ч, group_id) for ч in другие)})
 
 
+async def _карта_дня(group_id: str, день: str) -> dict:
+    ряды = await pg.fetch("SELECT uid FROM fortune_days WHERE group_id = $1 AND day = $2::text::date ORDER BY at", group_id, день)
+    return {"day": день, "who": [r["uid"] for r in ряды]}
+
+
 def _json(v) -> dict:
     return json.loads(v) if isinstance(v, str) else (v or {})
 
@@ -3386,7 +3401,7 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
             return json.loads(v) if isinstance(v, str) else (v if v is not None else пусто)
         # Совместимость открывается отдельно: `duo` в списке — true или люди.
         кому = _кому_гадание().get("duo")
-        return ORJSONResponse({"ok": True, "on": True, "duo": кому is True or uid in (кому or []), "page": _кому_гадание().get("page") or "", "day": день, "mine": int(сегодня or 0),
+        return ORJSONResponse({"ok": True, "on": True, "duo": кому is True or uid in (кому or []), "card": await _карта_дня(group_id, день), "page": _кому_гадание().get("page") or "", "day": день, "mine": int(сегодня or 0),
                                "items": [ф.запись(r) for r in rows], "sky": звёзды, "can": await партнёр_за_столом(),
                                "pair": {"deck": j(п["deck"], {}), "got": j(п["got"], []), "back": п["back"],
                                         "table": п["tbl"]} if п else None})
