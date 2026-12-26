@@ -70,6 +70,23 @@ internal object FortuneWire {
         return runCatching { f.readText() }.getOrDefault("").also { f.delete() }
     }
 
+    private fun crash(c: Context) = File(c.filesDir, "fortune_crash.txt")
+
+    /** Падение процесса стола — в файл: приложение отправит его при следующем заходе. */
+    fun keepCrash(c: Context) {
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { crash(c).writeText(e.stackTraceToString().take(8000)) }
+            before?.uncaughtException(t, e)
+        }
+    }
+
+    fun takeCrash(c: Context): String? {
+        val f = crash(c)
+        if (!f.exists()) return null
+        return runCatching { f.readText() }.getOrNull().also { f.delete() }?.ifBlank { null }
+    }
+
     fun send(to: Messenger?, what: Int, replyTo: Messenger? = null, fill: Bundle.() -> Unit = {}): Boolean {
         val m = Message.obtain(null, what)
         m.data = Bundle().apply(fill)

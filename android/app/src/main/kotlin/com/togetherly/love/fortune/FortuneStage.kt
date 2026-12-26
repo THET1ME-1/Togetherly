@@ -59,6 +59,12 @@ internal object FortuneStage {
 
     val alive get() = web != null
 
+    /** Номер захода от приложения: им подписано каждое слово этого стола. */
+    private var turn = 0
+
+    private fun reply(what: Int, fill: Bundle.() -> Unit = {}) =
+        FortuneWire.send(home, what) { putInt("turn", turn); fill() }
+
     /** Страница гадания живёт только на нашем адресе, основном и запасном. */
     fun isOurs(url: String?): Boolean {
         val u = runCatching { java.net.URI(url ?: "") }.getOrNull() ?: return false
@@ -81,11 +87,11 @@ internal object FortuneStage {
         if (m.what == FortuneWire.STOKE) { if (web == null && spare == null) spare = blank(); return }
         if (m.replyTo != home) return
         when (m.what) {
-            FortuneWire.CREATE -> create(b.getString("url") ?: "", b.getBoolean("debug"), b.getInt("w"), b.getInt("h"), b.getBinder("host"), b.getInt("display"))
+            FortuneWire.CREATE -> create(b.getInt("turn"), b.getString("url") ?: "", b.getBoolean("debug"), b.getInt("w"), b.getInt("h"), b.getBinder("host"), b.getInt("display"))
             FortuneWire.EVAL -> {
                 val id = b.getInt("id")
                 eval(FortuneWire.take(b, "js")) { r ->
-                    FortuneWire.send(home, FortuneWire.RESULT) { putInt("id", id); r?.let { FortuneWire.put(app, this, "r", it) } }
+                    reply(FortuneWire.RESULT) { putInt("id", id); r?.let { FortuneWire.put(app, this, "r", it) } }
                 }
             }
             FortuneWire.ENTER -> {
@@ -120,15 +126,28 @@ internal object FortuneStage {
     }
 
     private fun fail() {
-        FortuneWire.send(home, FortuneWire.FAILED)
+        reply(FortuneWire.FAILED)
     }
 
     /** Окно браузера без страницы: первое поднимает весь браузер. */
     private var spare: WebView? = null
-    private fun blank(): WebView? = try { WebView(MutableContextWrapper(app)) } catch (_: Throwable) { null } // движок обновляется или его нет
+    private fun blank(): WebView? = try {
+        WebView(MutableContextWrapper(app)).apply {
+            // Без ответа здесь сбой браузера, пока он ждёт без страницы, закрыл бы весь процесс.
+            webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
+                    if (v === spare) spare = null
+                    v.destroy()
+                    return true
+                }
+            }
+        }
+    } catch (_: Throwable) { null } // движок обновляется или его нет
 
-    private fun create(url: String, debug: Boolean, width: Int, height: Int, host: IBinder?, display: Int) {
+    private fun create(number: Int, url: String, debug: Boolean, width: Int, height: Int, host: IBinder?, display: Int) {
+        // Прежний стол прощается под своим номером, новый говорит под новым.
         destroy(false)
+        turn = number
         if (!isOurs(url)) return fail()
         val w = spare ?: blank() ?: return fail()
         spare = null
@@ -187,7 +206,7 @@ internal object FortuneStage {
             p.setView(w, width, height)
             backs(w)
             pane = p
-            FortuneWire.send(home, FortuneWire.PANE) { putParcelable("pane", p.surfacePackage) }
+            reply(FortuneWire.PANE) { putParcelable("pane", p.surfacePackage) }
         } else if (width > 0 && height > 0) {
             // Окна ещё нет, а странице нужен настоящий размер экрана: по нему она считает стол.
             w.measure(
@@ -223,6 +242,8 @@ internal object FortuneStage {
     }
 
     fun attached(a: FortuneActivity) {
+        // Страница уже стоит окном внутри приложения: второго места ей нет.
+        if (pane != null) return a.finish()
         act = a
         val w = web ?: return a.finish()
         (w.parent as? ViewGroup)?.removeView(w)
@@ -254,7 +275,7 @@ internal object FortuneStage {
 
     private fun raise() {
         up = true
-        if (pane != null) FortuneWire.send(home, FortuneWire.RAISE) { putBoolean("soft", soft) } else act?.reveal(soft)
+        if (pane != null) reply(FortuneWire.RAISE) { putBoolean("soft", soft) } else act?.reveal(soft)
         soft = false
         web?.requestFocus()
     }
@@ -262,7 +283,7 @@ internal object FortuneStage {
     private fun lower(fade: Boolean) {
         onWindow = null
         up = false
-        if (pane != null) FortuneWire.send(home, FortuneWire.LOWER) { putBoolean("fade", fade) } else act?.conceal(fade)
+        if (pane != null) reply(FortuneWire.LOWER) { putBoolean("fade", fade) } else act?.conceal(fade)
     }
 
     /**
@@ -301,7 +322,7 @@ internal object FortuneStage {
         val p = pane
         pane = null
         if (p != null) {
-            FortuneWire.send(home, FortuneWire.LOWER) { putBoolean("fade", fade); putBoolean("gone", true) }
+            reply(FortuneWire.LOWER) { putBoolean("fade", fade); putBoolean("gone", true) }
             // Приложение ещё растворяет окно: снимаем, когда его уже не видно.
             main.postDelayed({
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) p.release()
@@ -320,7 +341,7 @@ internal object FortuneStage {
     }
 
     private fun tell(id: Int, name: String, json: String) {
-        FortuneWire.send(home, FortuneWire.CALL) {
+        reply(FortuneWire.CALL) {
             putInt("id", id)
             putString("name", name)
             FortuneWire.put(app, this, "data", json)
@@ -347,6 +368,7 @@ internal object FortuneStage {
 class FortuneRoom : Service() {
     override fun onCreate() {
         super.onCreate()
+        FortuneWire.keepCrash(applicationContext)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // Папка браузера у каждого процесса своя: иначе система роняет второй.
             runCatching { WebView.setDataDirectorySuffix("fortune") }

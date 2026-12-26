@@ -44,6 +44,16 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
     private var link: ServiceConnection? = null
     private var made = false
 
+    /**
+     * Номер захода. Стол заводится заново, пока прежний ещё прощается: его последние слова
+     * приходят уже к новому и сняли бы новое окно (26.12.2026, гадание закрывалось с ошибкой).
+     * Слова с чужим номером отбрасываются.
+     */
+    private var turn = 0
+
+    /** Страница заведена внутри нашего окна. Без него показывать её нечем, отдельное окно не годится. */
+    private var inside = false
+
     /** Окно страницы внутри нашего: Android 12 и новее. */
     private var pane: SurfaceView? = null
     private var fading: android.animation.ValueAnimator? = null
@@ -82,8 +92,14 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
         val d = act.window.decorView
         made = true
         url = page
+        turn++
+        // Прежняя страница на свои вопросы уже не ответит.
+        waits.values.forEach { it.success(null) }
+        waits.clear()
         val v = hang(act)
+        inside = v != null
         tell(FortuneWire.CREATE) {
+            putInt("turn", turn)
             if (v != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 putBinder("host", v.hostToken)
                 putInt("display", v.display?.displayId ?: 0)
@@ -114,6 +130,7 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
                 claimed = true
                 while (unheard.isNotEmpty()) unheard.removeFirst()()
                 result.success(true)
+                report(act.applicationContext)
             }
             "eval" -> {
                 if (!made) return result.success(null)
@@ -122,8 +139,10 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
                 tell(FortuneWire.EVAL) { putInt("id", id); FortuneWire.put(act, this, "js", call.arguments as String) }
             }
             "enter" -> {
-                if (!made) return result.success(false)
+                if (!whole()) return result.success(false)
                 snapshot(act) { shot ->
+                    // Пока снимали экран, стол могли закрыть.
+                    if (!whole()) return@snapshot result.success(false)
                     tell(FortuneWire.ENTER) { putString("extra", call.arguments as? String ?: ""); putString("shot", shot) }
                     open(act)
                     result.success(true)
@@ -131,12 +150,17 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
             }
             "now" -> {
                 mark("вход")
-                if (!made) return result.success(false)
+                if (!whole()) return result.success(false)
                 tell(FortuneWire.NOW) { putString("extra", call.arguments as? String ?: "") }
                 open(act)
                 result.success(true)
             }
-            "show" -> { tell(FortuneWire.SHOW); open(act); result.success(true) }
+            "show" -> {
+                if (!whole()) return result.success(false)
+                tell(FortuneWire.SHOW)
+                open(act)
+                result.success(true)
+            }
             "hide" -> { tell(FortuneWire.HIDE) { putBoolean("fade", call.arguments == true) }; result.success(true) }
             "rehearse" -> { tell(FortuneWire.REHEARSE); result.success(true) }
             "pause" -> { tell(FortuneWire.PAUSE); result.success(true) }
@@ -202,9 +226,22 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
         if (fade && v.translationX == 0f) fade(v, 0f, 200, end) else end()
     }
 
+    /** Стол заведён, и показать его есть где. Иначе Dart заведёт новый. */
+    private fun whole(): Boolean {
+        if (made && inside && pane == null) made = false
+        return made
+    }
+
+    /** Отдельное окно — только странице, которая заведена без нашего: Android до 12. */
     private fun open(act: Activity) {
-        if (pane != null) return
+        if (inside) return
         act.startActivity(Intent(act, FortuneActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    }
+
+    /** Прошлый стол упал: о падении в чужом процессе трекер ошибок сам не узнаёт. */
+    private fun report(app: Context) = work.execute {
+        val text = FortuneWire.takeCrash(app) ?: return@execute
+        main.post { channel.invokeMethod("crashed", text) }
     }
 
     private fun tell(what: Int, fill: android.os.Bundle.() -> Unit = {}) {
@@ -302,6 +339,7 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
     private val inbox = Messenger(object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(m: Message) {
             val b = m.data
+            if (m.what != FortuneWire.RESULT && b.getInt("turn") != turn) return
             when (m.what) {
                 FortuneWire.RESULT -> waits.remove(b.getInt("id"))?.success(FortuneWire.take(b, "r").ifEmpty { null })
                 FortuneWire.PANE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

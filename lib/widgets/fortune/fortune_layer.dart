@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../debug/frame_log.dart';
 import '../../debug/perf_ablate.dart';
@@ -338,6 +339,10 @@ class FortuneController extends ChangeNotifier {
     if (!native || _made || _disposed || page == null) return;
     _own();
     _channel.setMethodCallHandler((c) async {
+      if (c.method == 'crashed') {
+        _crashed(c.arguments as String);
+        return null;
+      }
       if (_disposed) return null;
       if (c.method == 'failed') {
         _lost();
@@ -364,6 +369,15 @@ class FortuneController extends ChangeNotifier {
       _failed();
     }
   }
+
+  /// Стол живёт в своём процессе, и его падение трекер ошибок сам не видит.
+  void _crashed(String stack) => unawaited(
+        Sentry.captureMessage(
+          'Стол гадания упал: ${stack.split('\n').first}',
+          level: SentryLevel.fatal,
+          withScope: (s) => s.setContexts('fortune', {'stack': stack}),
+        ),
+      );
 
   /// Экран Плюса и другие экраны приложения поверх стола: окно страницы
   /// уступает место и возвращается.

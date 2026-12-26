@@ -163,6 +163,18 @@ void main() {
       return c;
     }
 
+    test('падение стола: отчёт принимается и окно не трогает', () async {
+      final c = await opened();
+      await says('ready');
+      calls.clear();
+      await messenger.handlePlatformMessage(channel.name,
+          channel.codec.encodeMethodCall(const MethodCall('crashed', 'java.lang.IllegalStateException: x\n\tat y')), (r) {
+        expect(channel.codec.decodeEnvelope(r!), isNull);
+      });
+      expect(calls, isEmpty);
+      expect(await c.enter(() async => null, now: true).timeout(const Duration(milliseconds: 50), onTimeout: () => true), isTrue);
+    });
+
     test('старый экран закрылся позже нового — окно нового цело', () async {
       for (final wasReady in [true, false]) {
         final old = await opened();
