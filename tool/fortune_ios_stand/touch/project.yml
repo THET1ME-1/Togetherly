@@ -1,0 +1,19 @@
+name: Touch
+options:
+  bundleIdPrefix: com.togetherly.stand
+  deploymentTarget: { iOS: "15.0" }
+settings: { CODE_SIGNING_ALLOWED: "NO", GENERATE_INFOPLIST_FILE: "YES", SWIFT_VERSION: "5.0" }
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host.swift]
+  Touch:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Touch.swift]
+    dependencies: [{ target: Host }]
+schemes:
+  Touch:
+    build: { targets: { Host: all, Touch: [test] } }
+    test: { targets: [Touch] }

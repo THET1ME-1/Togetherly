@@ -1,0 +1,133 @@
+name: iOS → гадание настоящим касанием
+
+# Зачем (26.12.2026): iPhone у нас нет, а стол гадания стоит там во встроенном
+# браузере внутри Flutter. В таком же браузере комната просмотра теряла касания
+# у трети людей. Прогон ставит на симулятор стенд (`tool/fortune_ios_stand`):
+# настоящий экран сундука и страница с сервера, гадания — в памяти, без входа и
+# рекламы. Касания делает системный тест Apple, шаги — `check.py`.
+# Снимки, запись экрана и итог — в артефактах. Ничего не публикует.
+on:
+  workflow_dispatch:
+    inputs:
+      page:
+        description: 'Версия страницы гадания (page в /opt/hotpath/fortune_list.json)'
+        default: 'v4bf250a495e8'
+      from_run:
+        description: 'Взять стенд из прошлого прогона (его номер), не собирая заново'
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    if: ${{ inputs.from_run == '' }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Самый свежий Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          sudo xcode-select -s "${NEWEST:-/Applications/Xcode.app}"
+          xcodebuild -version
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Сборка стенда
+        env:
+          PAGE: ${{ inputs.page }}
+        run: |
+          set -euxo pipefail
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
+          flutter build ios --simulator --debug --no-tree-shake-icons \
+            -t tool/fortune_ios_stand/main.dart --dart-define=STORE=github --dart-define=FORTUNE_PAGE="$PAGE"
+          tar -C build/ios/iphonesimulator -czf /tmp/stand.tgz Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortune-stand
+          path: /tmp/stand.tgz
+          retention-days: 5
+
+  touch:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: xcode-27, ios: '', phone: 'iPhone 17 Pro', name: new }
+          - { runner: macos-latest, ios: '26', phone: 'iPhone 16', name: ios26 }
+          - { runner: macos-latest, ios: '18.5', phone: 'iPhone SE (3rd generation)', name: se18 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortune-stand
+          path: /tmp/stand
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Самый свежий Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          sudo xcode-select -s "${NEWEST:-/Applications/Xcode.app}"
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Симулятор
+        env:
+          WANT: ${{ matrix.ios }}
+          PHONE: ${{ matrix.phone }}
+        run: |
+          set -euo pipefail
+          if [ -n "$WANT" ] && ! xcrun simctl list runtimes | grep -q "iOS $WANT"; then
+            xcodebuild -downloadPlatform iOS -buildVersion "$WANT" || true
+          fi
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os, subprocess, sys
+          sim = lambda *a: subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True, check=True).stdout
+          want, phone = os.environ["WANT"], os.environ["PHONE"]
+          rts = [r for r in json.loads(sim("list", "runtimes", "-j"))["runtimes"] if r["platform"] == "iOS" and r["isAvailable"] and r["version"].startswith(want)]
+          rt = max(rts, key=lambda r: [int(x) for x in r["version"].split(".")])
+          names = {t["name"]: t["identifier"] for t in rt["supportedDeviceTypes"]}
+          name = phone if phone in names else [n for n in names if n.startswith("iPhone")][-1]
+          print("DEVICE=" + sim("create", "stand", names[name], rt["identifier"]).strip())
+          print("Симулятор:", name, rt["version"], file=sys.stderr)
+          PY
+      - name: Касания
+        run: |
+          set -uxo pipefail
+          mkdir -p out /tmp/tgtouch
+          xcrun simctl boot "$DEVICE"; xcrun simctl bootstatus "$DEVICE" -b
+          open -a Simulator || true
+          # без окошка «проведите по клавиатуре» и с экранной клавиатурой
+          xcrun simctl spawn "$DEVICE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false || true
+          tar -C /tmp/stand -xzf /tmp/stand/stand.tgz
+          xcrun simctl install "$DEVICE" /tmp/stand/Runner.app
+          (command -v xcodegen || brew install xcodegen) >/dev/null
+          (cd tool/fortune_ios_stand/touch && xcodegen generate)
+          P=tool/fortune_ios_stand/touch/Touch.xcodeproj
+          xcodebuild build-for-testing -project "$P" -scheme Touch -destination "id=$DEVICE" -derivedDataPath /tmp/dd > out/touch-build.log 2>&1 || { tail -40 out/touch-build.log; exit 1; }
+          (xcodebuild test-without-building -project "$P" -scheme Touch -destination "id=$DEVICE" -derivedDataPath /tmp/dd > out/touch.log 2>&1 &)
+          for i in $(seq 120); do [ -e /tmp/tgtouch/alive ] && break; sleep 1; done
+          [ -e /tmp/tgtouch/alive ] || { tail -60 out/touch.log; exit 1; }
+          xcrun simctl launch --stdout=/tmp/app.log --stderr=/tmp/app.err "$DEVICE" com.togetherly.love
+          xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force out/screen.mp4 & REC=$!
+          python3 tool/fortune_ios_stand/check.py "$DEVICE" out | tee out/check.txt
+          R=${PIPESTATUS[0]}
+          kill -INT $REC; wait $REC || true
+          cp /tmp/app.log /tmp/app.err out/ 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/Runner*.ips out/ 2>/dev/null || true
+          exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fortune-touch-${{ matrix.name }}
+          path: out/
+          retention-days: 7

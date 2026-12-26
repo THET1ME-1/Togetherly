@@ -307,6 +307,10 @@ class FortuneController extends ChangeNotifier {
     }
   }
 
+  /// Спросить страницу со стенда (`tool/fortune_ios_stand`).
+  @visibleForTesting
+  Future<dynamic> debugEval(String js) => _eval(js);
+
   Completer<bool>? _readyWait;
 
   /// Сколько ждать страницу, если она замолчала. Пока она качается, срок
