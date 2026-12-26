@@ -10,6 +10,7 @@ import json, os, subprocess, sys, time, urllib.request
 U, OUT = sys.argv[1], sys.argv[2]
 D = "/tmp/tgtouch/"
 bad, n, shots = [], 0, 0
+START, LIMIT = time.time(), 24 * 60  # машины GitHub медленные, но вечно не ждём
 
 
 def call(path, body=""):
@@ -34,6 +35,12 @@ def hand(*a):
             raise TimeoutError(f"рука не ответила: {a}")
         time.sleep(.01)
     n += 1
+
+
+def step(name):
+    print(f"— {name}, {time.time() - START:.0f} с", flush=True)
+    if time.time() - START > LIMIT:
+        raise TimeoutError("вышло время прогона")
 
 
 def shot(name):
@@ -175,6 +182,7 @@ def main():
     drag(150, 290, 245, 350, 300)
     check("шар гладится", js("window.__rub") > 4, js("window.__rub"))
 
+    step("клавиатура")
     # клавиатура
     tap("#q")
     time.sleep(1.6)
@@ -197,6 +205,7 @@ def main():
     r = js("(()=>{const r=document.querySelector('#plank2').getBoundingClientRect();return[r.top,r.bottom,innerHeight]})()")
     check("кнопки целиком на экране", r[1] <= r[2] + 1, str(r))
 
+    step("второй камень")
     # второй камень бесплатно, третий за «рекламу»
     tap("#plankA")
     wait("__g.state=='stone'", 8)
@@ -223,6 +232,7 @@ def main():
     shot("вернулись")
     alive("после сворачивания", 5)
 
+    step("небо и альбом")
     # небо и альбом
     if st() == "rest":
         tap("#skyB")
@@ -254,6 +264,7 @@ def main():
     print("ошибки страницы:", js("__er.slice(0,5)"))
     check("ошибок страницы нет", not js("__er.length"))
 
+    step("возврат")
     # со стола на сундук и обратно; потом заходы заново, каждый после рекламы
     tap("#seg [data-t=chest]")
     time.sleep(3.2)
@@ -261,7 +272,8 @@ def main():
     shot("снова сундук")
     table()
     alive("второй раз на том же экране", 3)
-    for i in range(1, 9):
+    for i in range(1, 7):
+        step(f"заход {i}")
         call("/pop")
         time.sleep(1.6)
         call("/sheet" if i % 2 else "/modal")

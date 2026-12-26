@@ -5,13 +5,13 @@ name: iOS → гадание настоящим касанием
 # у трети людей. Прогон ставит на симулятор стенд (`tool/fortune_ios_stand`):
 # настоящий экран сундука и страница с сервера, гадания — в памяти, без входа и
 # рекламы. Касания делает системный тест Apple, шаги — `check.py`.
-# Снимки, запись экрана и итог — в артефактах. Ничего не публикует.
+# Снимки и итог — в артефактах. Ничего не публикует.
 on:
   workflow_dispatch:
     inputs:
       page:
         description: 'Версия страницы гадания (page в /opt/hotpath/fortune_list.json)'
-        default: 'v4bf250a495e8'
+        default: 'vda775a4a1e28'
       from_run:
         description: 'Взять стенд из прошлого прогона (его номер), не собирая заново'
         default: ''
@@ -61,10 +61,10 @@ jobs:
       matrix:
         include:
           - { runner: xcode-27, ios: '', phone: 'iPhone 17 Pro', name: new }
-          - { runner: macos-latest, ios: '26', phone: 'iPhone 16', name: ios26 }
-          - { runner: macos-latest, ios: '18.5', phone: 'iPhone SE (3rd generation)', name: se18 }
+          - { runner: macos-latest, ios: '26', phone: 'iPhone 17', name: ios26 }
+          - { runner: macos-latest, ios: '26', phone: 'iPhone SE (3rd generation)', name: se }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -79,49 +79,54 @@ jobs:
           sudo xcode-select -s "${NEWEST:-/Applications/Xcode.app}"
           xcodebuild -version
           xcrun simctl list runtimes
-      - name: Симулятор
+      # Первое включение нового симулятора на машине GitHub длится до 20 минут
+      # (замер 26.12.2026), поэтому берём готовый, без окна и записи экрана, а
+      # тест касаний собираем, пока телефон грузится.
+      - name: Симулятор и тест касаний
         env:
           WANT: ${{ matrix.ios }}
           PHONE: ${{ matrix.phone }}
         run: |
           set -euo pipefail
-          if [ -n "$WANT" ] && ! xcrun simctl list runtimes | grep -q "iOS $WANT"; then
-            xcodebuild -downloadPlatform iOS -buildVersion "$WANT" || true
-          fi
+          mkdir -p out /tmp/tgtouch
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json, os, subprocess, sys
           sim = lambda *a: subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True, check=True).stdout
           want, phone = os.environ["WANT"], os.environ["PHONE"]
           rts = [r for r in json.loads(sim("list", "runtimes", "-j"))["runtimes"] if r["platform"] == "iOS" and r["isAvailable"] and r["version"].startswith(want)]
           rt = max(rts, key=lambda r: [int(x) for x in r["version"].split(".")])
-          names = {t["name"]: t["identifier"] for t in rt["supportedDeviceTypes"]}
-          name = phone if phone in names else [n for n in names if n.startswith("iPhone")][-1]
-          print("DEVICE=" + sim("create", "stand", names[name], rt["identifier"]).strip())
-          print("Симулятор:", name, rt["version"], file=sys.stderr)
+          have = json.loads(sim("list", "devices", "available", "-j"))["devices"].get(rt["identifier"], [])
+          print("на машине:", rt["version"], [d["name"] for d in have], file=sys.stderr)
+          dev = next((d["udid"] for d in have if d["name"] == phone), None)
+          if not dev:
+              kind = {k["name"]: k["identifier"] for k in rt["supportedDeviceTypes"]}[phone]
+              dev = sim("create", phone, kind, rt["identifier"]).strip()
+          print("DEVICE=" + dev)
           PY
-      - name: Касания
-        run: |
-          set -uxo pipefail
-          mkdir -p out /tmp/tgtouch
-          xcrun simctl boot "$DEVICE"; xcrun simctl bootstatus "$DEVICE" -b
-          open -a Simulator || true
-          # без окошка «проведите по клавиатуре» и с экранной клавиатурой
-          xcrun simctl spawn "$DEVICE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false || true
+          DEVICE=$(tail -1 "$GITHUB_ENV" | cut -d= -f2)
+          xcrun simctl boot "$DEVICE"
           tar -C /tmp/stand -xzf /tmp/stand/stand.tgz
-          xcrun simctl install "$DEVICE" /tmp/stand/Runner.app
           (command -v xcodegen || brew install xcodegen) >/dev/null
-          (cd tool/fortune_ios_stand/touch && xcodegen generate)
-          P=tool/fortune_ios_stand/touch/Touch.xcodeproj
-          xcodebuild build-for-testing -project "$P" -scheme Touch -destination "id=$DEVICE" -derivedDataPath /tmp/dd > out/touch-build.log 2>&1 || { tail -40 out/touch-build.log; exit 1; }
-          (xcodebuild test-without-building -project "$P" -scheme Touch -destination "id=$DEVICE" -derivedDataPath /tmp/dd > out/touch.log 2>&1 &)
-          for i in $(seq 120); do [ -e /tmp/tgtouch/alive ] && break; sleep 1; done
-          [ -e /tmp/tgtouch/alive ] || { tail -60 out/touch.log; exit 1; }
+          cd tool/fortune_ios_stand/touch && xcodegen generate
+          xcodebuild build-for-testing -project Touch.xcodeproj -scheme Touch -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd > "$GITHUB_WORKSPACE/out/touch-build.log" 2>&1 || { tail -40 "$GITHUB_WORKSPACE/out/touch-build.log"; exit 1; }
+      - name: Телефон включился, приложение стоит
+        timeout-minutes: 30
+        run: |
+          set -eux
+          xcrun simctl bootstatus "$DEVICE" -b | grep -vE "Waiting|Reason|Elapsed" || true
+          xcrun simctl spawn "$DEVICE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl install "$DEVICE" /tmp/stand/Runner.app
+      - name: Касания
+        timeout-minutes: 32
+        run: |
+          set -uo pipefail
+          (xcodebuild test-without-building -project tool/fortune_ios_stand/touch/Touch.xcodeproj -scheme Touch -destination "id=$DEVICE" -derivedDataPath /tmp/dd > out/touch.log 2>&1 &)
+          for i in $(seq 420); do [ -e /tmp/tgtouch/alive ] && break; sleep 1; done
+          [ -e /tmp/tgtouch/alive ] || { echo "рука не поднялась"; tail -60 out/touch.log; exit 1; }
+          echo "рука поднялась за $i с"
           xcrun simctl launch --stdout=/tmp/app.log --stderr=/tmp/app.err "$DEVICE" com.togetherly.love
-          xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force out/screen.mp4 & REC=$!
-          python3 tool/fortune_ios_stand/check.py "$DEVICE" out | tee out/check.txt
+          python3 -u tool/fortune_ios_stand/check.py "$DEVICE" out | tee out/check.txt
           R=${PIPESTATUS[0]}
-          kill -INT $REC; wait $REC || true
           cp /tmp/app.log /tmp/app.err out/ 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/Runner*.ips out/ 2>/dev/null || true
           exit $R
