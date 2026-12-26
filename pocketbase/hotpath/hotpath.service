@@ -5,10 +5,17 @@ Description=Togetherly hotpath (hot collections -> Postgres)
 After=network.target docker.service
 
 [Service]
+WorkingDirectory=/opt/hotpath
+# Presence и «печатает» приносят тысячи параллельных соединений —
+# дефолтных 1024 дескрипторов не хватает (поймано живьём 14.08.2026).
+LimitNOFILE=65536
 EnvironmentFile=/opt/hotpath/env
 ExecStart=/opt/hotpath/venv/bin/python /opt/hotpath/hotpath.py
 Restart=always
 RestartSec=2
+# Старый процесс иногда не закрывается сам (26.12.2026 — 90 с и 11 тысяч 502).
+# Caddy держит запросы 30 с, поэтому ждём не дольше 15.
+TimeoutStopSec=15
 User=root
 
 [Install]
