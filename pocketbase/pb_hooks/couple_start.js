@@ -18,17 +18,56 @@ function dayOf(value) {
   return m ? m[1] + "-" + m[2] + "-" + m[3] : "";
 }
 
-function systemTimerDay(timers) {
+function systemTimer(timers) {
   let list = timers;
   if (typeof list === "string") {
     try { list = JSON.parse(list || "[]"); } catch (_) { list = []; }
   }
-  if (!Array.isArray(list)) return "";
+  if (!Array.isArray(list)) return {};
   for (let i = 0; i < list.length; i++) {
     const t = list[i] || {};
-    if (t.isSystem === true) return dayOf(t.startDate);
+    if (t.isSystem === true) return t;
   }
-  return "";
+  return {};
+}
+
+function systemTimerDay(timers) {
+  return dayOf(systemTimer(timers).startDate);
+}
+
+// Паузы счёта — [{from, to}], `to` пуст у той, что стоит сейчас. Разбор тот же,
+// что в приложении (lib/models/counter_pause.dart): по порядку и без наложений.
+function counterPauses(timers) {
+  const t = systemTimer(timers);
+  if (t.isCountdown === true || !Array.isArray(t.pauses)) return [];
+  const read = [];
+  for (let i = 0; i < t.pauses.length; i++) {
+    const p = t.pauses[i] || {};
+    const from = dayOf(p.from), to = dayOf(p.to);
+    if (from && (!p.to || to > from)) read.push({ from: from, to: to });
+  }
+  read.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  const out = [];
+  for (let i = 0; i < read.length; i++) {
+    const p = read[i], last = out[out.length - 1];
+    if (last && (last.to === "" || p.from <= last.to)) {
+      last.to = last.to === "" || p.to === "" ? "" : (p.to > last.to ? p.to : last.to);
+    } else {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+// Сколько дней от [since] до [now] пришлось на паузы.
+function daysOff(pauses, since, now) {
+  let off = 0;
+  for (let i = 0; i < pauses.length; i++) {
+    const p = pauses[i];
+    const from = p.from < since ? since : p.from;
+    off += daysBetween(from, p.to === "" || p.to > now ? now : p.to);
+  }
+  return off;
 }
 
 // Клеток календаря от дня [from] до дня [to]; в будущем — 0.
@@ -57,7 +96,8 @@ function coupleStart(timers, groupStart, anniversary, today) {
       if (dates[i] && (since === "" || dates[i] < since)) since = dates[i];
     }
   }
-  return { since: since, days: since ? daysBetween(since, now) : 0 };
+  const off = since ? daysOff(counterPauses(timers), since, now) : 0;
+  return { since: since, days: since ? Math.max(0, daysBetween(since, now) - off) : 0 };
 }
 
-module.exports = { coupleStart, dayOf };
+module.exports = { coupleStart, counterPauses, dayOf };

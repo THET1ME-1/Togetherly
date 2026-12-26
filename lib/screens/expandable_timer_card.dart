@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/timer_page.dart';
 
+import '../models/counter_pause.dart';
 import '../models/timer_item.dart';
 import '../services/timer_service.dart';
 import '../theme/app_theme.dart';
@@ -11,6 +12,7 @@ import '../services/locale_service.dart';
 import '../models/symbol_catalog.dart';
 import '../theme/profile_theme.dart';
 import '../widgets/app_sheet.dart';
+import '../widgets/home/counter_pause_section.dart';
 import '../widgets/petal_timer_dial.dart';
 import '../widgets/common/app_dialog.dart';
 import 'date_time_picker_screen.dart';
@@ -187,7 +189,10 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
 
         // Уменьшаем отступ, так как Clip.none позволяет кнопкам парить выше
         final topPadding = 45.0;
-        final containerHeight = dialSize + topPadding + 10;
+        // Счёт на паузе — под кругом подпись «На паузе с …».
+        final current = timers[_currentIndex.clamp(0, timers.length - 1)];
+        final pause = current.activePauses.open;
+        final containerHeight = dialSize + topPadding + (pause == null ? 10 : 56);
 
         final centerX = actualWidth / 2;
         final centerY = topPadding + (dialSize / 2);
@@ -225,6 +230,7 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
                             theme: _t,
                             startDate: timers[index].startDate,
                             isCountdown: timers[index].isCountdown,
+                            pauses: timers[index].activePauses,
                             onPetalTap: widget.onPetalTap,
                           ),
                         ),
@@ -236,6 +242,20 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
 
               // 2. Arc Controls
               _buildArcControls(dialSize / 2, centerX, centerY),
+
+              if (pause != null)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  top: topPadding + dialSize + 8,
+                  child: Center(
+                    child: CounterPausedChip(
+                      cs: ProfileTheme.themeFor(_t).colorScheme,
+                      pause: pause,
+                      onTap: () => _showEditDialog(current),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
@@ -320,7 +340,7 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
       initialEmoji: 'favorite',
       initialIsDefault: widget.timerService.count == 0,
       initialIsCountdown: false,
-      onSave: (t, d, e, def, c) => widget.timerService.addTimer(
+      onSave: (t, d, e, def, c, _) => widget.timerService.addTimer(
         title: t,
         startDate: d,
         emoji: e,
@@ -338,7 +358,9 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
       initialEmoji: timer.emoji,
       initialIsDefault: timer.isDefault,
       initialIsCountdown: timer.isCountdown,
-      onSave: (t, d, e, def, c) async {
+      // Пауза есть только у таймера отношений.
+      initialPauses: timer.isSystem ? timer.pauses : null,
+      onSave: (t, d, e, def, c, pauses) async {
         final saved = await widget.timerService.updateTimer(
           timer.copyWith(
             title: t,
@@ -346,6 +368,7 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
             emoji: e,
             isDefault: def,
             isCountdown: c,
+            pauses: pauses,
           ),
         );
         // Правка идёт через прокси и иногда не доезжает. Раньше об этом никто
@@ -374,7 +397,8 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
     required String initialEmoji,
     required bool initialIsDefault,
     required bool initialIsCountdown,
-    required void Function(String, DateTime, String, bool, bool) onSave,
+    CounterPauses? initialPauses,
+    required void Function(String, DateTime, String, bool, bool, CounterPauses?) onSave,
   }) {
     final cs = ProfileTheme.themeFor(_t).colorScheme;
     final s = LocaleService.current;
@@ -385,6 +409,7 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
     var symbol = SymbolCatalog.nameFromStored(initialEmoji);
     var isDefault = initialIsDefault;
     var isCountdown = initialIsCountdown;
+    var pauses = initialPauses;
     // Нажали «Сохранить» с пустым названием: поле подсвечивается и говорит,
     // чего не хватает. Раньше кнопка молча ничего не делала (письмо 07.12.2026).
     var nameMissing = false;
@@ -397,7 +422,7 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
       background: cs.surfaceContainer,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheet) {
-          final days = _daysBetween(pickedDate, isCountdown);
+          final days = _daysBetween(pickedDate, isCountdown, pauses);
           return Theme(
             data: ProfileTheme.data(cs),
             child: SheetScaffold(
@@ -441,6 +466,7 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
                           symbol,
                           isDefault,
                           isCountdown,
+                          pauses,
                         );
                         Navigator.pop(ctx);
                       },
@@ -630,6 +656,14 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
                           ],
                         ),
                       ),
+                    if (pauses case final p? when !isCountdown)
+                      CounterPauseSection(
+                        cs: cs,
+                        theme: _t,
+                        start: pickedDate,
+                        pauses: p,
+                        onChanged: (v) => setSheet(() => pauses = v),
+                      ),
                     const SizedBox(height: 18),
                     Row(
                       children: [
@@ -784,8 +818,10 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
 
   /// Сколько дней показывает предпросмотр: прошло от даты или осталось до неё.
   /// Тем же счётом, что карточка и главная (`timerShownDays`).
-  int _daysBetween(DateTime date, bool countdown) {
-    final days = timerShownDays(date, countdown: countdown, now: DateTime.now());
+  int _daysBetween(DateTime date, bool countdown, CounterPauses? pauses) {
+    final now = DateTime.now();
+    final from = countdown || pauses == null ? date : pauses.countFrom(date, now);
+    final days = timerShownDays(from, countdown: countdown, now: now);
     return days < 0 ? 0 : days;
   }
 

@@ -36,6 +36,7 @@ import '../theme/app_theme.dart';
 import 'pb_auth_service.dart';
 import '../models/ios_widget_gaps.dart';
 import '../models/countdown_widget.dart';
+import '../models/counter_pause.dart';
 import '../models/couple_start.dart';
 import '../models/memory.dart';
 import '../models/partner_task_photos.dart';
@@ -1589,6 +1590,7 @@ class HomeWidgetService {
     String myGender = '',
     String partnerGender = '',
     DateTime? start,
+    required CounterPauses pauses,
   }) async {
     try {
       // Solo mode uses 'solo' as sentinel so Kotlin WidgetGroupHelper
@@ -1601,7 +1603,7 @@ class HomeWidgetService {
       await HomeWidget.saveWidgetData<String>('days_${g}_couple_names', coupleNames);
       await HomeWidget.saveWidgetData<String>('days_${g}_relationship_emoji', emoji);
       await HomeWidget.saveWidgetData<String>('days_${g}_start_date', startDate);
-      await _saveDaysStartMs(g, start);
+      await _saveDaysStartMs(g, start, pauses);
       // Пустым не затираем: у натива пустая строка значащая — она означает
       // «пара по умолчанию», то есть парень и девушка.
       if (shouldWriteGender(myGender)) {
@@ -1614,10 +1616,12 @@ class HomeWidgetService {
       // локализации, ни календарных границ лет. Пустая строка — сознательное
       // молчание в первый месяц, отсутствие ключа — виджет с прежней сборки.
       if (start != null) {
+        final now = DateTime.now();
         await HomeWidget.saveWidgetData<String>(
           'days_${g}_caption',
           togetherAlreadyCaption(
-            YearProgress.between(start, DateTime.now()),
+            // Годы подписи — те же, что и дни под ней: без пауз.
+            YearProgress.between(pauses.countFrom(start, now), now),
             LocaleService.current,
           ),
         );
@@ -1650,11 +1654,19 @@ class HomeWidgetService {
   /// Android берут день по своим часам, как «Вместе» и кольцо года. Ноль —
   /// считать не от чего или это обратный отсчёт (он идёт сутками, а не
   /// клетками календаря), тогда виджет показывает присланное число.
-  Future<void> _saveDaysStartMs(String g, DateTime? start) async {
-    final ms = start == null || start.isAfter(DateTime.now())
-        ? 0
-        : start.millisecondsSinceEpoch;
-    await HomeWidget.saveWidgetData<String>('days_${g}_start_ms', ms.toString());
+  Future<void> _saveDaysStartMs(String g, DateTime? start, CounterPauses pauses) =>
+      _saveClock('days_$g', start != null && start.isAfter(DateTime.now()) ? null : start, pauses);
+
+  /// Часы счётчика для виджета: `start_ms` — от чего считать (законченные паузы
+  /// уже вычтены), `frozen_ms` — день, на котором счёт стоит, 0 — идёт.
+  /// Настоящую дату начала виджет берёт из готовой подписи.
+  Future<void> _saveClock(String prefix, DateTime? start, CounterPauses pauses,
+      {String startKey = 'start_ms'}) async {
+    final frozen = start == null ? null : pauses.frozenAt(start, DateTime.now());
+    await HomeWidget.saveWidgetData<String>('${prefix}_$startKey',
+        '${start == null ? 0 : pauses.countStart(start).millisecondsSinceEpoch}');
+    await HomeWidget.saveWidgetData<String>(
+        '${prefix}_frozen_ms', '${frozen?.millisecondsSinceEpoch ?? 0}');
   }
 
   static const _daysPhotosEnabledKey = 'days_widget_photos_enabled';
@@ -1829,10 +1841,7 @@ class HomeWidgetService {
         timer.formattedStartDate,
       );
       // Дата старта в мс — нужна PetalTimerWidgetProvider для вычисления лепестков
-      await HomeWidget.saveWidgetData<String>(
-        'timer_${g}_start_ms',
-        timer.startDate.millisecondsSinceEpoch.toString(),
-      );
+      await _saveClock('timer_$g', timer.startDate, timer.activePauses);
       // Флаг темы: 1 = романтическая (сердце/розовый), 0 = нейтральная (звезда/жёлтый)
       await HomeWidget.saveWidgetData<String>(
         'timer_${g}_is_romantic',
@@ -1907,13 +1916,16 @@ class HomeWidgetService {
     String g,
     DateTime? start,
     DateTime? anniversaryDate,
+    CounterPauses pauses,
   ) async {
     if (start == null) return;
     final s = LocaleService.current;
+    final now = DateTime.now();
+    // Сотни дней — по счёту с паузами, годовщина — в свою дату.
     final track = milestoneTrack(
-      start: start,
-      today: DateTime.now(),
-      anniversary: anniversaryDate,
+      start: pauses.countFrom(start, now),
+      today: now,
+      anniversary: anniversaryDate ?? start,
     );
     final l = trackLabels(track, s, s.dayLogDate);
     final pairs = <String, String>{
@@ -1950,18 +1962,16 @@ class HomeWidgetService {
     /// Своя дата из профиля: люди празднуют знакомство, а не день, когда
     /// пара сошлась в приложении.
     DateTime? anniversaryDate,
+    required CounterPauses pauses,
   }) async {
     try {
       final g = groupId.isEmpty ? 'solo' : groupId;
       await HomeWidget.saveWidgetData<String>('together_${g}_days', '$days');
-      await _saveTrack(g, start, anniversaryDate);
+      await _saveTrack(g, start, anniversaryDate, pauses);
       await HomeWidget.saveWidgetData<String>('together_${g}_start_date', startDate);
       // Число выше остаётся для сборок расширения постарше; свежие считают
       // дни сами — от этой метки, каждый день, без приложения.
-      if (start != null) {
-        await HomeWidget.saveWidgetData<String>(
-            'together_${g}_start_ms', '${start.millisecondsSinceEpoch}');
-      }
+      if (start != null) await _saveClock('together_$g', start, pauses);
 
       // Настоящие аватарки для размера 2×2. Кружок с инициалом остаётся
       // фолбэком: пути пустые — виджет рисует букву, как в хендофе.
@@ -2049,6 +2059,7 @@ class HomeWidgetService {
     required String groupId,
     required DateTime? start,
     required int memoriesCount,
+    required CounterPauses pauses,
     String startDateLabel = '',
     String anniversaryLabel = '',
   }) async {
@@ -2060,7 +2071,12 @@ class HomeWidgetService {
         await HomeWidget.saveWidgetData<String>('grid_${g}_$key', value);
       }
 
+      // Здесь `start_ms` — настоящая дата: кольцо и годовщина идут от неё, а
+      // дни и месяцы — от `count_ms`.
       await put('start_ms', '${start?.millisecondsSinceEpoch ?? 0}');
+      for (final w in const ['ring', 'grid']) {
+        await _saveClock('${w}_$g', start, pauses, startKey: 'count_ms');
+      }
       await put('memories', '$memoriesCount');
       await put('start_date', startDateLabel);
 
@@ -2561,7 +2577,7 @@ class HomeWidgetService {
         'days_${g}_start_date',
         _formatDate(timer.startDate),
       );
-      await _saveDaysStartMs(g, timer.isCountdown ? null : timer.startDate);
+      await _saveDaysStartMs(g, timer.isCountdown ? null : timer.startDate, timer.activePauses);
       // Пол из кэша, и ПУСТЫМ не затираем. Кэш заполняет `syncAllBoundWidgets`,
       // а этот метод зовётся и раньше — на холодном старте в ключи уходила
       // пустая строка. Для натива она значащая: не `female` и не `male`, значит
@@ -2583,6 +2599,7 @@ class HomeWidgetService {
         days: timer.daysElapsed.abs(),
         startDate: widgetSinceLong(timer.startDate),
         start: timer.startDate,
+        pauses: timer.activePauses,
         myInitial: _cachedMyInitial,
         partnerInitial: _cachedPartnerInitial,
         names: _cachedCoupleNames,
@@ -3375,6 +3392,7 @@ class HomeWidgetService {
   Future<void> refreshRelationshipStats(
     String groupId, {
     DateTime? startDate,
+    required CounterPauses pauses,
   }) async {
     if (groupId.isEmpty) return;
     try {
@@ -3412,7 +3430,7 @@ class HomeWidgetService {
       }
 
       // 4. Days together
-      final days = daysSinceStart(startDate, DateTime.now());
+      final days = daysSinceStart(startDate, DateTime.now(), pauses: pauses);
 
       await syncRelationshipStats(
         groupId: groupId,
@@ -3427,6 +3445,7 @@ class HomeWidgetService {
       await syncYearWidgets(
         groupId: groupId,
         start: startDate,
+        pauses: pauses,
         memoriesCount: memoriesCount,
         startDateLabel: startDate == null ? '' : widgetSince(_formatDate(startDate)),
       );
@@ -3509,15 +3528,17 @@ class HomeWidgetService {
           groupStart: activeStartDate,
           anniversary: anniversary,
         );
+        final pauses = (activeTimer ?? activeSysTimer)?.activePauses ?? CounterPauses.none;
         final days = (activeTimer != null && !activeTimer.isSystem)
             ? activeTimer.daysElapsed.abs()
-            : (start != null ? calendarDaysBetween(start, DateTime.now()) : 0);
+            : daysSinceStart(start, DateTime.now(), pauses: pauses);
         final parts = coupleNames.split(RegExp(r'\s*[+&·]\s*'));
         await syncTogether(
           groupId: activeGroupId,
           days: days,
           startDate: start == null ? '' : widgetSinceLong(start),
           start: start,
+          pauses: pauses,
           myInitial: parts.isNotEmpty && parts.first.trim().isNotEmpty
               ? parts.first.trim()[0].toUpperCase()
               : '',
@@ -3596,16 +3617,18 @@ class HomeWidgetService {
 
       // ── Relationship Stats ──
       debugPrint('  relationship_stats → syncing (activeGroup=$activeGroupId)');
+      // «Дни вместе» — от активного таймера, как Days Counter: свой таймер
+      // как есть, иначе начало отношений общим правилом (не день коннекта).
+      final counter = counterStart(
+        chosen: activeTimer ?? activeSysTimer,
+        systemTimer: activeSysTimer,
+        groupStart: activeStartDate,
+        anniversary: anniversary,
+      );
       await refreshRelationshipStats(
         activeGroupId,
-        // «Дни вместе» — от активного таймера, как Days Counter: свой таймер
-        // как есть, иначе начало отношений общим правилом (не день коннекта).
-        startDate: counterStart(
-          chosen: activeTimer ?? activeSysTimer,
-          systemTimer: activeSysTimer,
-          groupStart: activeStartDate,
-          anniversary: anniversary,
-        ).start,
+        startDate: counter.start,
+        pauses: counter.pauses,
       );
 
       // ── Mood — привязан к пользователю, не к группе ──
@@ -3664,6 +3687,7 @@ class HomeWidgetService {
         emoji: activeTimer.emoji,
         startDate: _formatDate(activeTimer.startDate),
         start: activeTimer.startDate,
+        pauses: CounterPauses.none,
         myGender: myGender,
         partnerGender: partnerGender,
       );
@@ -3678,18 +3702,15 @@ class HomeWidgetService {
       anniversary: anniversary,
     );
     if (start != null) {
+      final pauses = (activeTimer ?? activeSysTimer)?.activePauses ?? CounterPauses.none;
       await syncDaysCounter(
         groupId: activeGroupId,
-        daysCount: coupleDaysTogether(
-              timerStart: activeTimer?.startDate ?? activeSysTimer?.startDate,
-              groupStart: activeStartDate,
-              anniversary: anniversary,
-            ) ??
-            0,
+        daysCount: daysSinceStart(start, DateTime.now(), pauses: pauses),
         coupleNames: coupleNames,
         emoji: activeTimer?.emoji ?? activeSysTimer?.emoji ?? emoji,
         startDate: _formatDate(start),
         start: start,
+        pauses: pauses,
         myGender: myGender,
         partnerGender: partnerGender,
       );
@@ -3730,6 +3751,7 @@ class HomeWidgetService {
         emoji: customDefault.emoji,
         startDate: _formatDate(customDefault.startDate),
         start: customDefault.startDate,
+        pauses: CounterPauses.none,
         myGender: myGender,
         partnerGender: partnerGender,
       );
@@ -3742,6 +3764,7 @@ class HomeWidgetService {
         emoji: activeSysTimer.emoji,
         startDate: _formatDate(start),
         start: start,
+        pauses: activeSysTimer.activePauses,
         myGender: myGender,
         partnerGender: partnerGender,
       );
@@ -3753,6 +3776,7 @@ class HomeWidgetService {
         emoji: emoji,
         startDate: _formatDate(activeStartDate),
         start: activeStartDate,
+        pauses: CounterPauses.none,
         myGender: myGender,
         partnerGender: partnerGender,
       );
@@ -3769,6 +3793,7 @@ class HomeWidgetService {
         emoji: timer.emoji,
         startDate: _formatDate(timer.startDate),
         start: timer.startDate,
+        pauses: timer.activePauses,
         myGender: myGender,
         partnerGender: partnerGender,
       );

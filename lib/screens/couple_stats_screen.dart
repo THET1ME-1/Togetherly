@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../models/counter_pause.dart';
 import '../models/mood_entry.dart';
 import '../services/couple_stats_service.dart';
 import '../dict_strings.dart';
@@ -37,6 +38,7 @@ class CoupleStatsScreen extends StatefulWidget {
     this.startDate,
     this.anniversaryDate,
     this.timerStart,
+    required this.pauses,
   });
 
   final AppTheme theme;
@@ -48,6 +50,7 @@ class CoupleStatsScreen extends StatefulWidget {
   /// Дата системного таймера «Дней вместе». Без неё экран считал от дня
   /// коннекта и расходился с профилем: 42 дня против 88 (обращение 684).
   final DateTime? timerStart;
+  final CounterPauses pauses;
 
   @override
   State<CoupleStatsScreen> createState() => _CoupleStatsScreenState();
@@ -218,6 +221,7 @@ class _CoupleStatsScreenState extends State<CoupleStatsScreen> {
         groupStart: widget.startDate ?? s.startDate,
         anniversary: widget.anniversaryDate,
         timerStart: widget.timerStart,
+        pauses: widget.pauses,
       ),
       daysToAnniversary: _daysToAnniversary(),
     ));
@@ -375,6 +379,7 @@ class _CoupleStatsScreenState extends State<CoupleStatsScreen> {
           groupStart: widget.startDate ?? s.startDate,
           anniversary: widget.anniversaryDate,
           timerStart: widget.timerStart,
+          pauses: widget.pauses,
         ) ??
         0;
 
@@ -1423,6 +1428,7 @@ Future<void> openCoupleStats(
   DateTime? startDate,
   DateTime? anniversaryDate,
   DateTime? timerStart,
+  required CounterPauses pauses,
 }) async {
   switch (PlusService.instance.gate) {
     case PlusGate.hidden:
@@ -1451,6 +1457,7 @@ Future<void> openCoupleStats(
         startDate: startDate,
         anniversaryDate: anniversaryDate,
         timerStart: timerStart,
+        pauses: pauses,
       ),
       settings: const RouteSettings(name: '/couple_stats'),
     ),

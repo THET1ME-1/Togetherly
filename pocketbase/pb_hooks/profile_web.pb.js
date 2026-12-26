@@ -99,7 +99,7 @@ routerAdd("GET", "/api/profile/web", (e) => {
   // Дни вместе — по правилу приложения (`coupleStartDate`): системный таймер
   // «Дней вместе», день коннекта и годовщина. От одного `start_date` (дня, когда
   // пара соединилась) сайт показывал 113 дней при 282 в приложении (06.12.2026).
-  const { coupleStart } = require(`${__hooks}/couple_start.js`);
+  const { coupleStart, counterPauses } = require(`${__hooks}/couple_start.js`);
   const start = coupleStart(
     g.getString("timers"),
     g.getString("start_date") || g.getString("created") || "",
@@ -138,6 +138,7 @@ routerAdd("GET", "/api/profile/web", (e) => {
       names: names,
       since: startStr,
       days: days,
+      pauses: counterPauses(g.getString("timers")),
       messages: g.getInt("messages_count"),
       memories: g.getInt("memories_count"),
       drawings: g.getInt("drawings_count"),

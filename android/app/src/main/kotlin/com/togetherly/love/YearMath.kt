@@ -30,12 +30,25 @@ data class YearMath(
 
     companion object {
 
-        /** Расчёт от даты начала [startMs] на момент [nowMs]. */
-        fun from(startMs: Long, nowMs: Long = System.currentTimeMillis()): YearMath {
+        /**
+         * Расчёт от даты начала [startMs] на момент [nowMs].
+         *
+         * Дни и месяцы счёта — от [countMs]: приложение сдвигает его на законченные
+         * паузы. [frozenMs] — день, на котором счёт стоит на паузе, 0 — идёт. Кольцо и
+         * годовщина всегда от [startMs].
+         */
+        fun from(
+            startMs: Long,
+            nowMs: Long = System.currentTimeMillis(),
+            countMs: Long = startMs,
+            frozenMs: Long = 0L,
+        ): YearMath {
             val from = midnight(startMs)
             val to = midnight(nowMs)
+            val countFrom = midnight(countMs)
+            val countTo = if (frozenMs > 0L) midnight(minOf(nowMs, frozenMs)) else to
 
-            val daysTotal = daysBetween(from, to)
+            val daysTotal = daysBetween(countFrom, countTo)
 
             var years = to.get(Calendar.YEAR) - from.get(Calendar.YEAR)
             if (sameDateIn(from, to.get(Calendar.YEAR)).after(to)) years -= 1
@@ -46,9 +59,9 @@ data class YearMath(
 
             // Полные календарные месяцы. День короче исходного (31 января →
             // 28 февраля) месяц не засчитывает: точка загорится 1 марта.
-            var months = (to.get(Calendar.YEAR) - from.get(Calendar.YEAR)) * 12 +
-                (to.get(Calendar.MONTH) - from.get(Calendar.MONTH))
-            if (to.get(Calendar.DAY_OF_MONTH) < from.get(Calendar.DAY_OF_MONTH)) {
+            var months = (countTo.get(Calendar.YEAR) - countFrom.get(Calendar.YEAR)) * 12 +
+                (countTo.get(Calendar.MONTH) - countFrom.get(Calendar.MONTH))
+            if (countTo.get(Calendar.DAY_OF_MONTH) < countFrom.get(Calendar.DAY_OF_MONTH)) {
                 months -= 1
             }
 

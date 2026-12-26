@@ -65,6 +65,7 @@ import fortune
 import place_arrivals
 import push_cover
 import restore_keys
+import timer_pauses
 from push_texts import пуш
 from chunk_upload import CHUNK, ChunkStore, UploadError
 from chat_attachments import (БЕСПЛАТНЫЕ_ЭФФЕКТЫ, ВКЛАДКИ, СЧЁТ_ВИДОВ, СЧЁТ_ГОЛОСОВЫХ, СЧЁТ_МЕСЯЦЕВ,
@@ -6336,6 +6337,11 @@ async def update_record(col: str, rid: str, request: Request):
             for m in новый:
                 if str(m) not in текущий:
                     return _err(403, "cannot add members directly")
+        if "timers" in body:
+            async with pg.acquire() as c:
+                прежние = await c.fetchval(
+                    "SELECT timers FROM groups WHERE id = $1", rid)
+            body["timers"] = timer_pauses.вернуть_паузы(body["timers"], прежние)
 
     # Запись не уходит в чужую пару и не меняет автора: `переезд_запрещён`.
     # Автора читаем, только когда его прислали в теле.

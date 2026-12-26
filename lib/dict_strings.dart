@@ -67,6 +67,7 @@ import 'l10n/dict/gift_shelf.dart';
 import 'l10n/dict/ailment_multi.dart';
 import 'l10n/dict/chat_attach.dart';
 import 'l10n/dict/where_places.dart';
+import 'l10n/dict/counter_pause.dart';
 import 'l10n/dict/evening_reminder.dart';
 import 'l10n/dict/login_methods.dart';
 import 'l10n/dict/chat_pins.dart';
@@ -174,6 +175,7 @@ const Map<String, Map<String, String>> _kSectionStrings = {
   ...ailmentMultiStrings,
   ...chatAttachStrings,
   ...wherePlacesStrings,
+  ...counterPauseStrings,
   ...eveningReminderStrings,
   ...chatPinsStrings,
   ...relationshipStatusScreenStrings,

@@ -39,6 +39,7 @@ import 'settings_hub.dart';
 import 'fortune.dart';
 import 'storage.dart';
 import 'giant_tree.dart';
+import 'counter_pause.dart';
 import 'evening_reminder.dart';
 import 'chat_pins.dart';
 import 'gift_shelf.dart';
@@ -66,6 +67,7 @@ const Map<String, String> kUkStrings = {
   ...giantTreeUk,
   ...avatarUk,
   ...watchInviteUk,
+  ...counterPauseUk,
   ...eveningReminderUk,
   ...chatPinsUk,
   ...smallAUk,

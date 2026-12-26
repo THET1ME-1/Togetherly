@@ -53,7 +53,9 @@ open class YearRingWidgetProvider : PlusWidgetProvider() {
         val memories = data.getString("${prefix}memories", null)?.toIntOrNull() ?: 0
         val hasStart = startMs > 0L
 
-        val m = if (hasStart) YearMath.from(startMs) else null
+        val countMs = data.getString("${prefix}count_ms", null)?.toLongOrNull()?.takeIf { it > 0L } ?: startMs
+        val frozenMs = data.getString("${prefix}frozen_ms", null)?.toLongOrNull() ?: 0L
+        val m = if (hasStart) YearMath.from(startMs, countMs = countMs, frozenMs = frozenMs) else null
         val days = m?.daysTotal ?: 0
         val daysLeft = m?.daysToNextAnniversary ?: 0
         val months = m?.monthsCompleted ?: 0

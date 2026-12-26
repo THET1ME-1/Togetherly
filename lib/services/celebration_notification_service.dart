@@ -36,6 +36,7 @@ class CelebrationNotificationService {
   static const String _keyAnniversaryMs = 'celebration_anniversary_ms';
   static const String _keyBirthdayMs = 'celebration_birthday_ms';
   static const String _keyNotifEnabled = 'celebration_notif_enabled';
+  static const String _keyPaused = 'celebration_anniversary_paused';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -97,6 +98,15 @@ class CelebrationNotificationService {
     }
   }
 
+  /// Счёт отношений на паузе: о годовщине не поздравляем и не напоминаем, дни
+  /// рождения — как обычно.
+  Future<void> setAnniversaryPaused(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if ((prefs.getBool(_keyPaused) ?? false) == value) return;
+    await prefs.setBool(_keyPaused, value);
+    await _rescheduleFromPrefs();
+  }
+
   /// Вызывается при изменении годовщины или дня рождения.
   /// [anniversaryDate] — дата годовщины (nullable = нет).
   /// [birthDate]       — мой день рождения (nullable = нет).
@@ -156,7 +166,8 @@ class CelebrationNotificationService {
     // Годовщина
     await NotifRenderer.cancelScheduled(_plugin, _idAnniversaryEve);
     await NotifRenderer.cancelScheduled(_plugin, _idAnniversaryDay);
-    if (anniversaryDate != null) {
+    final paused = (await SharedPreferences.getInstance()).getBool(_keyPaused) ?? false;
+    if (anniversaryDate != null && !paused) {
       await _scheduleAnnual(
         id: _idAnniversaryEve,
         month: anniversaryDate.month,

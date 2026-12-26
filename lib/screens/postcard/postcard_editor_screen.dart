@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../utils/safe_pick.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../models/counter_pause.dart';
 import '../../models/pair_data.dart';
 import '../../models/user_data.dart';
 import '../../services/locale_service.dart';
@@ -23,9 +24,11 @@ class PostcardEditorScreen extends StatefulWidget {
   final PairData pairData;
   final AppTheme theme;
   final DateTime? timerStartDate;
+  final CounterPauses pauses;
 
   const PostcardEditorScreen({
     super.key,
+    required this.pauses,
     required this.userData,
     required this.pairData,
     required this.theme,
@@ -65,7 +68,8 @@ class _PostcardEditorScreenState extends State<PostcardEditorScreen> {
         groupStart: widget.pairData.startDate,
         anniversary: widget.pairData.anniversaryDate,
       ),
-      DateTime.now());
+      DateTime.now(),
+      pauses: widget.pauses);
   String get _myName => widget.userData.displayName;
   String get _partnerName => widget.pairData.partnerDisplayName;
 

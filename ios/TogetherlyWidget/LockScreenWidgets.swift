@@ -30,10 +30,13 @@ private struct LockDaysData {
 ///
 /// Тот же приём, что у таймера и кольца года: расширение обновляется по
 /// своему расписанию и не зависит от того, открывали ли приложение.
-func daysSince(startMs: Int, now: Date = Date()) -> Int {
+///
+/// `frozenMs` — день, на котором счёт отношений стоит на паузе, 0 — идёт.
+func daysSince(startMs: Int, frozenMs: Int = 0, now: Date = Date()) -> Int {
     let cal = Calendar.current
     let from = cal.startOfDay(for: Date(timeIntervalSince1970: Double(startMs) / 1000.0))
-    let to = cal.startOfDay(for: now)
+    let frozen = Date(timeIntervalSince1970: Double(frozenMs) / 1000.0)
+    let to = cal.startOfDay(for: frozenMs > 0 ? min(frozen, now) : now)
     return abs(cal.dateComponents([.day], from: from, to: to).day ?? 0)
 }
 
@@ -48,7 +51,9 @@ private func loadLockDays() -> LockDaysData {
     let startMs = s.int("together_\(g)_start_ms")
     let stored = s.int("together_\(g)_days")
     return LockDaysData(
-        days: startMs > 0 ? daysSince(startMs: startMs) : stored,
+        days: startMs > 0
+            ? daysSince(startMs: startMs, frozenMs: s.int("together_\(g)_frozen_ms"))
+            : stored,
         names: s.string("together_\(g)_names"),
         anniversary: s.string("together_\(g)_anniversary"),
         untouched: startMs == 0 && s.stringOrNil("together_\(g)_days") == nil

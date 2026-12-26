@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pocketbase/pocketbase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/counter_pause.dart';
 import '../models/pair_achievement.dart';
 import '../utils/couple_days.dart';
 import 'pb_realtime_service.dart';
@@ -48,6 +49,7 @@ class AchievementService {
   /// поэтому по ней срок врал («вместе 7 дней» при годах вместе). Срок считаем от
   /// БОЛЕЕ РАННЕЙ из двух дат — отношения не короче ни коннекта, ни годовщины.
   DateTime? _coupleStart;
+  CounterPauses _pauses = CounterPauses.none;
 
   /// Последний снимок группы — чтобы пересчитать достижения, когда придёт дата
   /// таймера уже после первого апдейта группы.
@@ -85,9 +87,10 @@ class AchievementService {
   /// Настоящая дата начала отношений от home_screen (дата системного таймера
   /// «Дней вместе»). Пересчитывает достижения по последнему снимку группы —
   /// тихо (без шквала тостов), потому что достижения по сроку заработаны давно.
-  void setCoupleStart(DateTime? d) {
-    if (_coupleStart == d) return;
+  void setCoupleStart(DateTime? d, {required CounterPauses pauses}) {
+    if (_coupleStart == d && '${_pauses.toJson()}' == '${pauses.toJson()}') return;
     _coupleStart = d;
+    _pauses = pauses;
     final g = _lastGroup;
     if (g != null) {
       _initialized = false; // тихий бэкфилл: засчитать без праздничных тостов
@@ -139,6 +142,7 @@ class AchievementService {
   int _daysTogether(dynamic rawGroupStart) =>
       coupleDaysTogether(
         timerStart: _coupleStart,
+        pauses: _pauses,
         groupStart: _parseStart(rawGroupStart),
       ) ??
       0;

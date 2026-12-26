@@ -47,7 +47,9 @@ open class YearGridWidgetProvider : PlusWidgetProvider() {
         val startDate = data.getString("${prefix}start_date", null).orEmpty()
         val hasStart = startMs > 0L
 
-        val m = if (hasStart) YearMath.from(startMs) else null
+        val countMs = data.getString("${prefix}count_ms", null)?.toLongOrNull()?.takeIf { it > 0L } ?: startMs
+        val frozenMs = data.getString("${prefix}frozen_ms", null)?.toLongOrNull() ?: 0L
+        val m = if (hasStart) YearMath.from(startMs, countMs = countMs, frozenMs = frozenMs) else null
         val days = m?.daysTotal ?: 0
         val years = m?.yearsCompleted ?: 0
         val monthsDone = m?.monthsCompleted ?: 0

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/counter_pause.dart';
 import '../models/timer_item.dart';
 import '../models/timer_sync.dart';
 import 'media_service.dart';
@@ -77,6 +78,10 @@ class TimerService extends ChangeNotifier {
       return null;
     }
   }
+
+  /// Паузы счёта отношений (таймер «Дней вместе»). Вместе с датой его начала
+  /// они дают число «дней вместе» на любом экране.
+  CounterPauses get couplePauses => systemTimer?.activePauses ?? CounterPauses.none;
 
   // ── Инициализация ──
 

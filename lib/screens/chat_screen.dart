@@ -15,6 +15,7 @@ import '../utils/readable_text.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/call_record.dart';
+import '../models/counter_pause.dart';
 import '../models/chat_msg.dart';
 import '../models/chat_pins.dart';
 import '../models/chat_open_position.dart';
@@ -197,9 +198,11 @@ class ChatScreen extends StatefulWidget {
   /// который открывается из шапки. Таймеры живут у главного экрана, сюда их
   /// дату передают те, кто открывает чат.
   final DateTime? timerStart;
+  final CounterPauses pauses;
 
   const ChatScreen({
     super.key,
+    required this.pauses,
     required this.pairData,
     required this.theme,
     required this.myDisplayName,
@@ -3833,6 +3836,7 @@ class _ChatScreenState extends State<ChatScreen> {
           // расходилось бы у тех, кто правил её колесом.
           daysTogether: coupleDaysTogether(
             timerStart: widget.timerStart,
+            pauses: widget.pauses,
             groupStart: pair.startDate,
             anniversary: pair.anniversaryDate,
           ),

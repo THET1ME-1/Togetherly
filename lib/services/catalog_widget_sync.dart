@@ -99,6 +99,7 @@ class CatalogWidgetSync {
         days: days,
         startDate: start == null ? '' : widgetSinceLong(start),
         start: start,
+        pauses: counter.pauses,
         myInitial: _initial(myName),
         partnerInitial: _initial(partnerName),
         names: names,
@@ -111,6 +112,7 @@ class CatalogWidgetSync {
       await hws.syncYearWidgets(
         groupId: pair.pairId,
         start: start,
+        pauses: counter.pauses,
         memoriesCount: memoriesCount,
         startDateLabel: start == null ? '' : widgetSince(widgetDateLong(start)),
       );

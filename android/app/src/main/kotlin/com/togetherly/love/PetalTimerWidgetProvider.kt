@@ -50,6 +50,8 @@ class PetalTimerWidgetProvider : HomeWidgetProvider() {
 
                     val countdown  = if (g.isEmpty()) false else widgetData.getString("timer_${g}_is_countdown", "0") == "1"
                     val startMs    = if (g.isEmpty()) 0L else widgetData.getString("timer_${g}_start_ms", "0")?.toLongOrNull() ?: 0L
+                    // Счёт отношений на паузе: круг стоит на этом дне, 0 — идёт.
+                    val frozenMs   = widgetData.getString("timer_${g}_frozen_ms", "0")?.toLongOrNull() ?: 0L
                     val themeIdx   = (if (g.isEmpty()) 0 else widgetData.getString("timer_${g}_petal_theme", "0")?.toIntOrNull() ?: 0)
                                          .coerceIn(0, ROMANTIC_BG.lastIndex)
 
@@ -68,7 +70,7 @@ class PetalTimerWidgetProvider : HomeWidgetProvider() {
 
                     val bmpSize = resolveBitmapSize(context)
                     val bmp = Bitmap.createBitmap(bmpSize, bmpSize, Bitmap.Config.ARGB_8888)
-                    drawDial(Canvas(bmp), bmpSize.toFloat(), startMs, countdown,
+                    drawDial(Canvas(bmp), bmpSize.toFloat(), startMs, if (countdown) 0L else frozenMs, countdown,
                              Color.parseColor(bgHex), Color.parseColor(fgHex), labels)
                     setImageViewBitmap(R.id.petal_dial_image, bmp)
                 }
@@ -156,10 +158,10 @@ class PetalTimerWidgetProvider : HomeWidgetProvider() {
         Petal(labels[5], 0, 60,  0.0),
     )
 
-    private fun computePetals(startMs: Long, countdown: Boolean, labels: List<String>): List<Petal> {
+    private fun computePetals(startMs: Long, frozenMs: Long, countdown: Boolean, labels: List<String>): List<Petal> {
         if (startMs == 0L) return zeroPetals(labels)
 
-        val nowMs  = System.currentTimeMillis()
+        val nowMs  = if (frozenMs > 0L) frozenMs else System.currentTimeMillis()
         val fromMs = if (countdown) nowMs   else startMs
         val toMs   = if (countdown) startMs else nowMs
         if (toMs <= fromMs) return zeroPetals(labels)
@@ -181,8 +183,9 @@ class PetalTimerWidgetProvider : HomeWidgetProvider() {
             months += 12
         }
 
-        val diffMs = toMs - fromMs
-        val hI   = (diffMs / 3_600_000L) % 24
+        // На паузе часы — нули: перевод часов между датами дал бы «23 ч».
+        val diffMs = if (frozenMs > 0L) 0L else toMs - fromMs
+        val hI  = (diffMs / 3_600_000L) % 24
         val minI = (diffMs / 60_000L)    % 60
         val sI   = (diffMs / 1_000L)     % 60
 
@@ -200,10 +203,10 @@ class PetalTimerWidgetProvider : HomeWidgetProvider() {
     //  Рисование циферблата (прозрачный фон)
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun drawDial(canvas: Canvas, size: Float, startMs: Long, countdown: Boolean,
+    private fun drawDial(canvas: Canvas, size: Float, startMs: Long, frozenMs: Long, countdown: Boolean,
                          colorPetalBg: Int, colorPetalFg: Int,
                          labels: List<String> = RU_LABELS) {
-        val petals = computePetals(startMs, countdown, labels)
+        val petals = computePetals(startMs, frozenMs, countdown, labels)
         val scale  = size / 280f
 
         canvas.translate(size / 2f, size / 2f)

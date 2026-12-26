@@ -107,7 +107,7 @@ struct DaysCounterWidgetView: View {
         // сборки постарше) или это обратный отсчёт — берём число.
         let startMs = s.int("days_\(g)_start_ms")
         let count = startMs > 0
-            ? daysSince(startMs: startMs, now: now)
+            ? daysSince(startMs: startMs, frozenMs: s.int("days_\(g)_frozen_ms"), now: now)
             : s.int("days_\(g)_count")
         let since = s.stringOrNil("days_\(g)_since") ?? s.string("days_\(g)_start_date")
         // Подпись лет собирает приложение (`days_<группа>_caption`): у

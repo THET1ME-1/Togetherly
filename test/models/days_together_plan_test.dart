@@ -4,6 +4,7 @@
 // от 30 июля: «в приложении меняется, а в уведомлении всегда 1349»).
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/counter_pause.dart';
 import 'package:love_app/models/days_together_plan.dart';
 import 'package:love_app/utils/couple_days.dart';
 
@@ -59,7 +60,7 @@ void main() {
       for (final tick in ticks) {
         expect(
           tick.days,
-          coupleDaysTogether(timerStart: start, now: tick.at),
+          coupleDaysTogether(pauses: CounterPauses.none, timerStart: start, now: tick.at),
           reason: 'формула одна на приложение и уведомление',
         );
       }

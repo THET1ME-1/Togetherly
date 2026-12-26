@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/counter_pause.dart';
 import 'package:love_app/utils/couple_days.dart';
 
 void main() {
@@ -31,7 +32,7 @@ void main() {
         dating,
       );
       expect(
-        coupleDaysTogether(timerStart: dating, groupStart: paired, now: today),
+        coupleDaysTogether(pauses: CounterPauses.none, timerStart: dating, groupStart: paired, now: today),
         26,
       );
     });
@@ -76,13 +77,13 @@ void main() {
     // мая по 25 июля — 74 дня, и в восемь утра, и в полночь.
     test('срок совпадает с главным экраном, а не с датой коннекта', () {
       expect(
-        coupleDaysTogether(timerStart: timer, groupStart: connect, now: now),
+        coupleDaysTogether(pauses: CounterPauses.none, timerStart: timer, groupStart: connect, now: now),
         74,
       );
     });
 
     test('без таймера считает от коннекта', () {
-      expect(coupleDaysTogether(groupStart: connect, now: now), 55);
+      expect(coupleDaysTogether(pauses: CounterPauses.none, groupStart: connect, now: now), 55);
     });
 
     // Жалоба 18.09.2026, скриншот с iPhone в 01:31: вместе с 05.07.2025, таймер
@@ -91,7 +92,7 @@ void main() {
     // единицу меньше календарного.
     test('ночью до часа начала день не теряется', () {
       expect(
-        coupleDaysTogether(
+        coupleDaysTogether(pauses: CounterPauses.none, 
           timerStart: DateTime(2025, 7, 5, 15, 0),
           now: DateTime(2026, 9, 18, 1, 31),
         ),
@@ -114,13 +115,13 @@ void main() {
 
     test('дата в будущем даёт 0', () {
       expect(
-        coupleDaysTogether(timerStart: DateTime(2026, 8, 1), now: now),
+        coupleDaysTogether(pauses: CounterPauses.none, timerStart: DateTime(2026, 8, 1), now: now),
         0,
       );
     });
 
     test('дат нет — null', () {
-      expect(coupleDaysTogether(now: now), isNull);
+      expect(coupleDaysTogether(pauses: CounterPauses.none, now: now), isNull);
     });
   });
 
@@ -136,7 +137,7 @@ void main() {
 
     test('пара сошлась сегодня, а годовщина год назад — считаем от годовщины', () {
       expect(
-        coupleDaysTogether(
+        coupleDaysTogether(pauses: CounterPauses.none, 
           groupStart: connectToday,
           anniversary: anniversary,
           now: nowThen,

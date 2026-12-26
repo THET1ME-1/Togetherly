@@ -63,7 +63,7 @@ void main() {
 
     final dart =
         File('lib/services/home_widget_service.dart').readAsStringSync();
-    expect(dart.contains("'together_\${g}_start_ms'"), isTrue,
+    expect(dart.contains("_saveClock('together_\$g'"), isTrue,
         reason: 'Метку кладёт syncTogether');
   });
 }

@@ -13,6 +13,7 @@
 library;
 
 import '../utils/couple_days.dart';
+import 'counter_pause.dart';
 
 /// Один показ: момент [at] и число, верное на этот момент.
 class DaysTogetherTick {
@@ -35,6 +36,7 @@ List<DaysTogetherTick> daysTogetherTicks({
   required int count,
   int hour = 9,
   int minute = 0,
+  CounterPauses pauses = CounterPauses.none,
 }) {
   if (count <= 0) return const [];
 
@@ -47,7 +49,6 @@ List<DaysTogetherTick> daysTogetherTicks({
     // Через компоненты, а не `add(Duration(days: 1))`: при переводе часов
     // сутки не равны 24 часам, и время показа уползло бы.
     final at = DateTime(first.year, first.month, first.day + i, hour, minute);
-    final days = calendarDaysBetween(start, at);
-    return DaysTogetherTick(at: at, days: days < 0 ? 0 : days);
+    return DaysTogetherTick(at: at, days: daysSinceStart(start, at, pauses: pauses));
   });
 }

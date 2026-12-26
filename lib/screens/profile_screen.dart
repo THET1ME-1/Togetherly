@@ -13,6 +13,7 @@ import 'couple_stats_screen.dart';
 import 'profile/profile_hero.dart';
 import 'profile/banner_source_sheet.dart';
 import 'profile/miss_you_week_chart.dart';
+import '../models/counter_pause.dart';
 import '../models/partner_profile.dart';
 import 'package:flutter/services.dart';
 import '../utils/safe_text.dart';
@@ -279,6 +280,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// null — пары нет (в шапке тогда показываем email).
   int? _daysTogetherActive() => coupleDaysTogether(
     timerStart: widget.timerService.systemTimer?.startDate,
+    pauses: widget.timerService.couplePauses,
     groupStart: widget.pairData.startDate,
     anniversary: widget.pairData.anniversaryDate,
   );
@@ -289,6 +291,9 @@ class _ProfileScreenState extends State<ProfileScreen>
     timerStart: c.pairId == widget.pairData.pairId
         ? widget.timerService.systemTimer?.startDate
         : null,
+    pauses: c.pairId == widget.pairData.pairId
+        ? widget.timerService.couplePauses
+        : CounterPauses.none,
     groupStart: c.startDate,
     anniversary: c.anniversaryDate,
   );
@@ -1717,6 +1722,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           startDate: widget.pairData.startDate,
           anniversaryDate: widget.pairData.anniversaryDate,
           timerStart: widget.timerService.systemTimer?.startDate,
+          pauses: widget.timerService.couplePauses,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -4418,6 +4424,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     DaysTogetherNotificationService.instance.setEnabled(
       value,
       startDate: start,
+      pauses: widget.timerService.couplePauses,
     );
   }
 

@@ -49,8 +49,8 @@ enum WidgetImage {
     static let avatar: CGFloat = 200
 }
 
-func daysSince(startMs: Int) -> Int {
-    max(0, (nowMs - startMs) / 86_400_000)
+func daysSince(startMs: Int, frozenMs: Int = 0) -> Int {
+    max(0, ((frozenMs > 0 ? min(frozenMs, nowMs) : nowMs) - startMs) / 86_400_000)
 }
 
 struct TgAvatar: View {

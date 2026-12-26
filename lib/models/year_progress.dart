@@ -10,6 +10,7 @@
 library;
 
 import '../utils/couple_days.dart';
+import 'counter_pause.dart';
 
 class YearProgress {
   const YearProgress({
@@ -47,11 +48,16 @@ class YearProgress {
   ///
   /// Время суток отбрасывается: виджет живёт днями, и пара, начавшая вечером,
   /// не должна видеть на день меньше, чем начавшая утром того же дня.
-  factory YearProgress.between(DateTime start, DateTime now) {
+  ///
+  /// [pauses] отнимают дни и месяцы счёта; кольцо и годовщина остаются на
+  /// своей дате.
+  factory YearProgress.between(DateTime start, DateTime now,
+      {CounterPauses pauses = CounterPauses.none}) {
     final from = DateTime(start.year, start.month, start.day);
     final to = DateTime(now.year, now.month, now.day);
+    final counted = pauses.countFrom(from, to);
 
-    final daysTotal = calendarDaysBetween(from, to);
+    final daysTotal = calendarDaysBetween(counted, to);
 
     // Годовщина в этом году: 29 февраля в невисокосном году DateTime сдвигает
     // на 1 марта сам — пара отмечает годовщину в первый же существующий день.
@@ -64,8 +70,8 @@ class YearProgress {
 
     // Полные календарные месяцы. День короче исходного (31 января → 28
     // февраля) месяц не засчитывает: точка сетки загорится 1 марта.
-    var months = (to.year - from.year) * 12 + (to.month - from.month);
-    if (to.day < from.day) months -= 1;
+    var months = (to.year - counted.year) * 12 + (to.month - counted.month);
+    if (to.day < counted.day) months -= 1;
 
     return YearProgress(
       daysTotal: daysTotal < 0 ? 0 : daysTotal,

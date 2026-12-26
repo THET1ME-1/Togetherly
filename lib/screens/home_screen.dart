@@ -27,6 +27,7 @@ import '../utils/photo_crop.dart';
 import '../utils/photo_orientation.dart';
 import '../utils/safe_pick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/counter_pause.dart';
 import '../models/love_prompt.dart';
 import '../models/memory.dart';
 import '../models/widget_pair_action.dart';
@@ -1285,12 +1286,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// чтобы «Дни вместе» подхватил новый таймер так же, как таймер-виджет.
   /// Дата постоянного уведомления «дней вместе»: основной таймер, если это
   /// свой таймер человека, иначе начало отношений общим правилом.
-  DateTime? _daysNotifStart() => counterStart(
-        chosen: _timerService.defaultTimer,
-        systemTimer: _timerService.systemTimer,
-        groupStart: _pairData.startDate,
-        anniversary: _pairData.anniversaryDate,
-      ).start;
+  ({DateTime? start, CounterPauses pauses}) _daysNotifStart() {
+    final c = counterStart(
+      chosen: _timerService.defaultTimer,
+      systemTimer: _timerService.systemTimer,
+      groupStart: _pairData.startDate,
+      anniversary: _pairData.anniversaryDate,
+    );
+    return (start: c.start, pauses: c.pauses);
+  }
 
   void _onTimerServiceChanged() {
     if (!mounted || !_pairData.isPaired) return;
@@ -1299,16 +1303,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // таймера — той же, что видна в приложении; системный таймер хранит дату
     // пары (≈сегодня) и дал бы 0, если основным сделан пользовательский таймер.
     // При правке даты обновляем уведомление. null НЕ передаём (иначе снялось бы).
-    final start = _daysNotifStart();
-    if (start != null) {
+    final counter = _daysNotifStart();
+    if (counter.start != null) {
       unawaited(
-        DaysTogetherNotificationService.instance.onStartDateChanged(start),
+        DaysTogetherNotificationService.instance
+            .onStartDateChanged(counter.start, pauses: counter.pauses),
       );
     }
+    unawaited(CelebrationNotificationService.instance
+        .setAnniversaryPaused(_timerService.couplePauses.isPaused));
     // Достижения по сроку отношений — от начала отношений, а не от своего
     // таймера («до отпуска») и не от дня коннекта.
     AchievementService.instance.setCoupleStart(
       pairStartOf(_pairData, systemTimer: _timerService.systemTimer),
+      pauses: _timerService.couplePauses,
     );
   }
 
@@ -1442,9 +1450,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         // (её пользователь может редактировать — это та же дата, что в видимом
         // круге и в десктоп-виджете «Дни вместе»), а НЕ от даты создания пары
         // (_pairData.startDate) — иначе уведомление расходится с тем, что видно.
+        final counter = _daysNotifStart();
         unawaited(
           DaysTogetherNotificationService.instance.onStartDateChanged(
-            _daysNotifStart(),
+            counter.start,
+            pauses: counter.pauses,
           ),
         );
       }
@@ -1473,8 +1483,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // Нет пары → убрать постоянный счётчик «дней вместе» из шторки.
     if (!isPaired) {
       unawaited(
-        DaysTogetherNotificationService.instance.onStartDateChanged(null),
+        DaysTogetherNotificationService.instance
+            .onStartDateChanged(null, pauses: CounterPauses.none),
       );
+      unawaited(CelebrationNotificationService.instance.setAnniversaryPaused(false));
       // Нет пары → гасим фоновый шеринг геопозиции и убираем свою точку.
       unawaited(
         LiveLocationService.instance.stopSharing(removePoint: true),
@@ -1853,6 +1865,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // первый расчёт срока не показал «7 дней» вместо реальных лет вместе.
     AchievementService.instance.setCoupleStart(
       pairStartOf(_pairData, systemTimer: _timerService.systemTimer),
+      pauses: _timerService.couplePauses,
     );
     _achievementSub ??= AchievementService.instance.unlocks.listen((a) {
       if (!mounted) return;
@@ -2376,6 +2389,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           userData: widget.userData,
           myDisplayName: widget.userData.displayName,
           timerStart: _timerService.systemTimer?.startDate,
+          pauses: _timerService.couplePauses,
         ),
         settings: const RouteSettings(name: '/chat'),
       ),
@@ -2633,6 +2647,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final myBirthDate = widget.userData.birthDate;
     final isAnniversaryToday =
         anniversaryDate != null &&
+        // На паузе с годовщиной не поздравляем.
+        !_timerService.couplePauses.isPaused &&
         CelebrationNotificationService.isToday(anniversaryDate);
     final isBirthdayToday =
         myBirthDate != null &&

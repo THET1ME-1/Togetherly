@@ -15,6 +15,8 @@
 /// работает в достижениях (`AchievementService`).
 library;
 
+import '../models/counter_pause.dart';
+
 /// Настоящая дата начала отношений.
 ///
 /// Порядок такой:
@@ -84,9 +86,10 @@ int calendarDaysBetween(DateTime from, DateTime to) {
 /// Для любого счётчика «вместе N дней». Открытка и виджет «Статистика
 /// отношений» считали полные сутки от часа начала: в день годовщины главный
 /// экран уже поздравлял, а открытка писала 364 (обращение 418, 22.10.2026).
-int daysSinceStart(DateTime? start, DateTime now) {
+/// Дни на паузе ([pauses]) не засчитываются.
+int daysSinceStart(DateTime? start, DateTime now, {required CounterPauses pauses}) {
   if (start == null) return 0;
-  final days = calendarDaysBetween(start, now);
+  final days = calendarDaysBetween(start, now) - pauses.daysOff(start, now);
   return days < 0 ? 0 : days;
 }
 
@@ -140,7 +143,11 @@ bool _sameDay(DateTime a, DateTime b) =>
 
 /// Дней вместе на [now] (по умолчанию — сейчас). null — считать не от чего.
 /// Дата в будущем даёт 0, а не отрицательное число.
+///
+/// [pauses] обязательны нарочно: экран, который о них забудет, не соберётся, а
+/// не покажет рядом с замершим числом своё, растущее.
 int? coupleDaysTogether({
+  required CounterPauses pauses,
   DateTime? timerStart,
   DateTime? groupStart,
   DateTime? anniversary,
@@ -153,8 +160,7 @@ int? coupleDaysTogether({
     now: now,
   );
   if (start == null) return null;
-  final days = calendarDaysBetween(start, now ?? DateTime.now());
-  return days < 0 ? 0 : days;
+  return daysSinceStart(start, now ?? DateTime.now(), pauses: pauses);
 }
 
 /// Дата, от которой считает виджет «Дней вместе».

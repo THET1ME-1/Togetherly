@@ -52,7 +52,8 @@ class DaysCounterWidgetProvider : HomeWidgetProvider() {
         // Дни считаем сами от метки начала: готовое число пишет только
         // открытое приложение, и после полуночи виджет стоял на вчерашнем.
         val startMs = if (g.isEmpty()) 0L else data.getString("days_${g}_start_ms", null)?.toLongOrNull() ?: 0L
-        val totalDays = if (startMs > 0L) YearMath.from(startMs).daysTotal else daysStr.toIntOrNull() ?: 0
+        val frozenMs = data.getString("days_${g}_frozen_ms", null)?.toLongOrNull() ?: 0L
+        val totalDays = if (startMs > 0L) YearMath.from(startMs, frozenMs = frozenMs).daysTotal else daysStr.toIntOrNull() ?: 0
         val startDate = if (g.isEmpty()) "" else data.getString("days_${g}_start_date", null).orEmpty()
         val since = if (g.isEmpty()) "" else data.getString("days_${g}_since", null)?.takeIf { it.isNotEmpty() } ?: startDate
         // Подпись лет собирает приложение (`days_<группа>_caption`): у натива

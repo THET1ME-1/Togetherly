@@ -1,7 +1,7 @@
 // Начало отношений на сервере — то же правило, что `coupleStartDate` в
 // приложении (lib/utils/couple_days.dart). Запуск: node pocketbase/pb_hooks/couple_start.test.js
 const assert = require("assert");
-const { coupleStart } = require("./couple_start.js");
+const { coupleStart, counterPauses } = require("./couple_start.js");
 
 const timers = (start) => JSON.stringify([
   { id: "system", isSystem: true, isDefault: true, startDate: start, isCountdown: false },
@@ -56,6 +56,38 @@ check("таймеры уже разобраны (массив) — тоже ра
 check("ничего нет — нет даты и ноль дней", () => {
   assert.deepStrictEqual(coupleStart("", "", "", TODAY), { since: "", days: 0 });
   assert.deepStrictEqual(coupleStart("не json", "", "", TODAY), { since: "", days: 0 });
+});
+
+// Пауза в счёте (26.12.2026): числа те же, что в test/models/counter_pause_test.dart.
+const paused = (pauses, extra) => JSON.stringify([
+  Object.assign({ id: "system", isSystem: true, startDate: "2026-05-27T15:30:00.000", pauses: pauses }, extra || {}),
+]);
+const daysOn = (pauses, day, extra) => coupleStart(paused(pauses, extra), "", "", day).days;
+
+check("на паузе число стоит, дата начала прежняя", () => {
+  const p = [{ from: "2026-12-26" }];
+  assert.strictEqual(daysOn(p, "2026-12-25"), 212);
+  assert.strictEqual(daysOn(p, "2026-12-26"), 213);
+  assert.strictEqual(daysOn(p, "2027-03-01"), 213);
+  assert.strictEqual(coupleStart(paused(p), "", "", "2027-03-01").since, "2026-05-27");
+});
+
+check("после «Продолжить» счёт идёт дальше", () => {
+  const p = [{ from: "2026-12-26", to: "2027-01-05" }];
+  assert.strictEqual(daysOn(p, "2027-01-05"), 213);
+  assert.strictEqual(daysOn(p, "2027-01-06"), 214);
+  assert.strictEqual(daysOn(p.concat([{ from: "2027-01-10" }]), "2027-01-20"), 218);
+});
+
+check("обратный отсчёт и мусор паузой не считаются", () => {
+  assert.strictEqual(daysOn([{ from: "2026-12-01" }], "2026-12-26", { isCountdown: true }), 213);
+  assert.strictEqual(daysOn("не то", "2026-12-26"), 213);
+  assert.strictEqual(daysOn([1, null, { from: "x" }], "2026-12-26"), 213);
+});
+
+check("паузы для страницы", () => {
+  assert.deepStrictEqual(counterPauses(paused([{ from: "2026-12-26" }])), [{ from: "2026-12-26", to: "" }]);
+  assert.deepStrictEqual(counterPauses("[]"), []);
 });
 
 if (failed) { console.log(failed + " FAIL"); process.exit(1); }

@@ -9,6 +9,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../models/counter_pause.dart';
 import '../services/locale_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/readable_text.dart';
@@ -58,6 +59,9 @@ class PetalTimerDial extends StatefulWidget {
   /// Whether the timer counts down instead of up.
   final bool isCountdown;
 
+  /// Паузы счёта: стоящая останавливает круг, законченные отнимают дни.
+  final CounterPauses pauses;
+
   /// Called when user taps on Days or Months petal. Passes the label.
   final ValueChanged<String>? onPetalTap;
 
@@ -66,6 +70,7 @@ class PetalTimerDial extends StatefulWidget {
     required this.theme,
     required this.startDate,
     this.isCountdown = false,
+    this.pauses = CounterPauses.none,
     this.onPetalTap,
   });
 
@@ -201,7 +206,8 @@ class _PetalTimerDialState extends State<PetalTimerDial>
     super.didUpdateWidget(old);
     // Дату таймера правят руками — ждать смены секунды тут нельзя.
     if (old.startDate != widget.startDate ||
-        old.isCountdown != widget.isCountdown) {
+        old.isCountdown != widget.isCountdown ||
+        !identical(old.pauses, widget.pauses)) {
       _petalsSecond = -1;
       _petalsCache = null;
       _ping();
@@ -281,12 +287,13 @@ class _PetalTimerDialState extends State<PetalTimerDial>
 
   List<_PetalData> _computePetalsAt(DateTime now) {
     final DateTime from, to;
+    final frozen = widget.isCountdown ? null : widget.pauses.frozenAt(widget.startDate, now);
     if (widget.isCountdown) {
       from = now;
       to = widget.startDate;
     } else {
-      from = widget.startDate;
-      to = now;
+      from = widget.pauses.countStart(widget.startDate);
+      to = frozen ?? now;
     }
 
     if (!to.isAfter(from)) {
@@ -309,7 +316,9 @@ class _PetalTimerDialState extends State<PetalTimerDial>
     }
 
     // Sub-day components derived from total elapsed ms
-    final diffMs = to.difference(from).inMilliseconds;
+    // На паузе часы и минуты — нули: между датами бывает перевод часов, и
+    // замерший круг показывал бы «23 ч».
+    final diffMs = frozen != null ? 0 : to.difference(from).inMilliseconds;
     final hI   = (diffMs ~/ 3600000) % 24;
     final minI = (diffMs ~/ 60000)   % 60;
     final sI   = (diffMs ~/ 1000)    % 60;

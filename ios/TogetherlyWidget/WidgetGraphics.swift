@@ -247,7 +247,8 @@ func petalLabels(_ raw: String?) -> [String] {
 }
 
 /// Вычисляет лепестки (порт PetalTimerWidgetProvider.computePetals).
-func computePetals(startMs: Int, countdown: Bool, labels: [String] = petalFallbackLabels) -> [PetalInfo] {
+func computePetals(startMs: Int, countdown: Bool, frozenMs: Int = 0,
+                   labels: [String] = petalFallbackLabels) -> [PetalInfo] {
     let zero = [
         PetalInfo(value: 0, label: labels[0], factor: 0),
         PetalInfo(value: 0, label: labels[1], factor: 0),
@@ -257,7 +258,7 @@ func computePetals(startMs: Int, countdown: Bool, labels: [String] = petalFallba
         PetalInfo(value: 0, label: labels[5], factor: 0),
     ]
     if startMs == 0 { return zero }
-    let nowMs = Int(Date().timeIntervalSince1970 * 1000)
+    let nowMs = frozenMs > 0 ? frozenMs : Int(Date().timeIntervalSince1970 * 1000)
     let fromMs = countdown ? nowMs : startMs
     let toMs = countdown ? startMs : nowMs
     if toMs <= fromMs { return zero }
@@ -270,7 +271,8 @@ func computePetals(startMs: Int, countdown: Bool, labels: [String] = petalFallba
     let months = comps.month ?? 0
     let days = comps.day ?? 0
 
-    let diffMs = toMs - fromMs
+    // На паузе часы — нули: перевод часов между датами дал бы «23 ч».
+    let diffMs = frozenMs > 0 ? 0 : toMs - fromMs
     let hI = (diffMs / 3_600_000) % 24
     let minI = (diffMs / 60_000) % 60
     let sI = (diffMs / 1000) % 60

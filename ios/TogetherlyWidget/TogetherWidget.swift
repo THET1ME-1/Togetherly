@@ -41,7 +41,7 @@ private func loadTogether() -> TogetherData {
     let g = s.latestGroup("together_latest_group")
     return TogetherData(
         days: s.int("together_\(g)_start_ms") > 0
-            ? daysSince(startMs: s.int("together_\(g)_start_ms"))
+            ? daysSince(startMs: s.int("together_\(g)_start_ms"), frozenMs: s.int("together_\(g)_frozen_ms"))
             : s.int("together_\(g)_days"),
         daysLabel: s.string("together_\(g)_days_label"),
         startDate: s.string("together_\(g)_start_date"),

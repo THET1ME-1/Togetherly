@@ -9,6 +9,7 @@ import '../widgets/common/late_build.dart';
 import '../widgets/note_editor_sheet.dart';
 import '../widgets/doing/doing_rooms.dart';
 import '../widgets/doing/doing_sheet.dart';
+import '../models/counter_pause.dart';
 import '../models/doing.dart';
 import '../services/doing_service.dart';
 import '../widgets/mood_image.dart';
@@ -1364,6 +1365,7 @@ class _WidgetScreenState extends State<WidgetScreen>
           emoji: emoji,
           startDate: startLabel,
           start: start,
+          pauses: counter.pauses,
           myGender: widget.userData.gender?.name ?? '',
           partnerGender: _ws.firstPartnerData?.gender ?? '',
         );
@@ -1390,6 +1392,7 @@ class _WidgetScreenState extends State<WidgetScreen>
           days: days,
           startDate: startLabel,
           start: start,
+          pauses: counter.pauses,
           myInitial: myName.isEmpty ? '' : myName.characters.first.toUpperCase(),
           partnerInitial:
               partnerName.isEmpty ? '' : partnerName.characters.first.toUpperCase(),
@@ -1551,6 +1554,7 @@ class _WidgetScreenState extends State<WidgetScreen>
     await HomeWidgetService.instance.syncYearWidgets(
       groupId: _pair.pairId,
       start: start,
+      pauses: _togetherPauses(),
       memoriesCount: _memoriesCount ?? 0,
       startDateLabel: start == null ? '' : _s.tgYearSince(_formatDate(start)),
     );
@@ -2499,12 +2503,13 @@ class _WidgetScreenState extends State<WidgetScreen>
   Widget _togetherPreview(TogetherCardSize size) {
     final start = _togetherStart();
     final days = _togetherDays();
+    final now = DateTime.now();
     final track = start == null
         ? null
         : milestoneTrack(
-            start: start,
-            today: DateTime.now(),
-            anniversary: _pair.anniversaryDate,
+            start: _togetherPauses().countFrom(start, now),
+            today: now,
+            anniversary: _pair.anniversaryDate ?? start,
           );
     final labels = track == null
         ? null
@@ -3337,7 +3342,13 @@ class _WidgetScreenState extends State<WidgetScreen>
         anniversary: _pair.anniversaryDate,
       );
 
+  /// Паузы того же таймера, от которого [_togetherStart].
+  CounterPauses _togetherPauses() =>
+      (_timerService.defaultTimer ?? _timerService.systemTimer)?.activePauses ??
+      CounterPauses.none;
+
   int _togetherDays() => coupleDaysTogether(
+        pauses: _togetherPauses(),
         timerStart:
             (_timerService.defaultTimer ?? _timerService.systemTimer)?.startDate,
         groupStart: _pair.startDate,
@@ -3929,7 +3940,9 @@ class _WidgetScreenState extends State<WidgetScreen>
   /// и виджет на столе показывают одно число.
   YearProgress? _yearProgress() {
     final start = _togetherStart();
-    return start == null ? null : YearProgress.between(start, DateTime.now());
+    return start == null
+        ? null
+        : YearProgress.between(start, DateTime.now(), pauses: _togetherPauses());
   }
 
   /// Превью «Кольцо года»: та же раскладка, что у виджетов на рабочем столе
@@ -5081,7 +5094,8 @@ class _WidgetScreenState extends State<WidgetScreen>
     // календарные, а до первой годовщины счёт идёт на месяцы.
     final yearsText = start != null
         ? togetherAlreadyCaption(
-            YearProgress.between(start, DateTime.now()),
+            YearProgress.between(
+                counter.pauses.countFrom(start, DateTime.now()), DateTime.now()),
             s,
           )
         : '';
@@ -5343,6 +5357,7 @@ class _WidgetScreenState extends State<WidgetScreen>
             theme: _t,
             startDate: timer.startDate,
             isCountdown: timer.isCountdown,
+            pauses: timer.activePauses,
           ),
         ),
       ),
@@ -7607,6 +7622,8 @@ class _WidgetScreenState extends State<WidgetScreen>
             pairData: _pair,
             theme: _t,
             timerStartDate: _widgetTimer?.startDate,
+            pauses: (_widgetTimer ?? _timerService.systemTimer)?.activePauses ??
+                CounterPauses.none,
           ),
           settings: const RouteSettings(name: '/postcard_editor'),
         ),

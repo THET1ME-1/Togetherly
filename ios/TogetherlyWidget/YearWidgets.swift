@@ -19,12 +19,19 @@ struct YearMath {
     /// Доля текущего года, 0…1. Знаменатель 365 — как на Android и в Dart.
     var ringProgress: Double { Double(daysIntoYear % 365) / 365.0 }
 
-    static func from(startMs: Int, now: Date = Date()) -> YearMath {
+    /// Дни и месяцы счёта — от `countMs`: приложение сдвигает его на законченные
+    /// паузы. `frozenMs` — день, на котором счёт стоит на паузе, 0 — идёт.
+    /// Кольцо и годовщина всегда от `startMs`.
+    static func from(startMs: Int, now: Date = Date(), countMs: Int = 0, frozenMs: Int = 0) -> YearMath {
         let cal = Calendar.current
         let from = cal.startOfDay(for: Date(timeIntervalSince1970: Double(startMs) / 1000.0))
         let to = cal.startOfDay(for: now)
+        let countFrom = countMs > 0
+            ? cal.startOfDay(for: Date(timeIntervalSince1970: Double(countMs) / 1000.0)) : from
+        let countTo = frozenMs > 0
+            ? cal.startOfDay(for: min(Date(timeIntervalSince1970: Double(frozenMs) / 1000.0), now)) : to
 
-        let daysTotal = days(from: from, to: to)
+        let daysTotal = days(from: countFrom, to: countTo)
 
         // Годовщина календарная: пара отмечает её в свою дату, а не через
         // фиксированные 365 суток.
@@ -37,9 +44,9 @@ struct YearMath {
         let last = sameDate(from, inYear: cal.component(.year, from: from) + years) ?? from
         let next = sameDate(from, inYear: cal.component(.year, from: from) + years + 1) ?? to
 
-        var months = (cal.component(.year, from: to) - cal.component(.year, from: from)) * 12
-            + (cal.component(.month, from: to) - cal.component(.month, from: from))
-        if cal.component(.day, from: to) < cal.component(.day, from: from) { months -= 1 }
+        var months = (cal.component(.year, from: countTo) - cal.component(.year, from: countFrom)) * 12
+            + (cal.component(.month, from: countTo) - cal.component(.month, from: countFrom))
+        if cal.component(.day, from: countTo) < cal.component(.day, from: countFrom) { months -= 1 }
 
         return YearMath(
             daysTotal: max(daysTotal, 0),
@@ -88,8 +95,12 @@ func monthsWord(_ n: Int) -> String {
 
 private struct YearData {
     let startMs: Int
+    let countMs: Int
+    let frozenMs: Int
     let memories: Int
     let startDate: String
+
+    var math: YearMath { YearMath.from(startMs: startMs, countMs: countMs, frozenMs: frozenMs) }
 }
 
 private func loadYear(_ pointer: String, _ prefix: String) -> YearData {
@@ -97,6 +108,8 @@ private func loadYear(_ pointer: String, _ prefix: String) -> YearData {
     let g = s.latestGroup(pointer)
     return YearData(
         startMs: s.int("\(prefix)_\(g)_start_ms"),
+        countMs: s.int("\(prefix)_\(g)_count_ms"),
+        frozenMs: s.int("\(prefix)_\(g)_frozen_ms"),
         memories: s.int("\(prefix)_\(g)_memories"),
         startDate: s.string("\(prefix)_\(g)_start_date")
     )
@@ -167,7 +180,7 @@ private struct YearRingView: View {
         if data.startMs <= 0 {
             TgEmptyView(text: WidgetText.get("ring_empty", "Укажите дату начала — и кольцо оживёт"), theme: t)
         } else {
-            let math = YearMath.from(startMs: data.startMs)
+            let math = data.math
             if family == .systemSmall {
                 YearRingSmall(math: math, t: t)
             } else {
@@ -498,7 +511,7 @@ private struct YearGridView: View {
         if data.startMs <= 0 {
             TgEmptyView(text: WidgetText.get("grid_empty", "Укажите дату начала — и календарь оживёт"), theme: t)
         } else {
-            let math = YearMath.from(startMs: data.startMs)
+            let math = data.math
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(math.daysTotal)")

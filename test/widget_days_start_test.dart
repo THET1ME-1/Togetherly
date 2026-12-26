@@ -9,6 +9,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/counter_pause.dart';
 import 'package:love_app/utils/couple_days.dart';
 
 void main() {
@@ -57,7 +58,7 @@ void main() {
     test('счёт совпадает с приложением: 196 дней, а не 9', () {
       final now = DateTime(2026, 9, 1, 12);
       expect(
-        coupleDaysTogether(
+        coupleDaysTogether(pauses: CounterPauses.none, 
           timerStart: editedTimer,
           groupStart: connect,
           anniversary: anniversary,
@@ -78,7 +79,7 @@ void main() {
       expect(start, greaterThan(0));
       final body = src.substring(start, start + 2600);
       expect(body.contains('widgetDaysStart('), isTrue);
-      expect(body.contains('coupleDaysTogether('), isTrue);
+      expect(body.contains('daysSinceStart(start, DateTime.now(), pauses: pauses)'), isTrue);
     });
 
     test('годовщина доезжает до синхронизации', () {
@@ -97,9 +98,9 @@ void main() {
     test('приложение кладёт метку начала рядом с числом', () {
       final src =
           File('lib/services/home_widget_service.dart').readAsStringSync();
-      expect(src.contains("'days_\${g}_start_ms'"), isTrue);
+      expect(src.contains("_saveClock('days_\$g'"), isTrue);
       final sync = src.indexOf('Future<void> syncDaysCounter(');
-      expect(src.indexOf('_saveDaysStartMs(g, start)', sync), greaterThan(sync));
+      expect(src.indexOf('_saveDaysStartMs(g, start, pauses)', sync), greaterThan(sync));
       final both = src.indexOf('Future<void> syncTimerAndDays(');
       expect(src.indexOf('_saveDaysStartMs(g,', both), greaterThan(both),
           reason: 'второй писатель числа тоже обязан обновить метку, '
@@ -110,7 +111,7 @@ void main() {
       final swift = File('ios/TogetherlyWidget/DaysStreakStatsWidgets.swift')
           .readAsStringSync();
       expect(swift.contains('days_\\(g)_start_ms'), isTrue);
-      expect(swift.contains('daysSince(startMs: startMs, now: now)'), isTrue);
+      expect(swift.contains('daysSince(startMs: startMs, frozenMs: s.int("days_\\(g)_frozen_ms"), now: now)'), isTrue);
       expect(swift.contains('DaysCounterWidgetView(now: entry.date)'), isTrue,
           reason: 'день считается на момент записи ленты, а не отрисовки');
       final kt = File(
@@ -118,7 +119,7 @@ void main() {
         'DaysCounterWidgetProvider.kt',
       ).readAsStringSync();
       expect(kt.contains('days_\${g}_start_ms'), isTrue);
-      expect(kt.contains('YearMath.from(startMs).daysTotal'), isTrue);
+      expect(kt.contains('YearMath.from(startMs, frozenMs = frozenMs).daysTotal'), isTrue);
     });
   });
 }

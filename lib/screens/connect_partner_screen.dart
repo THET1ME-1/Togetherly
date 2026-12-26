@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import '../utils/share_origin.dart';
 import '../models/pair_data.dart';
 import '../models/connection.dart';
+import '../models/counter_pause.dart';
 import '../models/profile_icon.dart';
 import '../models/user_data.dart';
 import '../services/chat_service.dart';
@@ -790,6 +791,7 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen>
     // отпуска») и сроком отношений не считается.
     final days = coupleDaysTogether(
           timerStart: widget.timerService?.systemTimer?.startDate,
+          pauses: widget.timerService?.couplePauses ?? CounterPauses.none,
           groupStart: pair.startDate,
           anniversary: pair.anniversaryDate,
         ) ??
@@ -2106,6 +2108,7 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen>
               (PbAuthService().currentProfile()?['displayName'] as String?) ??
               'Me',
           timerStart: widget.timerService?.systemTimer?.startDate,
+          pauses: widget.timerService?.couplePauses ?? CounterPauses.none,
         ),
       ),
     ).then((_) {

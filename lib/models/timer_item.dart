@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'counter_pause.dart';
+
 /// Число дней таймера — одно на карточку, главную и предпросмотр редактора.
 ///
 /// Счёт вперёд — КАЛЕНДАРНЫЕ дни (без времени суток), чтобы совпадать с
@@ -31,6 +33,9 @@ class TimerItem {
   isCountdown; // true = countdown timer (days left), false = count up (days elapsed)
   String? backgroundImagePath; // local path to background image (not synced)
 
+  /// Паузы счёта отношений. Есть только у таймера «Дней вместе».
+  CounterPauses pauses;
+
   TimerItem({
     required this.id,
     required this.title,
@@ -40,14 +45,23 @@ class TimerItem {
     this.isSystem = false,
     this.isCountdown = false,
     this.backgroundImagePath,
+    this.pauses = CounterPauses.none,
   });
 
   // ── Вычисляемые значения ──
 
-  int get daysElapsed => timerShownDays(startDate, countdown: isCountdown, now: DateTime.now());
+  /// Паузы, которые действуют: у своих таймеров и обратного отсчёта их нет.
+  CounterPauses get activePauses =>
+      isSystem && !isCountdown ? pauses : CounterPauses.none;
+
+  int get daysElapsed {
+    final now = DateTime.now();
+    return timerShownDays(activePauses.countFrom(startDate, now), countdown: isCountdown, now: now);
+  }
 
   int get monthsElapsed {
     final now = DateTime.now();
+    final startDate = activePauses.countFrom(this.startDate, now);
     if (isCountdown) {
       // Countdown: months until target date
       int months =
@@ -67,7 +81,9 @@ class TimerItem {
     if (isCountdown) {
       return startDate.difference(DateTime.now());
     } else {
-      return DateTime.now().difference(startDate);
+      final now = DateTime.now();
+      return (activePauses.frozenAt(startDate, now) ?? now)
+          .difference(activePauses.countStart(startDate));
     }
   }
 
@@ -120,6 +136,9 @@ class TimerItem {
     'isSystem': isSystem,
     'isCountdown': isCountdown,
     if (backgroundImagePath != null) 'backgroundImagePath': backgroundImagePath,
+    // Пустым тоже: нет поля — пишет сборка до пауз, и сервер возвращает
+    // прежние (hotpath, `timer_pauses.py`), иначе она стёрла бы паузу.
+    if (isSystem) 'pauses': pauses.toJson(),
   };
 
   factory TimerItem.fromJson(Map<String, dynamic> json) => TimerItem(
@@ -131,6 +150,7 @@ class TimerItem {
     isSystem: json['isSystem'] as bool? ?? false,
     isCountdown: json['isCountdown'] as bool? ?? false,
     backgroundImagePath: json['backgroundImagePath'] as String?,
+    pauses: CounterPauses.fromJson(json['pauses']),
   );
 
   static String encodeList(List<TimerItem> items) =>
@@ -152,6 +172,7 @@ class TimerItem {
     bool? isSystem,
     bool? isCountdown,
     String? backgroundImagePath,
+    CounterPauses? pauses,
   }) => TimerItem(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -161,5 +182,6 @@ class TimerItem {
     isSystem: isSystem ?? this.isSystem,
     isCountdown: isCountdown ?? this.isCountdown,
     backgroundImagePath: backgroundImagePath ?? this.backgroundImagePath,
+    pauses: pauses ?? this.pauses,
   );
 }

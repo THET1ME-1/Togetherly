@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../models/counter_pause.dart';
 import '../models/days_together_plan.dart';
 import '../dict_strings.dart';
 import '../utils/notification_permission.dart';
@@ -60,6 +62,7 @@ class DaysTogetherNotificationService {
 
   static const String _keyEnabled = 'days_together_notif_enabled';
   static const String _keyStartMs = 'days_together_start_ms';
+  static const String _keyPauses = 'days_together_pauses';
   static const String _keyIosLegacyCleared = 'days_together_ios_legacy_cleared';
 
   final FlutterLocalNotificationsPlugin _plugin =
@@ -122,9 +125,10 @@ class DaysTogetherNotificationService {
 
   /// Включает/выключает счётчик.
   /// [startDate] — дата начала отношений; если null, берётся ранее сохранённая.
-  Future<void> setEnabled(bool value, {DateTime? startDate}) async {
+  Future<void> setEnabled(bool value, {DateTime? startDate, required CounterPauses pauses}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyEnabled, value);
+    await prefs.setString(_keyPauses, jsonEncode(pauses.toJson()));
     if (startDate != null) {
       await prefs.setInt(_keyStartMs, startDate.millisecondsSinceEpoch);
     }
@@ -137,7 +141,7 @@ class DaysTogetherNotificationService {
 
   /// Вызывается из home_screen при появлении/смене даты начала.
   /// [startDate] == null → пара распалась, счётчик убираем.
-  Future<void> onStartDateChanged(DateTime? startDate) async {
+  Future<void> onStartDateChanged(DateTime? startDate, {required CounterPauses pauses}) async {
     final prefs = await SharedPreferences.getInstance();
     if (startDate == null) {
       await prefs.remove(_keyStartMs);
@@ -145,6 +149,7 @@ class DaysTogetherNotificationService {
       return;
     }
     await prefs.setInt(_keyStartMs, startDate.millisecondsSinceEpoch);
+    await prefs.setString(_keyPauses, jsonEncode(pauses.toJson()));
     if (await isEnabled()) await _refresh();
   }
 
@@ -183,15 +188,27 @@ class DaysTogetherNotificationService {
 
   /// Сколько дней «вместе» на момент [when] — та же формула, что в профиле
   /// (`coupleDaysTogether`): клетки календаря, минимум 0.
-  int _daysAt(DateTime start, DateTime when) {
-    final d = calendarDaysBetween(start, when);
-    return d < 0 ? 0 : d;
+  int _daysAt(DateTime start, DateTime when) => daysSinceStart(start, when, pauses: _pauses);
+
+  CounterPauses _pauses = CounterPauses.none;
+
+  Future<void> _loadPauses() async {
+    final raw = (await SharedPreferences.getInstance()).getString(_keyPauses);
+    try {
+      _pauses = CounterPauses.fromJson(raw == null ? null : jsonDecode(raw));
+    } catch (_) {
+      _pauses = CounterPauses.none;
+    }
   }
 
   Future<void> _refresh() async {
     if (!await isEnabled()) return;
     final start = await _startDate();
     if (start == null) return;
+    await _loadPauses();
+    // Счёт на паузе — счётчик молчит, тумблер остаётся включённым: после
+    // «Продолжить» плашка возвращается сама.
+    if (_pauses.isPaused) return _cancel();
     await init();
 
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
@@ -224,6 +241,7 @@ class DaysTogetherNotificationService {
       from: DateTime.now(),
       count: _iosDaysAhead,
       hour: _iosHour,
+      pauses: _pauses,
     );
 
     // Сначала снимаем прежнюю пачку: дату начала могли поправить, и старые
