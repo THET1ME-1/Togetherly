@@ -65,7 +65,7 @@ def mood_ctx(rec: dict) -> dict:
     "c_capsule", "c_celebration", "c_mascot", "c_invite", "a_open_letter", "c_days", "c_how_now",
     "c_reels", "a_join", "c_badge", "a_plus_see", "a_cancel_reset", "c_reset_cancelled", "c_plus",
     "a_thank", "c_thanked",
-    "c_map", "a_show_place", "c_fortune", "a_draw_card", "c_watch",
+    "c_map", "a_show_place", "c_fortune", "a_draw_card", "c_duo", "a_duo", "c_watch",
 )
 
 
@@ -370,14 +370,16 @@ def _cover(kind, lang, ctx, look):
         }
 
     # Гадание (24.12.2026): партнёр спросил и вытянул карту, ждёт вторую.
+    # `duo` — совместимость (27.12.2026): ждут не карту, а ответы.
     if kind == "fortune":
+        duo = bool(ctx.get("duo"))
         return base | {
-            "kicker": f"{пуш('c_fortune', lang)} · {имя}",
-            "title": title or пуш("fortune_title", lang).format(name=имя),
-            "body": body or пуш("fortune_body", lang),
+            "kicker": f"{пуш('c_duo' if duo else 'c_fortune', lang)} · {имя}",
+            "title": title or пуш("duo_title" if duo else "fortune_title", lang).format(name=имя),
+            "body": body or пуш("duo_body" if duo else "fortune_body", lang),
             "tone": "date",
             "art": {"url": ШАР_ГАДАНИЯ},
-            "actions": _кнопки(lang, ("open", "a_draw_card", "fortune")),
+            "actions": _кнопки(lang, ("open", "a_duo" if duo else "a_draw_card", "fortune")),
             "link": ОТКРЫТЬ + "fortune",
         }
 

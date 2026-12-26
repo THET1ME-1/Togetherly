@@ -306,8 +306,10 @@ class PbPushService {
         if (FortuneController.atTable) return;
         final lang = LocaleService.instance.language.code;
         String say(String key) => (kPushCoverTexts[key]![lang] ?? kPushCoverTexts[key]!['ru']!).replaceAll('{name}', partner);
-        _notify('fortune$groupId'.hashCode, say('fortune_title'), say('fortune_body'),
-            thread: 'fortune', cover: {'from_name': partner});
+        // Совместимость зовёт отвечать, а не тянуть карту.
+        final duo = r.data['duo'] == 1;
+        _notify('fortune$groupId'.hashCode, say(duo ? 'duo_title' : 'fortune_title'), say(duo ? 'duo_body' : 'fortune_body'),
+            thread: 'fortune', cover: {'from_name': partner, if (duo) 'duo': 1});
       } catch (err) {
         debugPrint('PbPush fortune callback error: $err');
       }

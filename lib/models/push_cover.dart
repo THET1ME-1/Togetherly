@@ -332,17 +332,19 @@ Map<String, Object?>? _buildCover(
         ]),
         'link': '${kCoverOpen}map',
       };
-    // Гадание: партнёр вытянул карту и ждёт вторую.
+    // Гадание: партнёр вытянул карту и ждёт вторую. `duo` — совместимость:
+    // ждут не карту, а ответы.
     case 'fortune':
+      final duo = ctx['duo'] == 1 || ctx['duo'] == true;
       return {
         ...base,
-        'kicker': '${_t('c_fortune', lang)} · $name',
-        'title': or(title, _t('fortune_title', lang).replaceAll('{name}', name)),
-        'body': or(body, _t('fortune_body', lang)),
+        'kicker': '${_t(duo ? 'c_duo' : 'c_fortune', lang)} · $name',
+        'title': or(title, _t(duo ? 'duo_title' : 'fortune_title', lang).replaceAll('{name}', name)),
+        'body': or(body, _t(duo ? 'duo_body' : 'fortune_body', lang)),
         'tone': 'date',
         'art': _picture(kFortuneBall),
         'actions': _buttons(lang, [
-          ['open', 'a_draw_card', 'fortune'],
+          ['open', duo ? 'a_duo' : 'a_draw_card', 'fortune'],
         ]),
         'link': '${kCoverOpen}fortune',
       };

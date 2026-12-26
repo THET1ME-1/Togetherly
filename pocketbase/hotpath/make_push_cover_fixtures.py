@@ -56,6 +56,7 @@ F = "https://togetherly.day/api/files"
                         "avatar": "pb://media/r1/a.jpg"}),
     ("live_ask", "en", {}),
     ("fortune", "ru", {"from_name": "Алина", "group_id": "g1", "from_uid": "u1"}),
+    ("fortune", "en", {"from_name": "Kate", "group_id": "g1", "from_uid": "u1", "duo": 1}),
     ("place_arrive", "ru", {"from_name": "Алина", "title": "Алина пришла: Дом",
                             "body": "Наша точка на совместной карте", "symbol": "home",
                             "group_id": "g1", "from_uid": "u1"}),
@@ -119,7 +120,7 @@ def look(item_id):
 
 # Подписи, которые обложка берёт помимо КЛЮЧИ_ТЕКСТОВ (общие с прежними пушами).
 ОБЩИЕ = ("partner", "message", "miss_title", "mood_title", "date_untitled", "snow_title", "snow_body",
-         "live_ask_title", "live_ask_body", "fortune_title", "fortune_body", "point_body",
+         "live_ask_title", "live_ask_body", "fortune_title", "fortune_body", "duo_title", "duo_body", "point_body",
          "point_in_f", "point_in_m", "point_in_x", "point_out_f", "point_out_m", "point_out_x")
 
 

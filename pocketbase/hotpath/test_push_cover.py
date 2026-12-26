@@ -473,5 +473,14 @@ class Прочее(unittest.TestCase):
         self.assertEqual(c["kicker"], "Скучаю · Партнёр")
 
 
+class Совместимость(unittest.TestCase):
+    def test_ждут_ответов_а_не_карту(self):
+        c, карта = собрать("fortune", from_name="Катя", duo=1), собрать("fortune", from_name="Катя")
+        self.assertEqual(c["kicker"], "Совместимость · Катя")
+        self.assertEqual(c["title"], "Катя ждёт твоих ответов")
+        self.assertEqual(c["actions"][0]["label"], "Ответить")
+        self.assertEqual(карта["actions"][0]["label"], "Вытянуть карту")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -166,6 +166,18 @@ English»). Теперь приложение кладёт код языка в 
         "pt": "Tire sua carta, sem ela falta metade da resposta", "zh": "抽出你的牌，少了它答案就不完整",
         "uk": "Витягни свою карту, без неї відповідь неповна",
     },
+    "duo_title": {
+        "ru": "{name} ждёт твоих ответов", "en": "{name} is waiting for your answers", "de": "{name} wartet auf deine Antworten",
+        "fr": "{name} attend tes réponses", "es": "{name} espera tus respuestas", "it": "{name} aspetta le tue risposte",
+        "pt": "{name} está esperando suas respostas", "zh": "{name} 在等你的回答", "uk": "{name} чекає на твої відповіді",
+    },
+    "duo_body": {
+        "ru": "Три вопроса о вас двоих. Совпадёте — загорится звезда", "en": "Three questions about you two. Match, and a star lights up",
+        "de": "Drei Fragen über euch zwei. Stimmt ihr überein, leuchtet ein Stern auf", "fr": "Trois questions sur vous deux. D’accord tous les deux, une étoile s’allume",
+        "es": "Tres preguntas sobre los dos. Si coinciden, se enciende una estrella", "it": "Tre domande su voi due. Se coincidete, si accende una stella",
+        "pt": "Três perguntas sobre vocês dois. Se combinarem, uma estrela acende", "zh": "三个关于你们俩的问题，答案一致就会亮起一颗星",
+        "uk": "Три запитання про вас двох. Збіжитеся — засвітиться зірка",
+    },
     "snow_title": {
         "ru": "В тебя прилетел снежок", "en": "A snowball hit you", "de": "Ein Schneeball hat dich getroffen",
         "fr": "Une boule de neige t’a touché", "es": "Te dieron con una bola de nieve",
@@ -423,6 +435,14 @@ English»). Теперь приложение кладёт код языка в 
     "a_show_place": {
         "ru": "Показать", "en": "Show", "de": "Zeigen", "fr": "Montrer", "es": "Mostrar",
         "it": "Mostra", "pt": "Mostrar", "zh": "共享", "uk": "Показати",
+    },
+    "c_duo": {
+        "ru": "Совместимость", "en": "Compatibility", "de": "Partnercheck", "fr": "Compatibilité", "es": "Compatibilidad",
+        "it": "Affinità", "pt": "Compatibilidade", "zh": "默契", "uk": "Сумісність",
+    },
+    "a_duo": {
+        "ru": "Ответить", "en": "Answer", "de": "Antworten", "fr": "Répondre", "es": "Responder", "it": "Rispondi",
+        "pt": "Responder", "zh": "去回答", "uk": "Відповісти",
     },
     "a_draw_card": {
         "ru": "Вытянуть карту", "en": "Draw a card", "de": "Karte ziehen", "fr": "Tirer une carte",

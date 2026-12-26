@@ -609,6 +609,44 @@
    }
   },
   {
+   "kind": "fortune",
+   "lang": "en",
+   "ctx": {
+    "from_name": "Kate",
+    "group_id": "g1",
+    "from_uid": "u1",
+    "duo": 1
+   },
+   "cover": {
+    "v": 1,
+    "kind": "fortune",
+    "failed": "Didn’t go through, open the app",
+    "group": "g1",
+    "kicker": "Compatibility · Kate",
+    "title": "Kate is waiting for your answers",
+    "body": "Three questions about you two. Match, and a star lights up",
+    "tone": "date",
+    "art": {
+     "url": "https://togetherly.day/fortune/push.png"
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Answer",
+      "link": "loveapp://open/fortune"
+     }
+    ],
+    "link": "loveapp://open/fortune",
+    "person": {
+     "uid": "u1",
+     "name": "Kate",
+     "avatar": "",
+     "frame": "",
+     "frame_hole": 31
+    }
+   }
+  },
+  {
    "kind": "place_arrive",
    "lang": "ru",
    "ctx": {

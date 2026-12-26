@@ -61,6 +61,7 @@ from fastapi import FastAPI, Request
 from starlette.requests import ClientDisconnect
 import movies
 import date_rules
+import duo
 import fortune
 import place_arrivals
 import push_cover
@@ -3166,7 +3167,7 @@ async def _гадание_всем(group_id: str, запись: dict, событ
 
 @app.post("/api/fortune")
 async def гадание(request: Request):
-    """`{groupId, op, …}`: state, ask, card, stone, mark, set, get."""
+    """`{groupId, op, …}`: state, ask, card, stone, mark, set, get, here, duo…"""
     try:
         auth = await _auth(request)
     except Exception:
@@ -3189,9 +3190,156 @@ async def гадание(request: Request):
     if not group_id or group_id not in groups:
         return ORJSONResponse({"ok": False, "error": "not a member"}, status_code=403)
     try:
+        if isinstance(op, str) and (op == "here" or op.startswith("duo")):
+            return await _совместимость_дело(request, uid, group_id, op, body)
         return await _гадание_дело(uid, group_id, op, body)
     except fortune.Отказ as e:
         return ORJSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
+
+# Кто сейчас сидит за столом гадания: страница отмечается раз в 20 с и говорит,
+# когда уходит. Процесс один, поэтому память, а не база; после перезапуска
+# список собирается заново за те же 20 с.
+ЗА_СТОЛОМ_С = 45
+_за_столом: dict[str, tuple[str, float]] = {}
+
+
+def _сидит(uid: str, group_id: str) -> bool:
+    где = _за_столом.get(uid)
+    return bool(где) and где[0] == group_id and time.monotonic() - где[1] < ЗА_СТОЛОМ_С
+
+
+async def _совместимость_дело(request: Request, uid: str, group_id: str, op: str, body: dict) -> ORJSONResponse:
+    """Совместимость и «кто за столом». Правила — duo.py."""
+    ф, д = fortune, duo
+    люди = [str(ч) for ч in await _members_pg(group_id) or []]
+    другие = [ч for ч in люди if ч != uid]
+
+    if op == "here":
+        был, пришёл = _сидит(uid, group_id), bool(body.get("at", 1))
+        if пришёл:
+            _за_столом[uid] = (group_id, time.monotonic())
+            if len(_за_столом) > 5000:
+                край = time.monotonic() - ЗА_СТОЛОМ_С
+                for ч in [ч for ч, где in _за_столом.items() if где[1] < край]:
+                    _за_столом.pop(ч, None)
+        else:
+            _за_столом.pop(uid, None)
+        рядом = any(_сидит(ч, group_id) for ч in другие)
+        # Событие — только тому, кто сам за столом: прежние страницы его не знают.
+        if рядом and был != пришёл:
+            await _гадание_всем(group_id, {"id": "table", "group_id": group_id, "by": uid, "here": 1 if пришёл else 0})
+        return ORJSONResponse({"ok": True, "her": рядом})
+
+    год = time.gmtime().tm_year
+
+    async def состояние() -> dict:
+        профили, п, ряды, было = await asyncio.gather(
+            asyncio.to_thread(_даты_рождения_sync, люди) if люди else asyncio.sleep(0, []),
+            pg.fetchrow("SELECT dates, won FROM duo_pairs WHERE group_id = $1", group_id),
+            pg.fetch("SELECT * FROM duo_rounds WHERE group_id = $1 ORDER BY created DESC LIMIT 40", group_id),
+            pg.fetch("SELECT k, jsonb_agg(DISTINCT n) q FROM duo_rounds, jsonb_array_elements(q) n WHERE group_id = $1 GROUP BY k", group_id))
+        return {"dates": д.даты(люди, {r[0]: r[1] for r in профили}, _json(п["dates"]) if п else {}, год),
+                "won": _json(п["won"]) if п else {}, "rounds": [д.раунд(_ряд_раунда(r), uid) for r in ряды],
+                "used": {r["k"]: _json(r["q"]) for r in было}, "her": any(_сидит(ч, group_id) for ч in другие)}
+
+    if op == "duo":
+        return ORJSONResponse({"ok": True, **await состояние()})
+
+    if op == "duo_date":
+        чья, когда = str(body.get("who") or ""), д.дата(body.get("date"), год)
+        if чья not in люди:
+            raise ф.Отказ("bad who")
+        if чья == uid:
+            # Своя дата — в профиль, с правами самого человека: дальше её разносит
+            # хук birthdays.pb.js, как после правки в приложении.
+            try:
+                r = await pb_client.patch(f"/api/collections/users/records/{uid}", json={"birth_date": когда + " 00:00:00.000Z"},
+                                          headers={"Authorization": request.headers.get("authorization", "")})
+            except httpx.HTTPError as e:
+                log.warning("дата рождения из гадания: %s", e)
+                return ORJSONResponse({"ok": False, "error": "later"}, status_code=503)
+            if r.status_code != 200:
+                log.warning("дата рождения из гадания: %s %s", r.status_code, r.text[:200])
+                return ORJSONResponse({"ok": False, "error": "profile"}, status_code=503 if r.status_code >= 500 else 400)
+        else:
+            await pg.execute(
+                "INSERT INTO duo_pairs (group_id, dates) VALUES ($1, $2::jsonb) ON CONFLICT (group_id) DO UPDATE SET "
+                "dates = duo_pairs.dates || excluded.dates, updated = now()", group_id, json.dumps({чья: когда}))
+        с = await состояние()
+        await _гадание_всем(group_id, {"id": "duo", "group_id": group_id, "by": uid, "dates": с["dates"]})
+        return ORJSONResponse({"ok": True, **с})
+
+    if op == "duo_round":
+        rid, k, q, день = ф.номер(body.get("id")), д.сфера(body.get("k")), д.вопросы(body.get("q")), ф.день(body.get("tz"))
+        if len(люди) < 2:
+            raise ф.Отказ("alone")
+        async with pg.acquire() as conn, conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", "duo:" + group_id)
+            r = await conn.fetchrow("SELECT * FROM duo_rounds WHERE group_id = $1 AND k = $2 AND NOT done", group_id, k)
+            новый = r is None
+            if новый:
+                if await conn.fetchval("SELECT count(*) FROM duo_rounds WHERE group_id = $1 AND day = $2::text::date", group_id, день) >= д.РАУНДОВ_В_ДЕНЬ_ДО:
+                    return ORJSONResponse({"ok": False, "error": "too many"}, status_code=429)
+                r = await conn.fetchrow(
+                    "INSERT INTO duo_rounds (id, group_id, uid, k, q, day) VALUES ($1, $2, $3, $4, $5::jsonb, $6::text::date) "
+                    "ON CONFLICT (id) DO NOTHING RETURNING *", rid, group_id, uid, k, json.dumps(q), день)
+                if r is None:   # повтор после обрыва: раунд с этим номером уже сыгран
+                    raise ф.Отказ("bad id")
+        з = _ряд_раунда(r)
+        if новый:
+            await _гадание_всем(group_id, {"id": "duo", "group_id": group_id, "by": uid, "round": д.раунд(з, None)})
+        return ORJSONResponse({"ok": True, "round": д.раунд(з, uid), "her": any(_сидит(ч, group_id) for ч in другие)})
+
+    rid = ф.номер(body.get("id"))
+    if op == "duo_call":
+        r = await pg.fetchrow("SELECT id FROM duo_rounds WHERE id = $1 AND group_id = $2", rid, group_id)
+        зовём = [ч for ч in другие if _допуск_к_гаданию(ч)]
+        if not r or not зовём or not await pg.fetchval("SELECT 1 FROM fortune_seen WHERE uid = ANY($1) LIMIT 1", зовём):
+            return ORJSONResponse({"ok": bool(r), "pushed": False, "can": False})
+        можно = await pg.fetchval(
+            "INSERT INTO fortune_pairs (group_id, pushed) VALUES ($1, now()) ON CONFLICT (group_id) DO UPDATE SET pushed = now() "
+            "WHERE fortune_pairs.pushed IS NULL OR fortune_pairs.pushed < now() - make_interval(mins => $2) RETURNING 1",
+            group_id, ГАДАНИЕ_ПУШ_НЕ_ЧАЩЕ_МИН)
+        if можно:
+            имя = (await asyncio.to_thread(_автор_для_обложки, uid)).get("from_name") or ""
+            await _notify_group(group_id, uid, lambda я: пуш("duo_title", я).format(name=имя or "♥"),
+                                lambda я: пуш("duo_body", я), "fortune", cover=lambda я: {"duo": 1})
+            await _гадание_всем(group_id, {"id": "call", "group_id": group_id, "by": uid, "duo": 1})
+        return ORJSONResponse({"ok": True, "pushed": bool(можно)})
+
+    if op not in ("duo_answer", "duo_seen"):
+        raise ф.Отказ("bad op")
+    async with pg.acquire() as conn, conn.transaction():
+        r = await conn.fetchrow("SELECT * FROM duo_rounds WHERE id = $1 AND group_id = $2 FOR UPDATE", rid, group_id)
+        if not r:
+            return ORJSONResponse({"ok": False, "error": "not found"}, status_code=404)
+        з, сошлось = _ряд_раунда(r), None
+        if op == "duo_seen":
+            з["seen"][uid] = 1
+        elif uid not in з["answers"]:          # свой ответ один раз, повтор ничего не меняет
+            з["answers"][uid] = д.ответ(body.get("a"), люди)
+            сошлось = д.совпали(з["answers"])
+        await conn.execute("UPDATE duo_rounds SET answers = $2::jsonb, seen = $3::jsonb, done = $4 WHERE id = $1",
+                           rid, json.dumps(з["answers"]), json.dumps(з["seen"]), len(з["answers"]) >= 2)
+        if сошлось is not None:
+            await conn.execute("INSERT INTO duo_pairs (group_id) VALUES ($1) ON CONFLICT DO NOTHING", group_id)
+            звёзды = _json(await conn.fetchval("SELECT won FROM duo_pairs WHERE group_id = $1 FOR UPDATE", group_id))
+            await conn.execute("UPDATE duo_pairs SET won = $2::jsonb, updated = now() WHERE group_id = $1",
+                               group_id, json.dumps(д.прибавить(звёзды, з["k"], сошлось)))
+    if op == "duo_answer":
+        await _гадание_всем(group_id, {"id": "duo", "group_id": group_id, "by": uid, "round": д.раунд(з, None)})
+    звёзды = _json(await pg.fetchval("SELECT won FROM duo_pairs WHERE group_id = $1", group_id))
+    return ORJSONResponse({"ok": True, "round": д.раунд(з, uid), "won": звёзды, "her": any(_сидит(ч, group_id) for ч in другие)})
+
+
+def _json(v) -> dict:
+    return json.loads(v) if isinstance(v, str) else (v or {})
+
+
+def _ряд_раунда(r) -> dict:
+    return {"id": r["id"], "k": r["k"], "q": _json(r["q"]), "uid": r["uid"], "answers": _json(r["answers"]), "seen": _json(r["seen"]),
+            "day": r["day"].isoformat(), "created_ms": int(r["created"].timestamp() * 1000)}
 
 
 def _допуск_к_гаданию(uid: str) -> bool:
@@ -3236,7 +3384,9 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
 
         def j(v, пусто):
             return json.loads(v) if isinstance(v, str) else (v if v is not None else пусто)
-        return ORJSONResponse({"ok": True, "on": True, "page": _кому_гадание().get("page") or "", "day": день, "mine": int(сегодня or 0),
+        # Совместимость открывается отдельно: `duo` в списке — true или люди.
+        кому = _кому_гадание().get("duo")
+        return ORJSONResponse({"ok": True, "on": True, "duo": кому is True or uid in (кому or []), "page": _кому_гадание().get("page") or "", "day": день, "mine": int(сегодня or 0),
                                "items": [ф.запись(r) for r in rows], "sky": звёзды, "can": await партнёр_за_столом(),
                                "pair": {"deck": j(п["deck"], {}), "got": j(п["got"], []), "back": п["back"],
                                         "table": п["tbl"]} if п else None})
