@@ -3405,6 +3405,10 @@ async def _гадание_дело(uid: str, group_id: str, op, body: dict) -> O
                                "items": [ф.запись(r) for r in rows], "sky": звёзды, "can": await партнёр_за_столом(),
                                "pair": {"deck": j(п["deck"], {}), "got": j(п["got"], []), "back": п["back"],
                                         "table": п["tbl"]} if п else None})
+    if op == "tally":
+        # Экран «какая карта вас преследует»: в `state` только последние 60.
+        rows = await pg.fetch("SELECT day, mark, cards FROM fortunes WHERE group_id = $1 ORDER BY created DESC LIMIT 2000", group_id)
+        return ORJSONResponse({"ok": True, "all": [ф.коротко(r, uid) for r in rows]})
     if op == "get":
         r = await pg.fetchrow("SELECT * FROM fortunes WHERE id = $1 AND group_id = $2", ф.номер(body.get("id")), group_id)
         return ORJSONResponse({"ok": bool(r), "item": ф.запись(r) if r else None}, status_code=200 if r else 404)

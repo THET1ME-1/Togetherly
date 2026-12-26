@@ -65,6 +65,11 @@ class T(unittest.TestCase):
                       "created": datetime(2026, 12, 24, tzinfo=timezone.utc)})
         self.assertEqual((r["s"], r["c"], r["st"], r["day"]), (["love"], [{"id": "cat"}], [], "2026-12-24"))
 
+    def test_коротко_для_счёта_карт(self):
+        r = f.коротко({"day": date(2026, 12, 24), "mark": 1,
+                       "cards": '[{"id":"cat","w":"u","k":"love","r":1},{"id":"sun","w":"p","k":"love"},{"id":"moon","w":"u"}]'}, "u")
+        self.assertEqual(r, ["2026-12-24", 1, [["cat", 1, "love"], ["sun", 0, "love"], ["moon", 1, ""]]])
+
     def test_допуск(self):
         self.assertFalse(f.допущен({}, "u"))
         self.assertTrue(f.допущен({"uids": ["u"]}, "u"))

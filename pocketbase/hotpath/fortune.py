@@ -106,6 +106,13 @@ def запись(row) -> dict:
             "at": int(row["created"].timestamp() * 1000)}
 
 
+def коротко(row, uid: str) -> list:
+    """Гадание для счёта карт за всё время: день, отметка, карты [кто, моя ли, камень]."""
+    карты = json.loads(row["cards"]) if isinstance(row["cards"], str) else (row["cards"] or [])
+    return [row["day"].isoformat() if hasattr(row["day"], "isoformat") else str(row["day"]), row["mark"],
+            [[к.get("id") or "", 1 if к.get("w") == uid else 0, к.get("k") or ""] for к in карты]]
+
+
 def допущен(список: dict, uid: str) -> bool:
     """Кому гадание открыто: всем (`all`) или людям из списка (`uids`)."""
     return bool(список.get("all")) or uid in (список.get("uids") or [])
