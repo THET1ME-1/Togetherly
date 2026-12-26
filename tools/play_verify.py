@@ -28,6 +28,7 @@ import datetime as dt
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -110,6 +111,19 @@ def access_token() -> str:
         return _token
 
 
+# Чек Google Play — короткая строка латиницей (в базе 100–200 знаков). Всё
+# остальное выдумано: 26.12.2026 чек из 20 тысяч русских букв раздувал адрес,
+# Google отвечал 413, а «сверить не вышло» хук считает нашей аварией и выдаёт
+# покупку без проверки.
+_ЧЕК_PLAY = re.compile(r"[A-Za-z0-9._\-]{20,1000}")
+
+
+def чек_плохой(code: int) -> bool:
+    """Ошибка в самом чеке, а не в нас: отказ. Наши — нет доступа (401, 403),
+    ожидание и частота (408, 429) и всё, что сломалось у Google (5xx)."""
+    return 400 <= code < 500 and code not in (401, 403, 408, 429)
+
+
 def verify_subscription(purchase_token: str, package: str = "") -> dict:
     """Спрашивает Google про ПОДПИСКУ (`subscriptionsv2`).
 
@@ -117,6 +131,8 @@ def verify_subscription(purchase_token: str, package: str = "") -> dict:
     оплачено. Отменённая подписка остаётся годной до своего срока — человек
     заплатил за месяц и должен его дожить.
     """
+    if not _ЧЕК_PLAY.fullmatch(purchase_token):
+        return {"ok": True, "valid": False, "reason": "bad_token"}
     пакет = (package or PACKAGE).strip()
     url = (f"https://androidpublisher.googleapis.com/androidpublisher/v3"
            f"/applications/{пакет}/purchases/subscriptionsv2/tokens/"
@@ -127,7 +143,7 @@ def verify_subscription(purchase_token: str, package: str = "") -> dict:
         with urllib.request.urlopen(req, timeout=30) as r:
             data = json.loads(r.read())
     except urllib.error.HTTPError as e:
-        if e.code in (400, 404):
+        if чек_плохой(e.code):
             return {"ok": True, "valid": False, "reason": f"google_{e.code}"}
         return {"ok": False, "reason": f"http_{e.code}"}
     except Exception as exc:
@@ -173,6 +189,8 @@ def verify(product_id: str, purchase_token: str, package: str = "") -> dict:
     purchaseState: 0 — куплено, 1 — отменено, 2 — ожидает оплаты. Засчитываем
     только ноль: у отменённой деньги вернули, у ожидающей их ещё не списали.
     """
+    if not _ЧЕК_PLAY.fullmatch(purchase_token):
+        return {"ok": True, "valid": False, "reason": "bad_token"}
     пакет = (package or PACKAGE).strip()
     url = (f"https://androidpublisher.googleapis.com/androidpublisher/v3"
            f"/applications/{пакет}/purchases/products/"
@@ -185,7 +203,7 @@ def verify(product_id: str, purchase_token: str, package: str = "") -> dict:
             data = json.loads(r.read())
     except urllib.error.HTTPError as e:
         # 400 и 404 — Google не знает такой покупки: это отказ, а не наша беда.
-        if e.code in (400, 404):
+        if чек_плохой(e.code):
             return {"ok": True, "valid": False, "reason": f"google_{e.code}"}
         return {"ok": False, "reason": f"http_{e.code}"}
     except Exception as exc:

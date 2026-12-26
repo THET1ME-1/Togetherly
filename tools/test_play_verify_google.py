@@ -60,7 +60,7 @@ class Google:
 def сверить(google: Google, товар: str = "togetherly_plus"):
     with mock.patch.object(play_verify, "access_token", return_value="t"), \
          mock.patch.object(play_verify.urllib.request, "urlopen", google):
-        return play_verify.verify(товар, "токен-покупки")
+        return play_verify.verify(товар, "pokupka-" + "a" * 40)
 
 
 class ТестовыйЧек(unittest.TestCase):
@@ -111,7 +111,7 @@ class НастоящийЧек(unittest.TestCase):
 def сверить_подписку(google: Google):
     with mock.patch.object(play_verify, "access_token", return_value="t"), \
          mock.patch.object(play_verify.urllib.request, "urlopen", google):
-        return play_verify.verify_subscription("токен-подписки", "com.togetherly.money")
+        return play_verify.verify_subscription("podpiska-" + "a" * 40, "com.togetherly.money")
 
 
 class ТестоваяПодписка(unittest.TestCase):
@@ -134,6 +134,21 @@ class ТестоваяПодписка(unittest.TestCase):
         итог = сверить_подписку(g)
         self.assertTrue(итог["valid"])
         self.assertEqual(итог["expiry"], "2026-10-18T12:00:00Z")
+
+
+class ВыдуманныйЧек(unittest.TestCase):
+    """Чек, испорченный нарочно, — отказ, а не «сверить не вышло»: на втором
+    хук выдаёт покупку без проверки (26.12.2026)."""
+
+    def test_мусор_до_google_не_доходит(self):
+        with mock.patch.object(play_verify, "access_token", side_effect=AssertionError("пошли в Google")):
+            for чек in ("x", "я" * 19999, "a" * 1001, "a b" * 20, "../../" + "a" * 40, "a" * 40 + "\n"):
+                for ответ in (play_verify.verify("togetherly_plus", чек), play_verify.verify_subscription(чек)):
+                    self.assertEqual((ответ["ok"], ответ["valid"]), (True, False), чек[:12])
+
+    def test_чья_вина(self):
+        self.assertTrue(all(play_verify.чек_плохой(к) for к in (400, 404, 410, 413, 414)))
+        self.assertFalse(any(play_verify.чек_плохой(к) for к in (401, 403, 408, 429, 500, 503)))
 
 
 if __name__ == "__main__":
