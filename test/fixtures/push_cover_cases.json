@@ -647,6 +647,44 @@
    }
   },
   {
+   "kind": "fortune",
+   "lang": "ru",
+   "ctx": {
+    "from_name": "Катя",
+    "group_id": "g1",
+    "from_uid": "u1",
+    "moon": 1
+   },
+   "cover": {
+    "v": 1,
+    "kind": "fortune",
+    "failed": "Не отправилось, открой приложение",
+    "group": "g1",
+    "kicker": "Луна · Катя",
+    "title": "Катя смотрит на Луну",
+    "body": "Её видно и у тебя. Коснись её, и держите вместе",
+    "tone": "date",
+    "art": {
+     "url": "https://togetherly.day/fortune/push_moon.png"
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Посмотреть",
+      "link": "loveapp://open/fortune"
+     }
+    ],
+    "link": "loveapp://open/fortune",
+    "person": {
+     "uid": "u1",
+     "name": "Катя",
+     "avatar": "",
+     "frame": "",
+     "frame_hole": 31
+    }
+   }
+  },
+  {
    "kind": "place_arrive",
    "lang": "ru",
    "ctx": {
