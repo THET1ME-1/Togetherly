@@ -43,7 +43,7 @@ void main() {
   Map<String, dynamic> state = full;
 
   setUpAll(() async {
-    if (!_shots) return;
+    // Без настоящего шрифта подписи шире, и раскладка другая.
     for (final (family, file) in [
       ('Unbounded', 'Unbounded'),
       ('Onest', 'Onest'),
@@ -184,6 +184,15 @@ void main() {
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
+  /// Панель листается пальцем, пока нужное не окажется на экране.
+  Future<void> reveal(WidgetTester t, Finder f) async {
+    for (var i = 0; i < 8 && t.getCenter(f).dy > 780; i++) {
+      await t.dragFrom(Offset(t.view.physicalSize.width / t.view.devicePixelRatio / 2, 600), const Offset(0, -160));
+      await settle(t);
+    }
+    expect(t.getCenter(f).dy, lessThan(844));
+  }
+
   String count(WidgetTester t, String k) =>
       (t.widgetList<Text>(find.descendant(of: key('country-count-$k'), matching: find.byType(Text))).first).data!;
 
@@ -355,6 +364,7 @@ void main() {
     await pump(t);
     await t.tap(key('live-panel-handle'));
     await settle(t);
+    await reveal(t, key('country-want-ITA'));
     await t.tap(key('country-want-ITA'));
     await settle(t);
     expect(find.text('Хотите сюда оба'), findsOneWidget);
@@ -399,6 +409,7 @@ void main() {
     await t.dragFrom(const Offset(195, 600), const Offset(0, -200));
     await settle(t);
     expect(t.getCenter(f).dy, lessThan(before - 100));
+    await reveal(t, f);
     await t.tap(f);
     await settle(t);
     await shot(t, '9-place');
@@ -429,7 +440,10 @@ void main() {
       await t.tap(key('live-panel-handle'));
       await settle(t);
       await shot(t, '13-320-full-$name');
+      await reveal(t, key('country-want-ITA'));
       await t.tap(key('country-want-ITA'));
+      await settle(t);
+      expect(key('country-name'), findsOneWidget);
       await settle(t);
       await shot(t, '14-320-card-$name');
       expect(t.takeException(), isNull);
