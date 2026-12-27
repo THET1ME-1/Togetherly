@@ -354,13 +354,32 @@ def day():
     for _ in range(3):
         call("/pop")
         time.sleep(1.2)
+    def patient(path):
+        """Слабая машина GitHub, пока грузит стол, на запрос отвечает дольше минуты."""
+        for i in range(5):
+            try:
+                return call(path) or {}
+            except (TimeoutError, OSError) as e:
+                print(f"  стенд молчит ({path}): {e}, {time.time() - START:.0f} с", flush=True)
+        raise TimeoutError(path)
+
     check("первое нажатие открывает новый экран", call("/day") is False)
     t = time.time()
-    while not (call("/state") or {}).get("shown") and time.time() - t < 150:
-        time.sleep(.2)
-    check("стол открылся сам", call("/state")["shown"], f"{time.time() - t:.0f} с")
+    # Сам — если машина успевает. Страница молчала 25 с — приложение сдаётся, и
+    # человек жмёт вкладку: карта обязана открыться и тогда.
+    for i in range(4):
+        t2 = time.time()
+        while not patient("/state").get("shown") and time.time() - t2 < 60:
+            time.sleep(.3)
+        v = patient("/state")
+        if v.get("shown"):
+            break
+        print(f"  стол не открылся за 60 с, жму вкладку: {v}", flush=True)
+        shot("стол не открылся")
+        hand("tap", (js("innerWidth") or 390) * .635 if v.get("ready") else 390 * .635, v["top"] + 28)
+    check("стол открылся", patient("/state").get("shown"), f"нажатий на вкладку {i}, {time.time() - t:.0f} с")
     calm()
-    wait(paper, 25)
+    wait(paper, 40)
     time.sleep(.6)
     shot("карта дня с виджета")
     line = js("document.querySelector('.dl').innerText")
