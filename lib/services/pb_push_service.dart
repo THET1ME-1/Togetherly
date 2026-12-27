@@ -303,13 +303,19 @@ class PbPushService {
       try {
         final r = e.record;
         final moon = r?.id == 'moon' && r?.data['k'] == 'call';
-        if (r == null || (r.id != 'call' && !moon) || r.data['by'] != partnerUid) return;
+        final rune = r?.id == 'rune' && r?.data['k'] == 'send';
+        if (r == null || (r.id != 'call' && !moon && !rune) || r.data['by'] != partnerUid) return;
         if (FortuneController.atTable) return;
         final lang = LocaleService.instance.language.code;
         String say(String key) => (kPushCoverTexts[key]![lang] ?? kPushCoverTexts[key]!['ru']!).replaceAll('{name}', partner);
         if (moon) {
           _notify('fortune$groupId'.hashCode, say('moon_call_title'), say('moon_call_body'),
               thread: 'fortune', cover: {'from_name': partner, 'moon': 1});
+          return;
+        }
+        if (rune) {
+          _notify('fortune$groupId'.hashCode, say('rune_title'), say('rune_body'),
+              thread: 'fortune', cover: {'from_name': partner, 'rune': 1});
           return;
         }
         // Совместимость зовёт отвечать, а не тянуть карту.

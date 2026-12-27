@@ -685,6 +685,44 @@
    }
   },
   {
+   "kind": "fortune",
+   "lang": "de",
+   "ctx": {
+    "from_name": "Катя",
+    "group_id": "g1",
+    "from_uid": "u1",
+    "rune": 1
+   },
+   "cover": {
+    "v": 1,
+    "kind": "fortune",
+    "failed": "Nicht gesendet, öffne die App",
+    "group": "g1",
+    "kicker": "Runenbeutel · Катя",
+    "title": "Катя schickt dir einen Stein",
+    "body": "Öffne ihn und sieh, was er bedeutet",
+    "tone": "date",
+    "art": {
+     "url": "https://togetherly.day/fortune/push_rune.png"
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Stein nehmen",
+      "link": "loveapp://open/fortune"
+     }
+    ],
+    "link": "loveapp://open/fortune",
+    "person": {
+     "uid": "u1",
+     "name": "Катя",
+     "avatar": "",
+     "frame": "",
+     "frame_hole": 31
+    }
+   }
+  },
+  {
    "kind": "place_arrive",
    "lang": "ru",
    "ctx": {

@@ -46,6 +46,7 @@ const Set<String> kColoringOnSite = {
 /// Хрустальный шар гадания. Как `ШАР_ГАДАНИЯ` сервера.
 const String kFortuneBall = 'https://togetherly.day/fortune/push.png';
 const String kFortuneMoon = 'https://togetherly.day/fortune/push_moon.png';
+const String kFortuneRune = 'https://togetherly.day/fortune/push_rune.png';
 
 /// Подарки, которые принимают ответом текстом (`Gift.wantsReply`): им
 /// «Поблагодарить» из шторки не годится. Как `ПОДАРКИ_С_ОТВЕТОМ` сервера.
@@ -346,6 +347,20 @@ Map<String, Object?>? _buildCover(
         'art': _picture(kFortuneMoon),
         'actions': _buttons(lang, [
           ['open', 'a_moon', 'fortune'],
+        ]),
+        'link': '${kCoverOpen}fortune',
+      };
+    // `rune` — мешочек рун: партнёр прислал камень.
+    case 'fortune' when ctx['rune'] != null && ctx['rune'] != 0:
+      return {
+        ...base,
+        'kicker': '${_t('c_rune', lang)} · $name',
+        'title': or(title, _t('rune_title', lang).replaceAll('{name}', name)),
+        'body': or(body, _t('rune_body', lang)),
+        'tone': 'date',
+        'art': _picture(kFortuneRune),
+        'actions': _buttons(lang, [
+          ['open', 'a_rune', 'fortune'],
         ]),
         'link': '${kCoverOpen}fortune',
       };
