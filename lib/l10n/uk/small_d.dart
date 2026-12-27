@@ -31,6 +31,9 @@ const Map<String, String> smallDUk = {
   'emailConfirmHint': 'Надішлемо код, щоб ви завжди могли повернутися в акаунт',
   'emailConfirmFull': 'Скринька переповнена або листа немає? Вкажіть іншу пошту.',
   'emailConfirmLater': 'Продовжити без коду',
+  'loginCodeTitle': 'Це ви входите?',
+  'loginCodeHint': 'Вхід із нової країни, тому ми надіслали код на {email}. Загляньте й у «Спам».',
+  'loginCodeNoMail': 'Немає доступу до пошти',
 
   // mascot_gallery
   'mascotSaveFailed': 'Не вдалося зберегти маскота. Перевірте з’єднання.',

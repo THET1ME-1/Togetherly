@@ -248,4 +248,33 @@ const Map<String, Map<String, String>> accountEmailStrings = {
     'fr': 'Continuer sans code',
     'de': 'Ohne Code fortfahren',
   },
+
+  // ── Код при входе из новой страны (login_code_sheet.dart) ──
+  'loginCodeTitle': {
+    'ru': 'Это вы входите?',
+    'en': 'Is it you?',
+    'pt': 'É você?',
+    'it': 'Sei tu?',
+    'es': '¿Eres tú?',
+    'fr': 'C’est bien vous ?',
+    'de': 'Bist du das?',
+  },
+  'loginCodeHint': {
+    'ru': 'Вход из новой страны, поэтому мы отправили код на {email}. Загляните и в «Спам».',
+    'en': 'You’re signing in from a new country, so we sent a code to {email}. Check spam too.',
+    'pt': 'Você está entrando de um novo país, então enviamos um código para {email}. Veja também o spam.',
+    'it': 'Accedi da un nuovo Paese, quindi abbiamo inviato un codice a {email}. Controlla anche lo spam.',
+    'es': 'Entras desde un país nuevo, así que enviamos un código a {email}. Mira también el spam.',
+    'fr': 'Vous vous connectez depuis un nouveau pays : nous avons envoyé un code à {email}. Regardez aussi les spams.',
+    'de': 'Du meldest dich aus einem neuen Land an, deshalb haben wir einen Code an {email} geschickt. Schau auch im Spam nach.',
+  },
+  'loginCodeNoMail': {
+    'ru': 'Нет доступа к почте',
+    'en': 'No access to email',
+    'pt': 'Sem acesso ao e-mail',
+    'it': 'Non ho accesso all’e-mail',
+    'es': 'Sin acceso al correo',
+    'fr': 'Pas d’accès à l’e-mail',
+    'de': 'Kein Zugriff auf E-Mail',
+  },
 };

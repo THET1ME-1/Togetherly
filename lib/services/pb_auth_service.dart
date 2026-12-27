@@ -18,6 +18,7 @@ import '../models/partner_reset.dart';
 import '../models/session_restore.dart';
 import '../utils/auth_failure.dart';
 import 'home_widget_service.dart';
+import 'login_code.dart';
 import 'pocketbase_service.dart';
 import 'restore_key_service.dart';
 
@@ -108,6 +109,11 @@ class PbAuthService {
               .authWithPassword(email, password)
               .timeout(netTimeout);
         } on ClientException catch (login) {
+          // Аккаунт свой, но вход просит код: экран предложит войти, код
+          // спросит уже он.
+          if (LoginCodeRequired.of(login) != null) {
+            Error.throwWithStackTrace(e, taken);
+          }
           // Вход не пустил — аккаунт чужой или заведён через Google без
           // пароля. Отдаём наружу «почта занята», а не отказ входа: его экран
           // показывал как «Некорректный email» (отзыв в Play 16.11.2026).
@@ -170,6 +176,9 @@ class PbAuthService {
       await _ensureProfile();
       return _svc.currentUser;
     } catch (e, st) {
+      // Пароль верный, но страна новая: ждём код из письма, это не ошибка.
+      final ask = LoginCodeRequired.of(e);
+      if (ask != null) throw ask;
       final cred = e is ClientException &&
           (e.statusCode == 400 || e.statusCode == 403);
       // Мигрированный из Firebase юзер: scrypt-хеш в PB не переносится, поэтому
@@ -194,6 +203,35 @@ class PbAuthService {
       }
       rethrow;
     }
+  }
+
+  /// Код из письма при входе из новой страны. null — вошли, иначе причина:
+  /// `wrong`, `expired`, `tries`, `network`.
+  Future<String?> confirmLoginCode(LoginCodeRequired ask, String code) async {
+    try {
+      final res = await _pb.send(
+        '/api/auth/login-code',
+        method: 'POST',
+        body: {'challenge': ask.challenge, 'code': code},
+      ).timeout(const Duration(seconds: 20));
+      final auth = RecordAuth.fromJson(Map<String, dynamic>.from(res as Map));
+      _pb.authStore.save(auth.token, auth.record);
+    } on ClientException catch (e) {
+      final why = e.response['code'];
+      return why == 'wrong' || why == 'expired' || why == 'tries'
+          ? why as String
+          : 'network';
+    } catch (e) {
+      debugPrint('PbAuth.confirmLoginCode failed: $e');
+      return 'network';
+    }
+    try {
+      await _ensureProfile();
+    } catch (e) {
+      // Сессия уже есть, профиль догрузится на главной.
+      debugPrint('PbAuth.confirmLoginCode profile: $e');
+    }
+    return null;
   }
 
   /// «Мост» миграции паролей Firebase→PB: при первом входе мигрированного юзера

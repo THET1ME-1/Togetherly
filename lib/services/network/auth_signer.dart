@@ -41,6 +41,7 @@ class AuthSigner {
     '/api/apple/native',
     '/api/restore-key/login',
     '/api/auth/partner-reset/complete',
+    '/api/auth/login-code',
   };
 
   static bool signs(String method, String path) => method == 'POST' && _paths.contains(path);

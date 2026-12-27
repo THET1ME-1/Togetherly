@@ -7,7 +7,9 @@ import 'package:pocketbase/pocketbase.dart' show ClientException;
 import '../dict_strings.dart';
 import '../models/partner_reset.dart';
 import '../models/user_data.dart';
+import '../services/login_code.dart';
 import '../services/pb_auth_service.dart';
+import '../widgets/common/login_code_sheet.dart';
 import '../services/locale_service.dart';
 import '../services/network/server_reach.dart';
 import '../utils/auth_failure.dart';
@@ -130,10 +132,44 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       await _continueAfterSignIn(auth);
+    } on LoginCodeRequired catch (ask) {
+      await _askLoginCode(ask, password);
     } catch (e) {
       final message = await _authErrorText(e);
       if (mounted) setState(() => _isLoading = false);
       _showError(message);
+    }
+  }
+
+  /// Вход из новой страны: код из письма, без доступа к почте — сброс через
+  /// партнёра.
+  Future<void> _askLoginCode(LoginCodeRequired ask, String password) async {
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    final auth = PbAuthService();
+    final done = await showLoginCodeSheet(
+      context,
+      scheme: ProfileTheme.themeFor(context.appTheme).colorScheme,
+      ask: ask,
+      confirm: auth.confirmLoginCode,
+      resend: () async {
+        try {
+          await _signInAllowingTypo(
+              auth, _emailController.text.trim(), password);
+        } on LoginCodeRequired catch (next) {
+          return next;
+        } catch (_) {}
+        return null;
+      },
+    );
+    if (!mounted || done == null) return;
+    if (done == LoginCodeOutcome.noMail) return _forgotPassword();
+    setState(() => _isLoading = true);
+    try {
+      await _continueAfterSignIn(auth);
+    } catch (e) {
+      if (mounted) setState(() => _isLoading = false);
+      _showError(await _authErrorText(e));
     }
   }
 
@@ -264,6 +300,8 @@ class _LoginScreenState extends State<LoginScreen> {
         try {
           final user = await auth.signInWithEmail(email: typo, password: password);
           if (user != null) return user;
+        } on LoginCodeRequired {
+          rethrow;
         } catch (_) {
           // Нет такого аккаунта или другой пароль — пробуем следующий.
         }
