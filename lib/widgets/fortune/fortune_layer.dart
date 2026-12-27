@@ -235,13 +235,16 @@ class FortuneController extends ChangeNotifier {
     _state = state;
     final v = state['page'].toString();
     // Страницу на экране не меняем под рукой: новая версия — в следующий раз.
-    if (page == null || (page != v && !_shown && !_ready)) page = v;
-    // Страница наготове устарела: на сервере новая версия — заводим её.
-    if (native && _ready && page != v && !_shown && !_entering) {
+    if (page == null || (page != v && !_shown && !_ready && !_made)) page = v;
+    // Страница наготове или ещё грузится, а на сервере новая — заводим новую.
+    // Раньше та, что грузилась, так и открывалась прошлой (27.12.2026).
+    if (native && page != v && !_shown && !_entering) {
       page = v;
       _ready = _made = false;
       unawaited(prepare());
     }
+    // За столом не дёргаем, но следующий запуск готовит уже новую.
+    if (native && page != v) unawaited(FortuneService.instance.warmNext(FortuneService.pageUrl(v, still: still, lang: lang)));
     _dot = dotOf(state, PocketBaseService().userId ?? '', DateTime.now());
     notifyListeners();
   }

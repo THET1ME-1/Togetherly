@@ -175,6 +175,36 @@ void main() {
       expect(await c.enter(() async => null, now: true).timeout(const Duration(milliseconds: 50), onTimeout: () => true), isTrue);
     });
 
+    // Владелец 27.12.2026: «обновляется не с первого раза, полностью
+    // перезапустил — и всё равно». Новая версия приходила, пока грузилась
+    // прошлая, и открывалась прошлая.
+    test('новая версия страницы пришла, пока грузится прошлая, — открывается новая', () async {
+      final urls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (c) async {
+        if (c.method == 'create') urls.add((c.arguments as Map)['url'] as String);
+        return true;
+      });
+      final c = await opened();
+      expect(urls.single, contains('v0123456789ab'));
+      FortuneService.instance.debugSend = (_) async => {'on': true, 'page': 'vnewnewnew01', 'items': []};
+      await c.refresh();
+      await pumpEventQueue();
+      expect(urls.last, contains('vnewnewnew01'));
+      expect((await SharedPreferences.getInstance()).getString('fortune_warm'), contains('vnewnewnew01'));
+    });
+
+    test('новая версия пришла за столом: стол не дёргается, следующий запуск готовит новую', () async {
+      final c = await opened();
+      await says('ready');
+      await says('shown');
+      calls.clear();
+      FortuneService.instance.debugSend = (_) async => {'on': true, 'page': 'vnewnewnew01', 'items': []};
+      await c.refresh();
+      await pumpEventQueue();
+      expect(calls, isNot(contains('create')));
+      expect((await SharedPreferences.getInstance()).getString('fortune_warm'), contains('vnewnewnew01'));
+    });
+
     test('старый экран закрылся позже нового — окно нового цело', () async {
       for (final wasReady in [true, false]) {
         final old = await opened();
