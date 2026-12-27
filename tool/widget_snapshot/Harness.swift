@@ -147,11 +147,11 @@ struct SnapshotHarness: App {
             let d = AppGroup.defaults
             d?.set("g1", forKey: "daycard_latest_group")
             if !table.isEmpty { d?.set(table, forKey: "daycard_g1_table") }
-            if !back.isEmpty { d?.set(fixture("day_back_\(back).webp"), forKey: "daycard_g1_back") }
-            d?.set(fixture("day_tu_wow.webp"), forKey: "daycard_tu_wow")
-            d?.set(fixture("day_tu_look.webp"), forKey: "daycard_tu_look")
+            if !back.isEmpty { d?.set(fixture("day_back_\(back).webp.jpg"), forKey: "daycard_g1_back") }
+            d?.set(fixture("day_tu_wow.webp.jpg"), forKey: "daycard_tu_wow")
+            d?.set(fixture("day_tu_look.webp.jpg"), forKey: "daycard_tu_look")
             if let card {
-                d?.set(day, forKey: "daycard_g1_day"); d?.set(fixture("day_card_\(card).webp"), forKey: "daycard_g1_card")
+                d?.set(day, forKey: "daycard_g1_day"); d?.set(fixture("day_card_\(card).webp.jpg"), forKey: "daycard_g1_card")
                 d?.set(line, forKey: "daycard_g1_line"); d?.set(deed, forKey: "daycard_g1_deed")
             }
             if lang { d?.set("Karte des Tages", forKey: "wl_dc_title"); d?.set("Eine für euch zwei", forKey: "wl_dc_one"); d?.set("Aufdecken", forKey: "wl_dc_open") }
