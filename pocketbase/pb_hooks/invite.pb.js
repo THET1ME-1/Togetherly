@@ -75,6 +75,11 @@ routerAdd("POST", "/api/invite/accept", (e) => {
 
   if (!code) return deny(400, "Код не указан", "пустой код");
 
+  // Подбор кодов: 27.12.2026 посторонний так вошёл к 96 людям (invite_limit.js).
+  const limit = require(`${__hooks}/invite_limit.js`).jsvm(e);
+  const shut = limit.gate();
+  if (shut !== null) return e.json(429, shut);
+
   // ── хелперы ────────────────────────────────────────────────────────────────
   const membersOf = (g) => {
     try { return JSON.parse(g.getString("members") || "[]") || []; }
@@ -139,6 +144,7 @@ routerAdd("POST", "/api/invite/accept", (e) => {
     if (waiting) {
       return e.json(200, { success: true, waiting: true, pairId: waiting.id, code: code });
     }
+    limit.miss();
     // Чаще всего код не поддельный, а фантомный: сборки до 24 июля рисовали
     // его на устройстве сами, когда сервер был недоступен, и такой код осел в
     // памяти телефона навсегда (перевыпуск идёт только на пустом поле). Просить
@@ -214,5 +220,6 @@ routerAdd("POST", "/api/invite/accept", (e) => {
   // Код привязываем к получившейся паре ПОСЛЕ успеха — повтор того же кода
   // тем же человеком попадёт во «вход в свою пару» и ответит успехом.
   bindCode(res.pairId);
+  limit.done(res.pairId);
   return e.json(200, res);
 }, $apis.requireAuth());

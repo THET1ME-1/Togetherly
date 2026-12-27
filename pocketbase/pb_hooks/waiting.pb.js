@@ -144,6 +144,9 @@ routerAdd("POST", "/api/waiting/claim", (e) => {
     return e.json(status, { success: false, message: message });
   };
   if (!code) return deny(400, "Код не указан", "пустой код");
+  const limit = require(`${__hooks}/invite_limit.js`).jsvm(e);
+  const shut = limit.gate();
+  if (shut !== null) return e.json(429, shut);
 
   const hp = (path, method, payload) => {
     const r = $http.send({
@@ -167,7 +170,7 @@ routerAdd("POST", "/api/waiting/claim", (e) => {
     $app.logger().warn("waiting claim: hotpath недоступен", "err", String(err));
     return deny(500, "Не удалось отправить заявку", "hotpath недоступен");
   }
-  if (!пара) return deny(404, "Код не найден", "нет такого claim_token");
+  if (!пара) { limit.miss(); return deny(404, "Код не найден", "нет такого claim_token"); }
   if (!пара.waiting_mode) return deny(400, "Место уже занято", "waiting_mode выключен");
 
   const members = Array.isArray(пара.members) ? пара.members : [];
