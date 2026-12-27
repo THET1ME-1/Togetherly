@@ -15,6 +15,7 @@ import 'package:image_cropper/image_cropper.dart';
 import '../models/user_data.dart';
 import '../theme/profile_theme.dart';
 import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
+import '../services/email_change_service.dart';
 import '../services/pb_auth_service.dart';
 import '../services/pb_data_service.dart';
 import '../services/pb_media_service.dart';
@@ -30,6 +31,7 @@ import '../utils/network_failure_text.dart';
 import '../theme/theme_scope.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/email_change_sheet.dart';
 import '../widgets/common/guide_mascot.dart';
 
 
@@ -341,6 +343,17 @@ class _SetupScreenState extends State<SetupScreen>
         customGender: _customGenderValue(),
         avatarUrl: finalAvatarUrl,
       );
+
+      // Код на почту сразу после регистрации. Просить ли — решает сервер;
+      // вошедших через Google и Apple он не спрашивает. Не дошло письмо или
+      // ящик переполнен — другая почта или «Продолжить без кода».
+      if (await EmailChangeService.instance.confirmNeeded() && mounted) {
+        final confirmed = await showEmailConfirmSheet(context,
+            scheme: ProfileTheme.schemeFor(widget.userData.theme),
+            email: email,
+            canSkip: true);
+        if (confirmed != null) await widget.userData.setEmail(confirmed);
+      }
 
       if (!mounted) return;
       Navigator.of(context).pushReplacement(

@@ -49,6 +49,8 @@ void main() {
       'emailChangeSend', 'emailChangeSentTo', 'emailChangeCodeLabel',
       'emailChangeConfirm', 'emailChangeResend', 'emailChangeResendIn',
       'emailChangeOther', 'emailChangeDone',
+      'emailConfirmTitle', 'emailConfirmHint', 'emailConfirmFull',
+      'emailConfirmLater',
       for (final e in EmailChangeError.values) 'emailChangeErr.${e.name}',
     ];
     for (final key in keys) {
@@ -111,6 +113,107 @@ void main() {
     expect(results, isEmpty);
   });
 
+  // Подтверждение своей почты (27.12.2026): при регистрации и после трёх
+  // неверных кодов пары.
+  Future<(_FakeService, List<String?>)> confirm(WidgetTester tester,
+      {EmailChangeResult first = const EmailChangeResult.ok(), bool later = true}) async {
+    final fake = _FakeService()..nextRequest = first;
+    final results = <String?>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: ElevatedButton(
+            onPressed: () async => results.add(await showEmailConfirmSheet(
+              context,
+              scheme: ColorScheme.fromSeed(seedColor: const Color(0xFFFF7E8B)),
+              email: 'me@mail.com',
+              canSkip: later,
+              service: fake,
+            )),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return (fake, results);
+  }
+
+  testWidgets('подтверждение: письмо уходит само, код закрывает лист', (tester) async {
+    final (fake, results) = await confirm(tester);
+    expect(fake.requested, ['me@mail.com']);
+    expect(find.text('Подтвердите почту'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('email-change-code')), '123456');
+    await tester.pumpAndSettle();
+    expect(results, ['me@mail.com']);
+  });
+
+  testWidgets('ящик забит: можно указать другую почту', (tester) async {
+    final (fake, results) = await confirm(tester);
+    expect(find.textContaining('Ящик переполнен'), findsOneWidget);
+    await tester.tap(find.text('Другая почта'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('email-change-email')), 'two@mail.com');
+    await tester.tap(find.byKey(const Key('email-change-main')));
+    await tester.pump();
+    expect(fake.requested, ['me@mail.com', 'two@mail.com']);
+    await tester.enterText(find.byKey(const Key('email-change-code')), '123456');
+    await tester.pumpAndSettle();
+    expect(results, ['two@mail.com']);
+  });
+
+  testWidgets('при регистрации можно продолжить без кода', (tester) async {
+    final (_, results) = await confirm(tester);
+    await tester.tap(find.byKey(const Key('email-confirm-later')));
+    await tester.pumpAndSettle();
+    expect(results, [null]);
+  });
+
+  testWidgets('письмо не ушло: причина на экране, продолжить всё равно можно', (tester) async {
+    final (_, results) = await confirm(tester,
+        first: const EmailChangeResult.failed(EmailChangeError.mail));
+    expect(find.byKey(const Key('email-change-error')), findsOneWidget);
+    expect(find.byKey(const Key('email-change-email')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('email-confirm-later')));
+    await tester.pumpAndSettle();
+    expect(results, [null]);
+  });
+
+  testWidgets('код уже отправлен минуту назад — сразу поле кода', (tester) async {
+    await confirm(tester,
+        first: const EmailChangeResult.failed(EmailChangeError.wait, retryIn: 40));
+    expect(find.byKey(const Key('email-change-code')), findsOneWidget);
+    expect(find.text('Ещё раз через 40 с'), findsOneWidget);
+  });
+
+  testWidgets('после неверных кодов пары пропуска нет', (tester) async {
+    await confirm(tester, later: false);
+    expect(find.byKey(const Key('email-confirm-later')), findsNothing);
+  });
+
+  testWidgets('узкий экран и крупный шрифт — без переполнения', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final lang in AppLanguage.values) {
+      await tester.runAsync(() => LocaleService.instance.setLanguage(lang));
+      await confirm(tester);
+      expect(tester.takeException(), isNull, reason: lang.code);
+      await tester.tap(find.byKey(const Key('email-confirm-later')));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  test('регистрация и оба экрана ввода кода пары подключены', () {
+    expect(File('lib/screens/setup_screen.dart').readAsStringSync(), contains('confirmNeeded()'));
+    for (final f in ['invite_partner_screen', 'connect_partner_screen']) {
+      expect(File('lib/screens/$f.dart').readAsStringSync(), contains('confirmEmailForCode('), reason: f);
+    }
+  });
+
   test('настройки и профиль подключены, хук закрыт входом', () {
     final settings = File('lib/screens/settings_screen.dart').readAsStringSync();
     final profile = File('lib/screens/profile_screen.dart').readAsStringSync();
@@ -118,7 +221,7 @@ void main() {
     expect(settings, contains("trKey('emailChangeTitle')"));
     expect(profile, contains('showEmailChangeSheet('));
     expect(profile, contains('widget.userData.setEmail(email)'));
-    expect('\$apis.requireAuth("users")'.allMatches(hook).length, 2);
+    expect('\$apis.requireAuth("users")'.allMatches(hook).length, 3);
     expect(hook, contains('record.newAuthToken()'));
   });
 }

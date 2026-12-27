@@ -61,6 +61,10 @@ class ConnectionsManager extends ChangeNotifier {
   /// свой код, группа полна) была видна.
   String? lastAcceptMessage;
 
+  /// Последний код не принят, пока не подтверждена почта: экран открывает лист
+  /// подтверждения и шлёт код ещё раз.
+  bool lastAcceptNeedsEmail = false;
+
   /// Почему сервер отказался заводить пару с пустым местом. Лист показывает эту
   /// строку у себя внутри: снекбар из нижнего листа уезжает ПОД лист, и отказ
   /// выглядит как «нажимаю — ничего не происходит».
@@ -160,6 +164,7 @@ class ConnectionsManager extends ChangeNotifier {
   Future<bool> acceptCodeAndCreateGroup(String code) async {
     code = code.toUpperCase().trim();
     debugPrint('acceptCodeAndCreateGroup: code=$code');
+    lastAcceptNeedsEmail = false;
 
     // Check self-codes across ALL connections
     for (var c in _connections) {
@@ -179,6 +184,7 @@ class ConnectionsManager extends ChangeNotifier {
     // Текст отказа приходит с сервера по-русски — на экран он идёт на языке
     // приложения (`serverMessageText`).
     final serverText = result['message'] as String?;
+    lastAcceptNeedsEmail = result['needsEmail'] == true;
     lastAcceptMessage = serverText == null
         ? null
         : serverMessageText(serverText,

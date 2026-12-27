@@ -2351,7 +2351,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (!mounted || _pairData.isPaired) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => InvitePartnerScreen(pairData: _pairData, theme: _t),
+        builder: (_) => InvitePartnerScreen(
+                pairData: _pairData, theme: _t, userData: widget.userData),
         settings: const RouteSettings(name: '/invite_partner'),
       ),
     );
@@ -4714,7 +4715,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           unawaited(HintQueue.instance.markSeen('solo_invite'));
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => InvitePartnerScreen(pairData: _pairData, theme: _t),
+              builder: (_) => InvitePartnerScreen(
+                pairData: _pairData, theme: _t, userData: widget.userData),
               settings: const RouteSettings(name: '/invite_partner'),
             ),
           );

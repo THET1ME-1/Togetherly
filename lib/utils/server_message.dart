@@ -30,6 +30,12 @@ const Map<String, String> kServerMessagesEn = {
   'Не удалось отправить заявку': 'Couldn’t send the request',
   'У вас уже есть пара': 'You already have a pair',
   'У вас уже есть пара — выйдите из неё': 'You already have a pair — leave it first',
+  'Слишком много неверных кодов. Подождите 10 минут':
+      'Too many wrong codes. Wait 10 minutes',
+  'Слишком много неверных кодов за день. Попробуйте завтра':
+      'Too many wrong codes today. Try again tomorrow',
+  'Слишком много новых пар за день. Попробуйте завтра':
+      'Too many new pairs today. Try again tomorrow',
   // Отказы, которые собирает само приложение (`PbDataService.acceptInviteCode`).
   'Введите код': 'Enter the code',
   'Сессия истекла — войдите заново': 'Your session has expired — please sign in again',

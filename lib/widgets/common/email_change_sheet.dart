@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../dict_strings.dart';
+import '../../models/user_data.dart';
 import '../../services/email_change_service.dart';
+import '../../services/locale_service.dart';
+import '../../services/pocketbase_service.dart';
 import '../../theme/fonts.dart';
 import '../../theme/profile_theme.dart';
 import '../app_sheet.dart';
@@ -30,13 +33,69 @@ Future<String?> showEmailChangeSheet(
   );
 }
 
+/// Подтвердить свою почту кодом: письмо уходит само, адрес можно заменить
+/// (опечатка, переполненный ящик). Возвращает подтверждённую почту или null.
+/// [canSkip] — при регистрации: «Продолжить без кода», новичка не держим.
+Future<String?> showEmailConfirmSheet(
+  BuildContext context, {
+  required ColorScheme scheme,
+  required String email,
+  bool canSkip = false,
+  EmailChangeService? service,
+}) {
+  return showAppSheet<String>(
+    context,
+    background: scheme.surfaceContainerLow,
+    builder: (_) => Theme(
+      data: ProfileTheme.data(scheme),
+      child: EmailChangeSheet(
+        service: service ?? EmailChangeService.instance,
+        initialEmail: email,
+        confirming: true,
+        canSkip: canSkip,
+      ),
+    ),
+  );
+}
+
+/// Сервер перестал принимать коды пары, пока почта не подтверждена. true —
+/// подтвердили, код можно слать снова.
+Future<bool> confirmEmailForCode(
+  BuildContext context, {
+  required ColorScheme scheme,
+  UserData? userData,
+}) async {
+  final mine =
+      userData?.email ??
+      PocketBaseService().currentUser?.getStringValue('email') ??
+      '';
+  final email = await showEmailConfirmSheet(
+    context,
+    scheme: scheme,
+    email: mine,
+  );
+  if (email == null) return false;
+  await userData?.setEmail(email);
+  return true;
+}
+
 class EmailChangeSheet extends StatefulWidget {
-  const EmailChangeSheet({super.key, required this.service, this.initialEmail = ''});
+  const EmailChangeSheet({
+    super.key,
+    required this.service,
+    this.initialEmail = '',
+    this.confirming = false,
+    this.canSkip = false,
+  });
 
   final EmailChangeService service;
 
   /// Готовый адрес в поле — исправление опечатки в почте аккаунта.
   final String initialEmail;
+
+  /// Подтверждаем свою почту, а не меняем: код уходит при открытии.
+  final bool confirming;
+  final bool canSkip;
 
   @override
   State<EmailChangeSheet> createState() => _EmailChangeSheetState();
@@ -57,6 +116,9 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
   void initState() {
     super.initState();
     _email.text = widget.initialEmail;
+    if (widget.confirming) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _send());
+    }
   }
 
   @override
@@ -95,6 +157,13 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
     } else {
       setState(() => _error = _say(res.error!));
       if (res.error == EmailChangeError.wait && res.retryIn > 0) {
+        // Лист закрыли и открыли снова: прежний код ещё живой, ждём его.
+        if (widget.confirming && email == widget.initialEmail) {
+          setState(() {
+            _sentTo = email;
+            _error = '';
+          });
+        }
         _countdown(res.retryIn);
       }
     }
@@ -123,16 +192,15 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
     final second = _sentTo.isNotEmpty;
 
     InputDecoration field(String label) => InputDecoration(
-          labelText: label,
-          filled: true,
-          fillColor: cs.surfaceContainerHigh,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        );
+      labelText: label,
+      filled: true,
+      fillColor: cs.surfaceContainerHigh,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+    );
 
     final progress = SizedBox(
       width: 22,
@@ -141,7 +209,9 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
     );
 
     return SheetScaffold(
-      title: trKey('emailChangeTitle'),
+      title: trKey(
+        widget.confirming ? 'emailConfirmTitle' : 'emailChangeTitle',
+      ),
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -149,42 +219,62 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
             key: const Key('email-change-main'),
             onPressed: _busy ? null : (second ? _confirm : _send),
             style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(56)),
+              minimumSize: const Size.fromHeight(56),
+            ),
             child: _busy
                 ? progress
-                : Text(trKey(second ? 'emailChangeConfirm' : 'emailChangeSend')),
+                : Text(
+                    trKey(second ? 'emailChangeConfirm' : 'emailChangeSend'),
+                  ),
           ),
           if (second) ...[
             const SizedBox(height: 4),
-            Row(
-              children: [
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
+            // Ряд переносится: на 320 точках с крупным шрифтом две подписи рядом
+            // не помещаются.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
                             _sentTo = '';
                             _code.clear();
                             _error = '';
                           }),
-                  child: Text(trKey('emailChangeOther')),
-                ),
-                const Spacer(),
-                TextButton(
-                  key: const Key('email-change-resend'),
-                  onPressed: _busy || _resendIn > 0
-                      ? null
-                      : () {
-                          _email.text = _sentTo;
-                          _send();
-                        },
-                  child: Text(_resendIn > 0
-                      ? trKey('emailChangeResendIn')
-                          .replaceAll('{s}', '$_resendIn')
-                      : trKey('emailChangeResend')),
-                ),
-              ],
+                    child: Text(trKey('emailChangeOther')),
+                  ),
+                  TextButton(
+                    key: const Key('email-change-resend'),
+                    onPressed: _busy || _resendIn > 0
+                        ? null
+                        : () {
+                            _email.text = _sentTo;
+                            _send();
+                          },
+                    child: Text(
+                      _resendIn > 0
+                          ? trKey(
+                              'emailChangeResendIn',
+                            ).replaceAll('{s}', '$_resendIn')
+                          : trKey('emailChangeResend'),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
+          if (widget.canSkip)
+            TextButton(
+              key: const Key('email-confirm-later'),
+              onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              child: Text(trKey('emailConfirmLater')),
+            ),
         ],
       ),
       child: SingleChildScrollView(
@@ -194,9 +284,10 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
           children: [
             if (!second) ...[
               Text(
-                trKey('emailChangeHint'),
-                style: AppFonts.onest(
-                    size: 14.5, color: cs.onSurfaceVariant),
+                trKey(
+                  widget.confirming ? 'emailConfirmHint' : 'emailChangeHint',
+                ),
+                style: AppFonts.onest(size: 14.5, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -207,13 +298,16 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
                 autocorrect: false,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
-                decoration: field(trKey('emailChangeNewLabel')),
+                decoration: field(
+                  widget.confirming
+                      ? LocaleService.current.email
+                      : trKey('emailChangeNewLabel'),
+                ),
               ),
             ] else ...[
               Text(
                 trKey('emailChangeSentTo').replaceAll('{email}', _sentTo),
-                style: AppFonts.onest(
-                    size: 14.5, color: cs.onSurfaceVariant),
+                style: AppFonts.onest(size: 14.5, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -230,9 +324,19 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
                   if (v.length == 6) _confirm();
                 },
                 style: AppFonts.unbounded(
-                    size: 24, weight: 700, color: cs.onSurface),
+                  size: 24,
+                  weight: 700,
+                  color: cs.onSurface,
+                ),
                 decoration: field(trKey('emailChangeCodeLabel')),
               ),
+              if (widget.confirming) ...[
+                const SizedBox(height: 10),
+                Text(
+                  trKey('emailConfirmFull'),
+                  style: AppFonts.onest(size: 14, color: cs.onSurfaceVariant),
+                ),
+              ],
             ],
             if (_error.isNotEmpty) ...[
               const SizedBox(height: 10),

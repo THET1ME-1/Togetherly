@@ -206,6 +206,9 @@ class PairData extends ChangeNotifier {
   /// код, группа полна) — для честного сообщения вместо generic «код не найден».
   String? get lastAcceptMessage => _manager.lastAcceptMessage;
 
+  /// Сервер ждёт подтверждения почты, прежде чем принимать коды дальше.
+  bool get lastAcceptNeedsEmail => _manager.lastAcceptNeedsEmail;
+
   /// Свой ли код? Проверяет по ВСЕМ connections.
   bool isSelfCode(String code) {
     return _manager.isSelfCodeAny(code);

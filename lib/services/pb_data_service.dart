@@ -1294,7 +1294,12 @@ class PbDataService {
       }
       final msg = (e.response['message'] ?? 'Ошибка приёма кода').toString();
       debugPrint('PbData.acceptInviteCode hook ${e.statusCode}: $msg');
-      return {'success': false, 'message': msg};
+      return {
+        'success': false,
+        'message': msg,
+        // Три неверных кода при неподтверждённой почте (invite_limit.js).
+        if (e.response['code'] == 'verify') 'needsEmail': true,
+      };
     } catch (e) {
       debugPrint('PbData.acceptInviteCode failed: $e');
       return {'success': false, 'message': 'Ошибка: $e'};

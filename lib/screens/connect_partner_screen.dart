@@ -39,6 +39,7 @@ import '../widgets/app_sheet.dart';
 import '../models/widget_data.dart';
 import '../models/partner_clock.dart';
 import '../dict_strings.dart' show trKey;
+import '../widgets/common/email_change_sheet.dart';
 import '../widgets/common/plus_badge.dart';
 import '../widgets/common/stable_stream_builder.dart';
 import '../widgets/unfold/unfold_route.dart';
@@ -2201,6 +2202,13 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen>
     if (ok) {
       setState(() {});
       _showSnack('\u{1F389} ${_getConnectedSuccessMessage()}');
+    } else if (pair.lastAcceptNeedsEmail) {
+      // Три неверных кода при неподтверждённой почте: код из письма, и
+      // введённый код пары уходит ещё раз сам.
+      final done = await confirmEmailForCode(context,
+          scheme: ProfileTheme.themeFor(widget.theme).colorScheme,
+          userData: widget.userData);
+      if (done && mounted) await _submitCodeOnce();
     } else {
       setState(() => _codeError = true);
       // Показываем реальную причину (истёкшая сессия, свой код, группа полна),

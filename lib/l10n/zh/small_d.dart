@@ -27,6 +27,10 @@ const Map<String, String> smallDZh = {
   'emailChangeErr.tries': '尝试次数太多，请重新获取验证码',
   'emailChangeErr.mail': '邮件没发出去，请稍后再试',
   'emailChangeErr.network': '连不上服务器，请检查网络',
+  'emailConfirmTitle': '确认你的邮箱',
+  'emailConfirmHint': '我们会发送验证码，方便你随时找回账号',
+  'emailConfirmFull': '邮箱已满或没收到邮件？请换一个邮箱。',
+  'emailConfirmLater': '暂不验证，继续',
 
   // mascot_gallery
   'mascotSaveFailed': '萌宠保存失败，请检查网络。',

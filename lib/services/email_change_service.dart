@@ -86,6 +86,19 @@ class EmailChangeService {
     }
   }
 
+  /// Просить ли код сразу после регистрации. Решает сервер (число писем в
+  /// сутки ограничено); молчит или старый — не просим.
+  Future<bool> confirmNeeded() async {
+    try {
+      final res = await _pb
+          .send('/api/account/email-confirm')
+          .timeout(const Duration(seconds: 5));
+      return res is Map && res['need'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Прислать код на новый адрес. Письмо идёт на языке приложения.
   Future<EmailChangeResult> requestCode(String email) =>
       _post('/api/account/email-change/request', {

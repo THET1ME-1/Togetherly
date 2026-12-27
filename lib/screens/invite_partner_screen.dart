@@ -16,6 +16,8 @@ import '../utils/share_origin.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/common/guide_hint.dart';
 import '../widgets/common/m3_loading.dart';
+import '../models/user_data.dart';
+import '../widgets/common/email_change_sheet.dart';
 
 /// Первый экран после регистрации: позвать свою половину.
 ///
@@ -31,8 +33,11 @@ class InvitePartnerScreen extends StatefulWidget {
     super.key,
     required this.pairData,
     required this.theme,
+    this.userData,
   });
 
+  /// Почта человека — для подтверждения после неверных кодов.
+  final UserData? userData;
   final PairData pairData;
   final AppTheme theme;
 
@@ -361,6 +366,12 @@ class _InvitePartnerScreenState extends State<InvitePartnerScreen> {
     if (ok) {
       // Пара появилась — слушатель уведёт экран сам, но на всякий случай.
       Navigator.of(context).maybePop();
+    } else if (_pair.lastAcceptNeedsEmail) {
+      // Три неверных кода при неподтверждённой почте: код из письма, и
+      // введённый код пары уходит ещё раз сам.
+      final done = await confirmEmailForCode(context,
+          scheme: _cs, userData: widget.userData);
+      if (done && mounted) await _submitCode(code);
     } else {
       // Показываем настоящую причину (истёкшая сессия, группа занята, свой
       // код), а не всегда «код не найден»: этот экран отвечал одной строкой на

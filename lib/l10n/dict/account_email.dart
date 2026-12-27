@@ -210,4 +210,42 @@ const Map<String, Map<String, String>> accountEmailStrings = {
     'fr': 'Serveur injoignable. Vérifiez la connexion',
     'de': 'Server nicht erreichbar. Prüfe die Verbindung',
   },
+
+  // ── Подтверждение своей почты (при регистрации и после неверных кодов) ──
+  'emailConfirmTitle': {
+    'ru': 'Подтвердите почту',
+    'en': 'Confirm your email',
+    'pt': 'Confirme seu e-mail',
+    'it': 'Conferma la tua e-mail',
+    'es': 'Confirma tu correo',
+    'fr': 'Confirmez votre e-mail',
+    'de': 'Bestätige deine E-Mail',
+  },
+  'emailConfirmHint': {
+    'ru': 'Пришлём код, чтобы вы всегда могли вернуться в аккаунт',
+    'en': 'We’ll send a code so you can always get back into your account',
+    'pt': 'Enviaremos um código para você sempre poder voltar à sua conta',
+    'it': 'Ti invieremo un codice, così potrai sempre rientrare nel tuo account',
+    'es': 'Te enviaremos un código para que siempre puedas volver a tu cuenta',
+    'fr': 'Nous enverrons un code pour que vous puissiez toujours retrouver votre compte',
+    'de': 'Wir schicken dir einen Code, damit du immer wieder in dein Konto kommst',
+  },
+  'emailConfirmFull': {
+    'ru': 'Ящик переполнен или письма нет? Укажите другую почту.',
+    'en': 'Mailbox full or no email? Use a different address.',
+    'pt': 'Caixa cheia ou nada chegou? Use outro e-mail.',
+    'it': 'Casella piena o nessuna e-mail? Usa un altro indirizzo.',
+    'es': '¿Buzón lleno o no llegó nada? Usa otro correo.',
+    'fr': 'Boîte pleine ou rien reçu ? Indiquez une autre adresse.',
+    'de': 'Postfach voll oder nichts angekommen? Nimm eine andere Adresse.',
+  },
+  'emailConfirmLater': {
+    'ru': 'Продолжить без кода',
+    'en': 'Continue without a code',
+    'pt': 'Continuar sem código',
+    'it': 'Continua senza codice',
+    'es': 'Continuar sin código',
+    'fr': 'Continuer sans code',
+    'de': 'Ohne Code fortfahren',
+  },
 };

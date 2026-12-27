@@ -27,6 +27,10 @@ const Map<String, String> smallDUk = {
   'emailChangeErr.tries': 'Забагато спроб. Надішліть новий код',
   'emailChangeErr.mail': 'Лист не пішов. Спробуйте пізніше',
   'emailChangeErr.network': 'Немає зв’язку із сервером. Перевірте інтернет',
+  'emailConfirmTitle': 'Підтвердьте пошту',
+  'emailConfirmHint': 'Надішлемо код, щоб ви завжди могли повернутися в акаунт',
+  'emailConfirmFull': 'Скринька переповнена або листа немає? Вкажіть іншу пошту.',
+  'emailConfirmLater': 'Продовжити без коду',
 
   // mascot_gallery
   'mascotSaveFailed': 'Не вдалося зберегти маскота. Перевірте з’єднання.',
