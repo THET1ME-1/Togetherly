@@ -28,6 +28,16 @@ int clampedActiveIndex(int index, int length) {
   return index;
 }
 
+/// Пара из памяти телефона принадлежит прежнему аккаунту: меня среди её людей
+/// нет. Такие остались у тех, кто сменил аккаунт до 27.12.2026. Список людей
+/// пуст (старый кэш) — не знаем, пару не трогаем.
+bool strangersPair({
+  required String me,
+  required String pairId,
+  required List<String> members,
+}) =>
+    me.isNotEmpty && pairId.isNotEmpty && members.any((m) => m.isNotEmpty) && !members.contains(me);
+
 /// Ушла ли пара из живого списка «моих групп».
 ///
 /// Пропавшей считается только пара, которую список уже показывал. Пустой кэш
@@ -1093,6 +1103,15 @@ class ConnectionsManager extends ChangeNotifier {
         for (var json in connectionsJson) {
           final connection =
               Connection.fromJson(json, _onConnectionChanged);
+          if (strangersPair(
+            me: currentUid,
+            pairId: connection.pairId,
+            members: [for (final m in connection.members) m.uid],
+          )) {
+            debugPrint('Пара прежнего аккаунта на телефоне: ${connection.pairId}, убираем');
+            connection.dispose();
+            continue;
+          }
           _connections.add(connection);
         }
       }

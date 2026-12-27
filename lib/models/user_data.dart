@@ -1308,6 +1308,16 @@ class UserData extends ChangeNotifier {
       );
     }
 
+    // Вошли в ДРУГОЙ аккаунт без выхода из прежнего (сессия кончилась, потом
+    // «Войти через Google» другой почтой). Пара, таймеры и неотправленное —
+    // прежнего человека. Стирать до `_saveLocal`: он пишет новый `uid`, и
+    // такая же проверка в `ConnectionsManager._loadLocal` уже ничего не видит.
+    // 27.12.2026: телефон новичка сорок раз спросил партнёра прежнего
+    // аккаунта, и сервер принял это за разведку.
+    if (storedUid.isNotEmpty && currentUid.isNotEmpty && storedUid != currentUid) {
+      await forgetPreviousAccount(prefs);
+    }
+
     _displayName = displayName;
     _email = email;
     _gender = gender;
@@ -1543,6 +1553,25 @@ class UserData extends ChangeNotifier {
           .updateUserProfile(uid, {'gender': genderToStorage()});
     }
     notifyListeners();
+  }
+
+  /// Всё, что на телефоне осталось от пары прежнего аккаунта. Сбой уборки вход
+  /// не задерживает и не роняет.
+  static Future<void> forgetPreviousAccount(SharedPreferences prefs) async {
+    for (final key in const [
+      'connections',
+      'activeConnectionIndex',
+      'preferredPartnerUid',
+      'user_timers',
+      'timer_selected_time_unit',
+    ]) {
+      await prefs.remove(key);
+    }
+    try {
+      await resetOfflineState().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('Прежний аккаунт: офлайн-кэш не очищен: $e');
+    }
   }
 
   Future<void> logout() async {
