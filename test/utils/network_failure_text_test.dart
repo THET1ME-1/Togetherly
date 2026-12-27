@@ -29,6 +29,17 @@ void main() {
     expect(text.toLowerCase(), isNot(contains('почт')));
   });
 
+  test('мешает включённый VPN — не советуем включать его', () {
+    final text = networkFailureText(ServerReachState.blockedByVpn);
+    expect(text, trKey('vpnBlocksServer'));
+    expect(text, contains('Выключите'));
+    for (final lang in AppLanguage.values) {
+      for (final key in ['vpnBlocksServer', 'vpnBlocksServerChip']) {
+        expect(trDict(key, lang.code), contains('VPN'), reason: '$key ${lang.code}');
+      }
+    }
+  });
+
   test('интернета нет — так и сказано, без VPN', () {
     final text = networkFailureText(ServerReachState.offline);
     expect(text, trKey('noInternet'));

@@ -17,6 +17,10 @@ enum ServerReachState {
   /// Интернет есть, а наш сервер в этой сети закрыт. Так режут его часть
   /// провайдеров в Украине и США; помогает VPN или другая сеть.
   blocked,
+
+  /// То же самое, но у человека включён VPN: до сервера не достаёт он. Совет
+  /// «включите VPN» здесь врёт (обращение 811, 28.12.2026).
+  blockedByVpn,
 }
 
 /// Отличает «нет интернета» от «провайдер не пускает к нашему серверу» (TOG-16).
@@ -38,10 +42,12 @@ class ServerReach {
   ServerReach({
     Future<bool> Function()? probeOurs,
     Future<bool> Function()? probeInternet,
+    Future<bool> Function()? probeVpn,
     this.missedEvery = const Duration(minutes: 1),
     DateTime Function()? now,
   })  : _probeOurs = probeOurs ?? _ourServerAnswers,
         _probeInternet = probeInternet ?? _internetAnswers,
+        _probeVpn = probeVpn ?? _vpnIsOn,
         _now = now ?? DateTime.now;
 
   /// Одна на процесс (и на каждый фоновый движок, как у [ServerRoute]).
@@ -49,6 +55,7 @@ class ServerReach {
 
   final Future<bool> Function() _probeOurs;
   final Future<bool> Function() _probeInternet;
+  final Future<bool> Function() _probeVpn;
   final DateTime Function() _now;
 
   /// Обрыв соединения проверяет сеть не чаще этого.
@@ -96,11 +103,26 @@ class ServerReach {
     final verdict = answers[0]
         ? ServerReachState.ok
         : answers[1]
-            ? ServerReachState.blocked
+            ? await _quietly(_probeVpn)
+                ? ServerReachState.blockedByVpn
+                : ServerReachState.blocked
             : ServerReachState.offline;
     state.value = verdict;
     return verdict;
   }
+
+  /// Включён ли VPN: у телефона есть туннель с обычным адресом.
+  static Future<bool> _vpnIsOn() async {
+    final all = await NetworkInterface.list(type: InternetAddressType.IPv4);
+    return all.any((i) => isVpnTunnel(i.name, [for (final a in i.addresses) a.address]));
+  }
+
+  /// У iPhone и без VPN есть свои `utun`, но без IPv4. Адреса `192.0.0.*` раздаёт
+  /// сам телефон в сетях оператора без IPv4, это тоже не VPN.
+  @visibleForTesting
+  static bool isVpnTunnel(String name, List<String> ipv4) =>
+      RegExp(r'^(utun|tun|tap|ppp|ipsec|wg)\d*').hasMatch(name) &&
+      ipv4.any((a) => !a.startsWith('192.0.0.'));
 
   /// Упавшая проверка считается молчанием.
   static Future<bool> _quietly(Future<bool> Function() probe) async {

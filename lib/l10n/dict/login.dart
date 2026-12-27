@@ -259,6 +259,32 @@ const Map<String, Map<String, String>> loginStrings = {
     'fr': 'Ton réseau bloque le serveur · active un VPN',
     'de': 'Dein Netz sperrt den Server · VPN einschalten',
   },
+  // VPN уже включён, и до сервера не достаёт именно он (обращение 811).
+  'vpnBlocksServer': {
+    'ru':
+        'Включённый VPN не достаёт до нашего сервера. Выключите его или выберите в нём другую страну.',
+    'en':
+        'Your VPN can’t reach our server. Turn it off or pick another country in it.',
+    'pt':
+        'Sua VPN não alcança nosso servidor. Desative-a ou escolha outro país nela.',
+    'it':
+        'La tua VPN non raggiunge il nostro server. Disattivala o scegli un altro paese.',
+    'es':
+        'Tu VPN no llega a nuestro servidor. Desactívala o elige otro país en ella.',
+    'fr':
+        'Ton VPN n’atteint pas notre serveur. Désactive-le ou choisis un autre pays.',
+    'de':
+        'Dein VPN erreicht unseren Server nicht. Schalte es aus oder wähle darin ein anderes Land.',
+  },
+  'vpnBlocksServerChip': {
+    'ru': 'VPN не достаёт до сервера · выключите его',
+    'en': 'Your VPN can’t reach our server · turn it off',
+    'pt': 'Sua VPN não alcança o servidor · desative-a',
+    'it': 'La VPN non raggiunge il server · disattivala',
+    'es': 'Tu VPN no llega al servidor · desactívala',
+    'fr': 'Ton VPN n’atteint pas le serveur · désactive-le',
+    'de': 'Dein VPN erreicht den Server nicht · ausschalten',
+  },
   'noInternet': {
     'ru': 'Нет интернета. Проверьте подключение.',
     'en': 'No internet. Check your connection.',

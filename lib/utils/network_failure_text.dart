@@ -10,6 +10,7 @@ import '../services/network/server_reach.dart';
 /// нет интернета — так и говорим, сервер на месте — просим повторить.
 String networkFailureText(ServerReachState verdict) => switch (verdict) {
       ServerReachState.blocked => trKey('serverBlockedVpn'),
+      ServerReachState.blockedByVpn => trKey('vpnBlocksServer'),
       ServerReachState.offline => trKey('noInternet'),
       ServerReachState.ok || ServerReachState.unknown => trKey('serverSlowRetry'),
     };

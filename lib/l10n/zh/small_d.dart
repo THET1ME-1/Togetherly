@@ -115,6 +115,8 @@ const Map<String, String> smallDZh = {
   'connectionBlocked': '连接在中途被切断了，通常是网络运营商的问题。试试移动数据、换个网络或使用 VPN。',
   'serverBlockedVpn': '你的网络不让应用连接我们的服务器。乌克兰和美国的部分运营商会这样做。请打开 VPN 或换一个网络。',
   'serverBlockedChip': '网络屏蔽了服务器 · 请打开 VPN',
+  'vpnBlocksServer': '你开启的 VPN 连不上我们的服务器。请关闭它，或在 VPN 中换一个国家。',
+  'vpnBlocksServerChip': 'VPN 连不上服务器 · 请关闭它',
   'noInternet': '没有网络，请检查连接。',
   'serverSlowRetry': '服务器没有及时响应，请再试一次。',
   'authUpdateRequired': '请更新 Togetherly 后登录',

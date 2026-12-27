@@ -22,10 +22,12 @@ class _Probes {
         internetCalls++;
         return internet;
       },
+      probeVpn: () async => vpn,
       now: now,
     );
   }
 
+  bool vpn = false;
   bool ours = false;
   bool internet = true;
   int oursCalls = 0;
@@ -45,6 +47,26 @@ void main() {
     final p = _Probes();
     expect(await p.reach.check(), ServerReachState.blocked);
     expect(p.reach.state.value, ServerReachState.blocked);
+  });
+
+  // Обращение 811 (28.12.2026): VPN был включён и сам не доставал до сервера, а
+  // плашка советовала его включить.
+  test('сервер закрыт, а VPN уже включён — мешает он', () async {
+    final p = _Probes()..vpn = true;
+    expect(await p.reach.check(), ServerReachState.blockedByVpn);
+    p.ours = true;
+    expect(await p.reach.check(), ServerReachState.ok);
+  });
+
+  test('VPN узнаётся по туннелю с обычным адресом', () {
+    expect(ServerReach.isVpnTunnel('utun4', ['10.8.0.2']), isTrue);
+    expect(ServerReach.isVpnTunnel('tun0', ['172.19.0.1']), isTrue);
+    expect(ServerReach.isVpnTunnel('ppp0', ['10.0.0.5']), isTrue);
+    // Свои туннели iPhone без IPv4 и подмена адреса у оператора — не VPN.
+    expect(ServerReach.isVpnTunnel('utun0', const []), isFalse);
+    expect(ServerReach.isVpnTunnel('ipsec1', ['192.0.0.6']), isFalse);
+    expect(ServerReach.isVpnTunnel('en0', ['192.168.1.5']), isFalse);
+    expect(ServerReach.isVpnTunnel('v4-rmnet_data0', ['192.0.0.4']), isFalse);
   });
 
   test('не отвечает никто — интернета нет', () async {

@@ -84,7 +84,9 @@ class _SyncChipsState extends State<_SyncChips> {
         ? 'offline'
         : reach == ServerReachState.blocked
             ? 'blocked'
-            : null;
+            : reach == ServerReachState.blockedByVpn
+                ? 'vpn'
+                : null;
     if (link == _link) return;
     _link = link;
     _told = false;
@@ -130,7 +132,8 @@ class _SyncChipsState extends State<_SyncChips> {
     // «нет сети».
     final online = ConnectivityService.instance.isOnline &&
         reach != ServerReachState.offline;
-    final blocked = online && reach == ServerReachState.blocked;
+    final byVpn = reach == ServerReachState.blockedByVpn;
+    final blocked = online && (byVpn || reach == ServerReachState.blocked);
     final compressing = MediaService.instance.compressProgress.value;
     final scheme = Theme.of(context).colorScheme;
 
@@ -146,7 +149,7 @@ class _SyncChipsState extends State<_SyncChips> {
         child: _chip(
           context,
           icon: Icons.vpn_lock_rounded,
-          text: trKey('serverBlockedChip'),
+          text: trKey(byVpn ? 'vpnBlocksServerChip' : 'serverBlockedChip'),
           bg: scheme.errorContainer,
           fg: scheme.onErrorContainer,
         ),
