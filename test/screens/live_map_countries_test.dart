@@ -206,22 +206,46 @@ void main() {
     await finish(t);
   });
 
-  testWidgets('панель целиком: вопрос о вместе, «Да» отмечает обоих, второй раз не спрашивает', (t) async {
+  testWidgets('подсказка: поездка из фото одним касанием, страна общая, её экран открыт', (t) async {
     await pump(t);
     await t.tap(key('live-panel-handle'));
     await settle(t);
-    expect(find.text('Турция есть в ваших воспоминаниях'), findsOneWidget);
+    // Свежие первыми: Болгария, май 2025.
+    expect(find.textContaining('Похоже, это была поездка'), findsOneWidget);
     await shot(t, '3-full');
-    await t.tap(key('country-ask-yes'));
+    await t.tap(key('trip-later-BGR:varna'));
     await settle(t);
-    expect(sent.last, {'groupId': 'g', 'op': 'set', 'code': 'TUR', 'what': 'together', 'on': true, 'year': 2022});
-    expect(count(t, 'together'), '4');
-    expect(key('country-ask'), findsNothing);
+    await t.tap(key('trip-both-ROU:brasov'));
+    await settle(t);
+    final q = sent.lastWhere((b) => b['op'] == 'trip_set')['trip'] as Map;
+    expect([q['code'], q['who'], q['exact'], q['start'], q['end']], ['ROU', 'both', 'day', '2024-05-01', '2024-05-01']);
+    expect(key('trip-screen'), findsOneWidget);
+    expect(find.text('1-я'), findsOneWidget);
+    await shot(t, '3-trip-fresh');
     expect(t.takeException(), isNull);
     await finish(t);
   });
 
-  testWidgets('карточка страны: из списка, отметка, год, закрыть', (t) async {
+  testWidgets('дома поездку не предлагаем, спрашиваем одним вопросом', (t) async {
+    final home = [for (var i = 1; i <= 6; i++) m('h$i', 47.0, 28.85, 'Кишинёв', i.isEven ? 'me' : 'p1', 2020 + i)];
+    final year = [
+      for (final (i, x) in home.indexed)
+        Memory(id: x.id, groupId: 'g', authorUid: x.authorUid, authorName: 'А', type: MemoryType.photo,
+            createdAt: DateTime(2026, i + 1, 3), latitude: 47.0, longitude: 28.85, locationName: 'Кишинёв'),
+    ];
+    state = {'ok': true, 'people': <String, dynamic>{}, 'together': <String, dynamic>{}};
+    await pump(t, places: year);
+    await t.tap(key('live-panel-handle'));
+    await settle(t);
+    expect(find.text('Молдова есть в ваших воспоминаниях'), findsOneWidget);
+    await t.tap(key('country-ask-yes'));
+    await settle(t);
+    expect(sent.last, {'groupId': 'g', 'op': 'set', 'code': 'MDA', 'what': 'together', 'on': true, 'year': 2026});
+    expect(key('country-ask'), findsNothing);
+    await finish(t);
+  });
+
+  testWidgets('новая поездка: страна из списка, даты в календаре, марка на карточке', (t) async {
     await pump(t);
     await t.tap(key('live-panel-handle'));
     await settle(t);
@@ -234,16 +258,76 @@ void main() {
     await settle(t);
     expect(find.text('Германия'), findsOneWidget);
     await shot(t, '5-card');
-    await t.tap(key('country-mark-together'));
+    await t.tap(key('country-trip'));
     await settle(t);
-    expect(sent.last['what'], 'together');
-    expect(find.text('Были здесь вместе'), findsOneWidget);
-    await t.tap(key('country-year-2025'));
+    // Год и месяц — через заголовок календаря.
+    await t.tap(key('trip-cal-title'));
     await settle(t);
-    expect(sent.last['year'], 2025);
+    await t.tap(key('trip-year-2023'));
+    await settle(t);
+    await t.tap(key('trip-month-6'));
+    await settle(t);
+    await t.tap(key('trip-day-9'));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(key('trip-day-14'));
+    await settle(t);
+    expect(find.text('9–14 июн 2023'), findsOneWidget);
+    await shot(t, '5-form');
+    await t.tap(key('trip-save'));
+    await settle(t);
+    final q = sent.lastWhere((b) => b['op'] == 'trip_set')['trip'] as Map;
+    expect([q['code'], q['start'], q['end']], ['DEU', '2023-06-09', '2023-06-14']);
+    expect(find.text('9–14 июня 2023'), findsOneWidget);
+    await t.tap(find.descendant(of: key('trip-screen'), matching: find.byIcon(Icons.arrow_back_rounded)));
+    await settle(t);
+    expect(find.text('1 поездка, 6 дней'), findsOneWidget);
+    await shot(t, '5-card-trip');
     await t.tap(key('country-close'));
     await settle(t);
     expect(count(t, 'together'), '4');
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('журнал: посещения по порядку, правка, удаление', (t) async {
+    state = {
+      ...full,
+      'trips': [
+        {'id': 'trip00000000001', 'code': 'ROU', 'who': 'me', 'exact': 'year', 'start': '2019-01-01', 'end': '2019-12-31', 'title': 'С родителями', 'at': 1},
+        {'id': 'trip00000000002', 'code': 'ROU', 'who': 'both', 'exact': 'day', 'start': '2024-04-29', 'end': '2024-05-04', 'title': 'На машине до Сибиу', 'note': 'Опоздали на последний автобус и шли пешком через весь город', 'at': 2},
+      ],
+      'put': <String, dynamic>{},
+    };
+    await pump(t);
+    await t.tap(key('live-panel-handle'));
+    await settle(t);
+    await t.tap(key('country-all'));
+    await settle(t);
+    await t.tap(key('country-tile-ROU'));
+    await settle(t);
+    expect(find.text('2 поездки, 6 дней'), findsOneWidget);
+    await shot(t, '15-card-stamps');
+    await t.tap(key('country-journal'));
+    await settle(t);
+    expect(find.text('2-я поездка'), findsOneWidget);
+    expect(find.text('1-я поездка'), findsOneWidget);
+    await shot(t, '16-journal');
+    await t.tap(key('trip-row-trip00000000002'));
+    await settle(t);
+    // Брашов 1 мая лёг внутрь сам.
+    expect(key('trip-memory-brasov'), findsOneWidget);
+    await shot(t, '17-trip');
+    await t.tap(key('trip-edit'));
+    await settle(t);
+    await shot(t, '18-edit');
+    await t.scrollUntilVisible(key('trip-delete'), 300, scrollable: find.descendant(of: key('trip-form'), matching: find.byType(Scrollable)).first);
+    await t.tap(key('trip-delete'));
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Удалить поездку').last);
+    await settle(t);
+    expect(sent.last['op'], 'trip_del');
+    expect(key('country-journal'), findsOneWidget);
+    expect(find.text('2-я поездка'), findsNothing);
     expect(t.takeException(), isNull);
     await finish(t);
   });
@@ -275,7 +359,14 @@ void main() {
     await settle(t);
     expect(find.text('Хотите сюда оба'), findsOneWidget);
     await shot(t, '6-want');
-    await t.tap(key('country-mark-together'));
+    // Дат можно не помнить: хватает «Не помню» и «Сохранить».
+    await t.tap(key('country-trip'));
+    await settle(t);
+    await t.tap(key('trip-seg-none'));
+    await settle(t);
+    await t.tap(key('trip-save'));
+    await settle(t);
+    await t.tap(find.descendant(of: key('trip-screen'), matching: find.byIcon(Icons.arrow_back_rounded)));
     await settle(t);
     expect(find.byType(CountryDreamScreen), findsOneWidget);
     expect(find.text('Мечта сбылась'), findsOneWidget);

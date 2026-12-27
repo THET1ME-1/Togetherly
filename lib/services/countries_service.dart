@@ -6,6 +6,7 @@ import 'package:pocketbase/pocketbase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/pair_countries.dart';
+import '../models/trip.dart';
 import 'centrifugo_service.dart';
 import 'pocketbase_service.dart';
 
@@ -29,6 +30,14 @@ class CountriesService extends ChangeNotifier {
   int _turn = 0;
 
   String get groupId => _group;
+
+  /// Журнал поездок пары.
+  TripBook _trips = TripBook.empty;
+  TripBook get trips => _trips;
+
+  /// На эти подсказки ответили «Не сейчас» — на этом телефоне.
+  Set<String> _hushed = const {};
+  bool isHushed(TripGuess g) => _hushed.contains(g.key);
   PairCountries get data => _data;
 
   /// Мечта сбылась: код страны, которую хотели оба. Экран карты показывает
@@ -43,6 +52,7 @@ class CountriesService extends ChangeNotifier {
 
   String get _cacheKey => 'countries_v1:$_group:$_me';
   String get _apartKey => 'countries_apart_v1:$_group';
+  String get _hushKey => 'trips_hushed_v1:$_group';
   String get _seenKey => 'countries_dreams_v1:$_group';
   String get _outKey => 'countries_out_v1:$_me';
 
@@ -58,6 +68,8 @@ class CountriesService extends ChangeNotifier {
     _me = me;
     _partner = partner;
     _data = PairCountries.empty;
+    _trips = TripBook.empty;
+    _hushed = const {};
     _dream = null;
     notifyListeners();
     if (groupId.isEmpty || me.isEmpty) return;
@@ -66,13 +78,16 @@ class CountriesService extends ChangeNotifier {
     try {
       final raw = p.getString(_cacheKey);
       if (raw != null) {
-        _data = PairCountries.fromServer((jsonDecode(raw) as Map).cast<String, dynamic>(), me: me, partnerUid: partner)
+        final j = (jsonDecode(raw) as Map).cast<String, dynamic>();
+        _data = PairCountries.fromServer(j, me: me, partnerUid: partner)
             .copyWith(memoryMine: _data.memoryMine, memoryPartner: _data.memoryPartner);
+        _trips = TripBook.fromServer(j);
       }
     } catch (e) {
       debugPrint('countries: кэш не прочитан: $e');
     }
     _data = _data.copyWith(apart: (p.getStringList(_apartKey) ?? const []).toSet());
+    _hushed = (p.getStringList(_hushKey) ?? const []).toSet();
     _replayOut(p);
     notifyListeners();
     unawaited(refresh());
@@ -108,6 +123,7 @@ class CountriesService extends ChangeNotifier {
       if (turn != _turn || r['ok'] != true) return;
       _data = PairCountries.fromServer(r, me: _me, partnerUid: _partner)
           .copyWith(memoryMine: _data.memoryMine, memoryPartner: _data.memoryPartner, apart: _data.apart);
+      _trips = TripBook.fromServer(r);
       final p = await SharedPreferences.getInstance();
       if (turn != _turn) return;
       _replayOut(p);
@@ -140,6 +156,17 @@ class CountriesService extends ChangeNotifier {
 
   @visibleForTesting
   void onRecord(Map<String, dynamic> r) {
+    final what = r['what'];
+    if (what == 'trip' || what == 'trip_del' || what == 'trip_put') {
+      _trips = switch (what) {
+        'trip' => switch (Trip.fromJson(r)) { final t? => _trips.withTrip(t), _ => _trips },
+        'trip_del' => _trips.without(r['trip'] as String? ?? ''),
+        _ => _trips.withPut([for (final id in (r['ids'] as List?) ?? const []) '$id'], r['trip'] as String?),
+      };
+      unawaited(SharedPreferences.getInstance().then(_save));
+      notifyListeners();
+      return;
+    }
     final before = _data;
     _data = _data.applyRecord(r, me: _me);
     if (r['what'] == 'together' && r['on'] == true && r['dream'] == true && r['new'] == true && r['by'] != _me) {
@@ -182,6 +209,80 @@ class CountriesService extends ChangeNotifier {
     await p.setStringList(_apartKey, _data.apart.toList());
   }
 
+  // ── Журнал ──────────────────────────────────────────────────────────────
+
+  /// Новая поездка или правка. Красит страну тут же, как это сделает сервер
+  /// (`_поездка_страна` в hotpath).
+  Future<void> setTrip(Trip t) async {
+    final was = _trips.trips[t.id];
+    final past = t.start == null || !t.start!.isAfter(dayOnly(DateTime.now()));
+    if (past && t.both && _data.kindOf(t.code) == CountryKind.wantBoth) await _markDream(t.code);
+    _trips = _trips.withTrip(t);
+    if (past) _paint(t.code, t.who);
+    if (was != null && (was.code != t.code || was.who != t.who)) _paint(was.code, was.who);
+    await _queueTrip({'op': 'trip_set', 'trip': t.toJson()}, (q) => (q['trip'] as Map?)?['id'] == t.id && q['op'] == 'trip_set');
+  }
+
+  Future<void> removeTrip(String id) async {
+    final t = _trips.trips[id];
+    if (t == null) return;
+    _trips = _trips.without(id);
+    _paint(t.code, t.who);
+    await _queueTrip({'op': 'trip_del', 'id': id}, (q) => q['op'] == 'trip_set' && (q['trip'] as Map?)?['id'] == id);
+  }
+
+  /// Переложить записи: в поездку, ни в какую (`''`) или снова по датам (null).
+  Future<void> putMemories(List<String> ids, String? trip) async {
+    if (ids.isEmpty) return;
+    _trips = _trips.withPut(ids, trip);
+    for (var i = 0; i < ids.length; i += 400) {
+      await _queueTrip({
+        'op': 'trip_put',
+        'ids': ids.sublist(i, i + 400 > ids.length ? ids.length : i + 400),
+        'trip': trip,
+      }, (_) => false);
+    }
+  }
+
+  Future<void> hush(TripGuess g) async {
+    _hushed = {..._hushed, g.key};
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList(_hushKey, _hushed.toList());
+  }
+
+  /// Цвет страны по тому, что осталось в журнале.
+  void _paint(String code, String who) {
+    final left = [
+      for (final t in _trips.inCountry(code))
+        if (t.who == who) t,
+    ];
+    if (who == kTripBoth) {
+      final years = [for (final t in left) ?t.start?.year];
+      _data = _data.markTogether(code, left.isNotEmpty,
+          year: years.isEmpty ? null : years.first, by: _me, at: DateTime.now().millisecondsSinceEpoch);
+      return;
+    }
+    final mine = who == _me;
+    final marks = {...(mine ? _data.mine : _data.partner)};
+    final was = marks[code];
+    if (left.isEmpty && (was == null || was.been <= 0)) return;
+    marks[code] = CountryMark(
+        been: left.isEmpty ? 0 : 1, year: was?.year, want: left.isEmpty && (was?.want ?? false));
+    _data = mine ? _data.copyWith(mine: marks) : _data.copyWith(partner: marks);
+  }
+
+  Future<void> _queueTrip(Map<String, dynamic> edit, bool Function(Map<String, dynamic> q) replaces) async {
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    final out = _out(p)
+      ..removeWhere((q) => q['groupId'] == _group && replaces(q))
+      ..add({'groupId': _group, ...edit});
+    await p.setString(_outKey, jsonEncode(out));
+    await _save(p);
+    await _pump();
+  }
+
   Future<void> _apply(PairCountries next, Map<String, dynamic> edit) async {
     _data = next;
     notifyListeners();
@@ -208,6 +309,23 @@ class CountriesService extends ChangeNotifier {
   void _replayOut(SharedPreferences p) {
     for (final q in _out(p)) {
       if (q['groupId'] != _group) continue;
+      switch (q['op']) {
+        case 'trip_set':
+          final t = Trip.fromJson((q['trip'] as Map).cast<String, dynamic>());
+          if (t != null) {
+            _trips = _trips.withTrip(t);
+            _paint(t.code, t.who);
+          }
+          continue;
+        case 'trip_del':
+          final t = _trips.trips[q['id']];
+          _trips = _trips.without(q['id'] as String);
+          if (t != null) _paint(t.code, t.who);
+          continue;
+        case 'trip_put':
+          _trips = _trips.withPut((q['ids'] as List).cast<String>(), q['trip'] as String?);
+          continue;
+      }
       final code = q['code'] as String, on = q['on'] == true, year = (q['year'] as num?)?.toInt();
       _data = switch (q['what']) {
         'been' => _data.markBeen(code, on, year: year),
@@ -248,7 +366,7 @@ class CountriesService extends ChangeNotifier {
 
   Future<void> _save(SharedPreferences p) async {
     if (_group.isEmpty) return;
-    await p.setString(_cacheKey, jsonEncode(_data.toServer(me: _me, partnerUid: _partner)));
+    await p.setString(_cacheKey, jsonEncode({..._data.toServer(me: _me, partnerUid: _partner), ..._trips.toServer()}));
   }
 
   @visibleForTesting
@@ -257,6 +375,8 @@ class CountriesService extends ChangeNotifier {
     _retry?.cancel();
     _group = _me = _partner = '';
     _data = PairCountries.empty;
+    _trips = TripBook.empty;
+    _hushed = const {};
     _dream = null;
     _sending = false;
     debugSend = null;

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/models/pair_countries.dart';
+import 'package:love_app/models/trip.dart';
 import 'package:love_app/services/countries_service.dart';
 import 'package:pocketbase/pocketbase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -98,5 +99,94 @@ void main() {
     await s.refresh();
     expect(s.data.ask, isNull);
     expect(s.data.kindOf('ROU'), CountryKind.apart);
+  });
+
+  group('журнал', () {
+    final all = <Map<String, dynamic>>[];
+    Trip trip(String id, {String who = kTripBoth, int year = 2024}) => Trip.dated(
+        id: id.padRight(15, '0'), code: 'ITA', who: who, exact: TripExact.day, start: DateTime(year, 5, 3), end: DateTime(year, 5, 9));
+
+    setUp(() {
+      all.clear();
+      s.debugSend = (b) async {
+        if (!online) throw ClientException(statusCode: 0);
+        if (b['op'] != 'state') all.add(b);
+        return b['op'] == 'state' ? server : {'ok': true};
+      };
+    });
+
+    test('поездка красит страну, удалили последнюю — цвет ушёл', () async {
+      await s.bind('g', 'a', 'b');
+      await settle();
+      await s.setTrip(trip('t1'));
+      await s.setTrip(trip('t2', who: 'a'));
+      expect(s.data.kindOf('ITA'), CountryKind.together);
+      expect(s.data.yearOf('ITA'), 2024);
+      await s.removeTrip(trip('t1').id);
+      expect(s.data.kindOf('ITA'), CountryKind.me);
+      await s.removeTrip(trip('t2').id);
+      expect(s.data.kindOf('ITA'), CountryKind.none);
+      expect([for (final q in all) q['op']], ['trip_set', 'trip_set', 'trip_del', 'trip_del']);
+    });
+
+    test('без сети: правки одной поездки уходят одной, после перезапуска всё на месте', () async {
+      await s.bind('g', 'a', 'b');
+      await settle();
+      online = false;
+      await s.setTrip(trip('t1', year: 2023));
+      await s.setTrip(trip('t1', year: 2024));
+      await s.putMemories(['m1'], trip('t1').id);
+      final send = s.debugSend;
+      s.debugReset();
+      s.debugSend = send;
+      await s.bind('g', 'a', 'b');
+      await settle();
+      expect(s.trips.trips.values.single.start!.year, 2024);
+      expect(s.trips.put, {'m1': trip('t1').id});
+      expect(s.data.kindOf('ITA'), CountryKind.together);
+      online = true;
+      await s.refresh();
+      expect([for (final q in all) q['op']], ['trip_set', 'trip_put']);
+      expect((all.first['trip'] as Map)['start'], '2024-05-03');
+    });
+
+    test('партнёр записал поездку, переложил и удалил — видно сразу', () async {
+      await s.bind('g', 'a', 'b');
+      await settle();
+      final t = trip('t1');
+      s.onRecord({...t.toJson(), 'what': 'trip'});
+      s.onRecord({'what': 'trip_put', 'ids': ['m1'], 'trip': t.id});
+      expect(s.trips.trips.keys, [t.id]);
+      expect(s.trips.put['m1'], t.id);
+      s.onRecord({'what': 'trip_put', 'ids': ['m1'], 'trip': null});
+      expect(s.trips.put, isEmpty);
+      s.onRecord({'what': 'trip_del', 'trip': t.id});
+      expect(s.trips.trips, isEmpty);
+    });
+
+    test('хотели оба — мечта сбылась', () async {
+      server = {
+        'ok': true,
+        'people': {'a': {'ITA': {'been': 0, 'want': true}}, 'b': {'ITA': {'been': 0, 'want': true}}},
+        'together': <String, dynamic>{},
+      };
+      await s.bind('g', 'a', 'b');
+      await settle();
+      await s.setTrip(trip('t1'));
+      expect(s.takeDream(), 'ITA');
+    });
+
+    test('«Не сейчас» помнится', () async {
+      await s.bind('g', 'a', 'b');
+      await settle();
+      final g = TripGuess(code: 'ITA', start: DateTime.utc(2024), end: DateTime.utc(2024), ids: const ['m1'], authors: const {'a'});
+      await s.hush(g);
+      final send = s.debugSend;
+      s.debugReset();
+      s.debugSend = send;
+      await s.bind('g', 'a', 'b');
+      await settle();
+      expect(s.isHushed(g), isTrue);
+    });
   });
 }

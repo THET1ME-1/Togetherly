@@ -21,6 +21,8 @@ class CountryKit {
     required this.partnerName,
     required this.myGender,
     required this.partnerGender,
+    this.myUid = '',
+    this.partnerUid = '',
   });
 
   final CountryShapes shapes;
@@ -30,6 +32,8 @@ class CountryKit {
   final String partnerName;
   final String myGender;
   final String partnerGender;
+  final String myUid;
+  final String partnerUid;
 
   String nameOf(String code) => names.of(code);
   CountryKind kindOf(String code) => data.kindOf(code);
@@ -419,51 +423,62 @@ class _WholeWords extends StatelessWidget {
       });
 }
 
-enum CountryMarkKind { me, together, want }
-
-/// Карточка страны: силуэт, кто здесь был, отметки и год.
+/// Карточка страны на глобусе: силуэт, кто здесь был, марки поездок и два
+/// действия — смотря что уже есть.
 class CountryCard extends StatelessWidget {
   const CountryCard({
     super.key,
     required this.kit,
     required this.code,
-    required this.thisYear,
-    required this.onMark,
-    required this.onYear,
     required this.onClose,
+    required this.onTrip,
+    required this.onJournal,
+    required this.onWant,
+    this.summary = '',
+    this.stamps,
+    this.guess,
     this.photos,
   });
 
   final CountryKit kit;
   final String code;
-  final int thisYear;
-  final ValueChanged<CountryMarkKind> onMark;
-  final ValueChanged<int?> onYear;
   final VoidCallback onClose;
 
-  /// Фото, снятые в этой стране.
+  /// Новая поездка.
+  final VoidCallback onTrip;
+  final VoidCallback onJournal;
+  final VoidCallback onWant;
+
+  /// «3 поездки, 13 дней»; пусто — журнал страны пуст.
+  final String summary;
+
+  /// Лента марок, если поездки есть.
+  final Widget? stamps;
+
+  /// «Похоже, это была поездка».
+  final Widget? guess;
+
+  /// Фото отсюда, пока поездок нет.
   final Widget? photos;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final d = kit.data;
-    final together = d.kindOf(code) == CountryKind.together;
-    final me = !together && d.iBeen(code);
-    final want = !together && !me && (d.mine[code]?.want ?? false);
-    final dark = cs.brightness == Brightness.dark;
-    final onMe = dark ? cs.surface : cs.onSurface;
+    final visited = kit.kindOf(code).visited;
+    final mine = d.mine[code]?.want ?? false;
+    final iBeen = visited && (d.iBeen(code) || kit.kindOf(code) == CountryKind.together);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            kit.piece(code, const Size(96, 92)),
+            kit.piece(code, const Size(92, 86)),
             const SizedBox(width: 16),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.only(top: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -473,6 +488,10 @@ class CountryCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(kit.status(code),
                         style: AppFonts.onest(size: 15, weight: 500, height: 1.3, color: cs.onSurfaceVariant)),
+                    if (summary.isNotEmpty)
+                      Text(summary,
+                          key: const ValueKey('country-summary'),
+                          style: AppFonts.onest(size: 15, weight: 500, height: 1.3, color: cs.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -485,124 +504,54 @@ class CountryCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        if (stamps != null) ...[const SizedBox(height: 4), stamps!],
+        if (guess != null) ...[const SizedBox(height: 12), guess!],
+        if (photos != null) ...[const SizedBox(height: 14), photos!],
+        const SizedBox(height: 16),
         Row(
           children: [
-            _mark(context, 0, 'me', Icons.person_rounded, kit.beenLabel, me, kit.colors.me, onMe,
-                () => onMark(CountryMarkKind.me)),
-            const SizedBox(width: 6),
-            _mark(context, 1, 'together', Icons.favorite_rounded, trKey('wc.together'), together, cs.primary, cs.onPrimary,
-                () => onMark(CountryMarkKind.together)),
-            const SizedBox(width: 6),
-            _mark(context, 2, 'want', Icons.flight_rounded, trKey('wc.want'), want, cs.primaryContainer,
-                cs.onPrimaryContainer, () => onMark(CountryMarkKind.want)),
+            // Побывал — «Хочу» уже ни к чему: вместо него журнал.
+            Expanded(
+              child: iBeen
+                  ? _button(cs, 'country-journal', Icons.menu_book_rounded, trKey('tr.journal'), false, onJournal)
+                  : _button(cs, 'country-want', mine ? Icons.favorite_rounded : Icons.favorite_border_rounded, trKey('wc.want'), false,
+                      onWant,
+                      on: mine),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _button(cs, 'country-trip', iBeen ? Icons.add_rounded : Icons.flight_land_rounded,
+                  trKey(iBeen ? 'tr.trip' : 'tr.been'), true, onTrip),
+            ),
           ],
         ),
-        if (together || me) ...[
-          const SizedBox(height: 12),
-          _Years(key: ValueKey('country-years-$code'), year: d.yearOf(code), thisYear: thisYear, onYear: onYear),
-        ],
-        if (photos != null) ...[const SizedBox(height: 14), photos!],
       ],
     );
   }
 
-  Widget _mark(BuildContext context, int i, String key, IconData icon, String label, bool on, Color bg, Color fg,
-      VoidCallback onTap) {
-    final cs = Theme.of(context).colorScheme;
-    final ink = on ? fg : cs.onSurface;
-    final calm = MediaQuery.disableAnimationsOf(context);
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: on,
-        child: GestureDetector(
-          key: ValueKey('country-mark-$key'),
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: Duration(milliseconds: calm ? 0 : 260),
-            curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 82),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            decoration: BoxDecoration(
-              color: on ? bg : cs.surfaceContainerHigh,
-              borderRadius: on ? BorderRadius.circular(28) : _groupRadius(i, 3),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 24, color: ink),
-                const SizedBox(height: 7),
-                FitText(label, textAlign: TextAlign.center, style: AppFonts.onest(size: 14.5, weight: 700, color: ink)),
-              ],
-            ),
-          ),
-        ),
+  Widget _button(ColorScheme cs, String key, IconData icon, String label, bool main, VoidCallback onTap, {bool on = false}) {
+    final bg = main ? cs.primary : (on ? cs.primaryContainer : cs.surfaceContainerHigh);
+    final fg = main ? cs.onPrimary : (on ? cs.onPrimaryContainer : cs.onSurface);
+    return FilledButton(
+      key: ValueKey(key),
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 54),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        shape: const StadiumBorder(),
+        backgroundColor: bg,
+        foregroundColor: fg,
       ),
-    );
-  }
-}
-
-/// Лента годов: «Не помню», этот год и дальше назад.
-class _Years extends StatefulWidget {
-  const _Years({super.key, required this.year, required this.thisYear, required this.onYear});
-
-  final int? year;
-  final int thisYear;
-  final ValueChanged<int?> onYear;
-
-  @override
-  State<_Years> createState() => _YearsState();
-}
-
-class _YearsState extends State<_Years> {
-  final _picked = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    // Выбранный год — в середину ленты, если он уехал за край.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final c = _picked.currentContext;
-      if (c != null) Scrollable.ensureVisible(c, alignment: .5);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final years = <int?>[null, for (var y = widget.thisYear; y > widget.thisYear - 50; y--) y];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      child: Row(
-        children: [
-          for (final (i, y) in years.indexed) ...[
-            if (i > 0) const SizedBox(width: 6),
-            KeyedSubtree(
-              key: y == widget.year ? _picked : null,
-              child: Semantics(
-                selected: y == widget.year,
-                child: Material(
-                  key: ValueKey('country-year-${y ?? 'none'}'),
-                  color: y == widget.year ? cs.inverseSurface : cs.surfaceContainerHigh,
-                  shape: const StadiumBorder(),
-                  child: InkWell(
-                    customBorder: const StadiumBorder(),
-                    onTap: () => widget.onYear(y),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Text(y == null ? trKey('wc.noYear') : '$y',
-                          style: AppFonts.onest(
-                              size: 14.5, weight: 650, color: y == widget.year ? cs.onInverseSurface : cs.onSurface)),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 21),
+            const SizedBox(width: 8),
+            Text(label, style: AppFonts.onest(size: 15.5, weight: 700, color: fg)),
           ],
-        ],
+        ),
       ),
     );
   }

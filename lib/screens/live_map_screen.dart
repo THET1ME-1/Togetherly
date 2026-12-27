@@ -11,6 +11,7 @@ import 'package:material_new_shapes/material_new_shapes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dict_strings.dart' show trKey;
+import '../l10n/trips_text.dart' show trCount;
 import '../l10n/where_places_text.dart';
 import '../models/geo_arc.dart';
 import '../models/globe_math.dart';
@@ -20,10 +21,12 @@ import '../models/mood_entry.dart' show MoodGenders;
 import '../models/pair_countries.dart';
 import '../models/pair_places.dart';
 import '../models/pair_point.dart';
+import '../models/trip.dart';
 import '../services/countries_service.dart';
 import '../services/live_ask_service.dart';
 import '../services/live_location_service.dart';
 import '../services/map/country_names.dart';
+import '../services/trip_shelf.dart';
 import '../services/map/country_shapes.dart';
 import '../services/memory_repository.dart';
 import '../services/pair_point_repository.dart';
@@ -47,12 +50,16 @@ import '../widgets/map/map_arc_layer.dart';
 import '../widgets/map/map_balloon.dart';
 import '../widgets/map/place_marker.dart';
 import '../widgets/map/point_pin.dart';
+import '../widgets/trips/trip_stamp.dart';
 import '../widgets/common/balanced_chips.dart';
 import '../widgets/common/fit_text.dart' show textWidth;
 import 'countries/country_dream_screen.dart';
 import 'countries/country_list_screen.dart';
 import 'countries/country_share_screen.dart';
 import 'point_form_screen.dart';
+import 'trips/country_journal_screen.dart';
+import 'trips/trip_scope.dart';
+import 'trips/trip_screen.dart';
 
 /// Дальше этого экран открывается глобусом: на плоской карте двое из разных
 /// стран видят поле между собой и ни одной своей улицы.
@@ -166,6 +173,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   // ── Места воспоминаний ──────────────────────────────────────────────────
   StreamSubscription<List<Memory>>? _memSub;
   List<Memory> _places = const [];
+
+  /// Все записи пары, и без места: заметка из поездки тоже в журнале.
+  List<Memory> _all = const [];
+  TripShelf? _shelf;
 
   // ── Наши точки (TOG-7): дом, работа — пара отмечает сама ─────────────────
   StreamSubscription<List<PairPoint>>? _pointSub;
@@ -295,12 +306,16 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     }).catchError((Object e) => debugPrint('LiveMap countries: $e'));
     final given = widget.memories;
     if (given != null) {
+      _all = given;
       _setPlaces(mappableMemories(given, secretUnlocked: widget.secretUnlocked));
       return;
     }
     if (widget.pairId.isEmpty) return;
     _memSub = MemoryRepository.instance.watch(widget.pairId).listen(
-          (all) => _setPlaces(mappableMemories(all)),
+          (all) {
+            _all = all;
+            _setPlaces(mappableMemories(all));
+          },
           onError: (Object e) => debugPrint('LiveMap memories: $e'),
         );
   }
@@ -373,7 +388,12 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       _rising = fresh;
       _rise.forward(from: 0);
     }
-    setState(() => _kinds = next);
+    setState(() {
+      _kinds = next;
+      _shelf = _countriesOn && svc.groupId == widget.pairId
+          ? TripShelf.of(_all, svc.trips, shapes: _countries, secretUnlocked: widget.secretUnlocked)
+          : null;
+    });
     _decide();
     if (svc.dream != null && _countriesOn) WidgetsBinding.instance.addPostFrameCallback((_) => _showDream());
   }
@@ -386,6 +406,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
         partnerName: widget.partnerName,
         myGender: MoodGenders.mine,
         partnerGender: widget.partnerGender,
+        myUid: _myUid,
+        partnerUid: widget.partnerUid,
       );
 
   /// Лента мест: рядом со мной первой, дальше — где больше воспоминаний.
@@ -938,44 +960,57 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     _snapTo(_Snap.head);
   }
 
-  Future<void> _markCountry(String code, CountryMarkKind kind) async {
+  Future<void> _toggleWant(String code) async {
     final svc = CountriesService.instance, d = svc.data;
-    final together = d.kindOf(code) == CountryKind.together;
-    final year = d.yearOf(code) ?? _memoryYear[code];
     HapticFeedback.lightImpact();
-    switch (kind) {
-      case CountryMarkKind.me:
-        if (together) {
-          await svc.answerApart(code);
-          await svc.setTogether(code, false);
-          await svc.setBeen(code, true, year: year);
-        } else {
-          await svc.setBeen(code, !d.iBeen(code), year: year);
-        }
-      case CountryMarkKind.together:
-        if (together) await svc.answerApart(code);
-        await svc.setTogether(code, !together, year: year);
-      case CountryMarkKind.want:
-        if (together || d.iBeen(code)) {
-          _showToast(together ? trKey('wc.stTogether') : CountryKit.gendered('wc.stMe', MoodGenders.mine));
-          return;
-        }
-        final on = !(d.mine[code]?.want ?? false);
-        if (on && (d.partner[code]?.want ?? false)) {
-          HapticFeedback.mediumImpact();
-          _showToast(trKey('wc.match').replaceAll('{name}', widget.partnerName));
-        }
-        await svc.setWant(code, on);
+    final on = !(d.mine[code]?.want ?? false);
+    if (on && (d.partner[code]?.want ?? false)) {
+      HapticFeedback.mediumImpact();
+      _showToast(trKey('wc.match').replaceAll('{name}', widget.partnerName));
     }
+    await svc.setWant(code, on);
   }
 
-  void _setCountryYear(String code, int? year) {
-    HapticFeedback.selectionClick();
-    final svc = CountriesService.instance;
-    unawaited(svc.data.kindOf(code) == CountryKind.together
-        ? svc.setTogether(code, true, year: year)
-        : svc.setBeen(code, true, year: year));
+  // ── Журнал поездок ──────────────────────────────────────────────────────
+
+  TripScope _tripScope() {
+    final cs = ProfileTheme.schemeFor(widget.theme);
+    final open = widget.onOpenMemory;
+    final here = ModalRoute.of(context);
+    return TripScope(
+      kit: () => _kit(cs, MapTiles.paletteOf(widget.theme)),
+      memories: () => _all,
+      theme: ProfileTheme.data(cs),
+      secretUnlocked: widget.secretUnlocked,
+      // Запись открывает лента: сперва возвращаемся к карте, её закроет сам
+      // вызывающий.
+      onOpenMemory: open == null || here == null
+          ? null
+          : (m) {
+              Navigator.of(context).popUntil((r) => r == here);
+              open(m);
+            },
+    );
   }
+
+  void _openTrip(String id, {bool fresh = false}) {
+    HapticFeedback.selectionClick();
+    _visit(TripScreen.open(context, _tripScope(), id, fresh: fresh));
+  }
+
+  void _openJournal(String code) {
+    HapticFeedback.selectionClick();
+    _visit(Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => CountryJournalScreen(scope: _tripScope(), code: code))));
+  }
+
+  void _newTrip(String code) {
+    HapticFeedback.selectionClick();
+    _visit(addTrip(context, _tripScope(), code: code));
+  }
+
+  /// Вернулись из журнала на карту: мечта, что сбылась там, поздравляет здесь.
+  void _visit(Future<void> screen) => unawaited(screen.then((_) => _showDream()));
 
   Future<void> _openCountryList(CountryKit kit) async {
     HapticFeedback.selectionClick();
@@ -1715,7 +1750,13 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   Widget _mainPanel(ColorScheme cs, CountryKit? kit) {
     final people = _peopleRows(cs);
-    final ask = kit?.data.ask;
+    final shelf = _shelf, svc = CountriesService.instance;
+    final guess = kit == null || shelf == null
+        ? null
+        : shelf.guesses.where((g) => kit.listed(g.code) && !svc.isHushed(g)).firstOrNull;
+    // Про страну, где живут, поездку не предложить, а красить её порознь
+    // неверно: о ней спрашиваем одним вопросом.
+    final ask = guess != null || shelf == null ? null : kit?.data.askAmong(shelf.homes.contains);
     final palette = MapTiles.paletteOf(widget.theme);
     return Column(
       key: const ValueKey('panel-main'),
@@ -1741,12 +1782,20 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
           ),
         ),
         if (kit != null) ...[
+          if (guess != null) ...[
+            const SizedBox(height: 14),
+            TripGuessCard(
+                guess: guess, scope: _tripScope(), shelf: shelf!, showCountry: true, onAdded: (t) => _openTrip(t.id, fresh: true)),
+          ],
           if (ask != null) ...[
             const SizedBox(height: 14),
             CountryAsk(
               kit: kit,
               code: ask,
-              onYes: () => unawaited(_markCountry(ask, CountryMarkKind.together)),
+              onYes: () {
+                HapticFeedback.mediumImpact();
+                unawaited(svc.setTogether(ask, true, year: _memoryYear[ask]));
+              },
               onNo: () {
                 HapticFeedback.selectionClick();
                 unawaited(CountriesService.instance.answerApart(ask));
@@ -1811,14 +1860,29 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   Widget _countryCard(CountryKit kit, String code) {
     final photos = [for (final c in _strip) if (_clusterCountry[c.key] == code) c];
+    final shelf = _shelf;
+    final trips = shelf?.book.inCountry(code).reversed.toList() ?? const [];
+    final days = shelf?.book.daysIn(code) ?? 0;
+    final guess = shelf?.guesses
+        .where((g) => g.code == code && !CountriesService.instance.isHushed(g))
+        .firstOrNull;
     return CountryCard(
       kit: kit,
       code: code,
-      thisYear: DateTime.now().year,
-      onMark: (k) => unawaited(_markCountry(code, k)),
-      onYear: (y) => _setCountryYear(code, y),
+      summary: [
+        if (trips.isNotEmpty) trCount('visits', trips.length),
+        if (days > 0) trCount('days', days),
+      ].join(', '),
+      stamps: trips.isEmpty ? null : _stamps(shelf!, trips),
+      guess: guess == null
+          ? null
+          : TripGuessCard(
+              guess: guess, scope: _tripScope(), shelf: shelf!, onAdded: (t) => _openTrip(t.id, fresh: true)),
       onClose: _closeCountry,
-      photos: photos.isEmpty
+      onTrip: () => _newTrip(code),
+      onJournal: () => _openJournal(code),
+      onWant: () => unawaited(_toggleWant(code)),
+      photos: photos.isEmpty || trips.isNotEmpty || guess != null
           ? null
           : SizedBox(
               height: 76,
@@ -1838,6 +1902,29 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                 ),
               ),
             ),
+    );
+  }
+
+  /// Марки поездок в страну, новые первыми.
+  Widget _stamps(TripShelf shelf, List<Trip> trips) {
+    const width = 100.0;
+    final scope = _tripScope();
+    return SizedBox(
+      // Штемпель выступает над маркой.
+      height: TripStamp.heightOf(width) + 14,
+      child: ListView.separated(
+        key: const ValueKey('country-stamps'),
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        padding: const EdgeInsets.only(top: 12, right: 8),
+        itemCount: trips.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        itemBuilder: (_, i) => GestureDetector(
+          key: ValueKey('country-stamp-${trips[i].id}'),
+          onTap: () => _openTrip(trips[i].id),
+          child: Hero(tag: 'trip-${trips[i].id}', child: scope.stamp(trips[i], shelf, width)),
+        ),
+      ),
     );
   }
 

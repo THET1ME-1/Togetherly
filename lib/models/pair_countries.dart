@@ -191,10 +191,13 @@ class PairCountries {
 
   /// О какой стране спросить «Были там вместе?»: есть воспоминание, она ещё
   /// не общая и «Нет» не отвечали. Первой — где воспоминания у обоих.
-  String? get ask {
+  String? get ask => askAmong((_) => true);
+
+  /// То же, но только о странах, для которых [test] согласен.
+  String? askAmong(bool Function(String code) test) {
     final list = [
       for (final c in {...memoryMine, ...memoryPartner})
-        if (!together.containsKey(c) && !apart.contains(c) && kindOf(c).visited) c,
+        if (!together.containsKey(c) && !apart.contains(c) && kindOf(c).visited && test(c)) c,
     ]..sort((a, b) {
         int both(String c) => memoryMine.contains(c) && memoryPartner.contains(c) ? 0 : 1;
         final n = both(a).compareTo(both(b));
