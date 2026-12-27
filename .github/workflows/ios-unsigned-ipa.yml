@@ -60,7 +60,7 @@ jobs:
           xcodebuild -version
 
       - name: Set up Flutter 3.47.6
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.47.6
           channel: stable
@@ -100,7 +100,7 @@ jobs:
           ls -lh "$IPA"
 
       - name: Attach IPA to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ inputs.tag }}
           # Состояние релиза передаём явно. Без этого действие ставит draft:

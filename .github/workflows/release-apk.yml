@@ -69,7 +69,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Flutter 3.47.6
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.47.6
           channel: stable
@@ -241,7 +241,7 @@ jobs:
           echo "---- generated notes ----"; cat dist/notes.md
 
       - name: Publish to public releases repo
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           # Основной дом релизов и автообновления — публичный THET1ME-1/togetherly
           # (там же исходники, открытый код). Приложение качает APK без токена.
@@ -321,7 +321,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Flutter 3.47.6
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.47.6
           channel: stable
@@ -380,7 +380,7 @@ jobs:
         run: flutter build appbundle --release --no-tree-shake-icons --dart-define=TG_SIGN_KEY=${{ secrets.TG_SIGN_KEY }}
 
       - name: Publish to Google Play (production)
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.togetherly.love
@@ -439,7 +439,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Flutter 3.47.6
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.47.6
           channel: stable
@@ -604,7 +604,7 @@ jobs:
           echo "SDK:"; xcodebuild -showsdks | grep -i iphoneos || true
 
       - name: Set up Flutter 3.47.6
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.47.6
           channel: stable
