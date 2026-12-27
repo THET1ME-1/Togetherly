@@ -41,14 +41,12 @@ class CountryKit {
   /// Страны, которые можно отметить: без Антарктиды.
   bool listed(String code) => code != 'ATA' && shapes.byCode.containsKey(code);
 
-  /// Строка с родом: `wc.beenM`, `wc.beenF`, неизвестен — `wc.beenX`.
+  /// Строка с родом: `wc.stMeM`, `wc.stMeF`, неизвестен — `wc.stMeX`.
   static String gendered(String key, String gender) => trKey('$key${switch (plainGender(gender)) {
         'male' => 'M',
         'female' => 'F',
         _ => 'X',
       }}');
-
-  String get beenLabel => gendered('wc.been', myGender);
 
   String status(String code) {
     final s = switch (kindOf(code)) {

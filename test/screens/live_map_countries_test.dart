@@ -280,7 +280,7 @@ void main() {
     expect(find.text('9–14 июня 2023'), findsOneWidget);
     await t.tap(find.descendant(of: key('trip-screen'), matching: find.byIcon(Icons.arrow_back_rounded)));
     await settle(t);
-    expect(find.text('1 поездка, 6 дней'), findsOneWidget);
+    expect(find.text('1\u00A0поездка, 6\u00A0дней'), findsOneWidget);
     await shot(t, '5-card-trip');
     await t.tap(key('country-close'));
     await settle(t);
@@ -305,7 +305,7 @@ void main() {
     await settle(t);
     await t.tap(key('country-tile-ROU'));
     await settle(t);
-    expect(find.text('2 поездки, 6 дней'), findsOneWidget);
+    expect(find.text('2\u00A0поездки, 6\u00A0дней'), findsOneWidget);
     await shot(t, '15-card-stamps');
     await t.tap(key('country-journal'));
     await settle(t);

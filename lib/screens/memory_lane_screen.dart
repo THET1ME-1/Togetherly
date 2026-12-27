@@ -1,3 +1,16 @@
+import '../l10n/trips_text.dart' show tr;
+import '../models/mood_entry.dart' show MoodGenders;
+import '../models/trip.dart';
+import '../services/countries_service.dart';
+import '../services/lane_trips.dart';
+import '../services/trip_shelf.dart';
+import '../widgets/map/country_colors.dart';
+import '../widgets/map/country_panel.dart' show CountryKit;
+import '../widgets/trips/trip_band.dart';
+import 'trips/country_journal_screen.dart' show TripRow, addTrip;
+import 'trips/trip_pick_sheet.dart';
+import 'trips/trip_scope.dart';
+import 'trips/trip_screen.dart';
 import '../utils/safe_pick.dart';
 import '../services/plus_service.dart';
 import '../services/plus_access.dart';
@@ -399,7 +412,105 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
   List<FeedCategory> get _presentCategories =>
       presentFeedCategories(_memories);
 
-  bool get _feedFiltered => _favoritesOnly || _categoryKey != null;
+  bool get _feedFiltered => _favoritesOnly || _categoryKey != null || _tripsOnly;
+
+  // ── Журнал поездок (27.12.2026) ─────────────────────────────────────────────
+  /// Фильтр «Поездки»: вместо записей — марки всех поездок.
+  bool _tripsOnly = false;
+  final LaneTrips _trips = LaneTrips();
+  Map<String, Trip> _bands = const {};
+
+  void _onTrips() {
+    if (mounted) setState(() {});
+  }
+
+  /// В ленте на главной журнала нет: там всего несколько записей.
+  bool get _tripsReady => !widget.embedded && _trips.ready && pair.isPaired;
+
+  TripShelf get _tripShelf => _trips.shelf(_memories, secretUnlocked: _secretUnlocked);
+
+  TripScope get _tripScope {
+    final cs = _cs;
+    return TripScope(
+      kit: () => CountryKit(
+        shapes: _trips.shapes!,
+        names: _trips.names!,
+        data: CountriesService.instance.data,
+        colors: CountryColors.of(cs, MapTiles.paletteOf(widget.theme)),
+        partnerName: pair.partnerDisplayName,
+        myGender: MoodGenders.mine,
+        partnerGender: HomeWidgetService.instance.cachedPartnerGender,
+        myUid: _myUid ?? '',
+        partnerUid: pair.partnerUid,
+      ),
+      memories: () => _memories,
+      theme: ProfileTheme.data(cs),
+      secretUnlocked: _secretUnlocked,
+      onOpenMemory: _showMemoryDetail,
+    );
+  }
+
+  void _openTrip(String id, {bool fresh = false}) =>
+      unawaited(TripScreen.open(context, _tripScope, id, fresh: fresh));
+
+  Future<void> _toTrip(List<String> ids) async {
+    if (ids.isEmpty) return;
+    if (await pickTripFor(context, _tripScope, ids) && mounted && _selecting) _exitSelecting();
+  }
+
+  /// Вкладка «Поездки»: подсказки, потом весь журнал, новые первыми.
+  List<Widget> _tripSlivers() {
+    final shelf = _tripShelf, scope = _tripScope;
+    final guesses = _trips.open(shelf).take(5);
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+        sliver: SliverList.list(
+          children: [
+            for (final g in guesses)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _guessCard(g, scope, shelf),
+              ),
+            for (final t in shelf.book.newestFirst)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Theme(
+                  data: scope.theme,
+                  child: TripRow(trip: t, scope: scope, shelf: shelf, onTap: () => _openTrip(t.id)),
+                ),
+              ),
+            const SizedBox(height: 4),
+            FilledButton.icon(
+              key: const ValueKey('lane-new-trip'),
+              onPressed: () => unawaited(addTrip(context, scope)),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+                shape: const StadiumBorder(),
+                // Главная кнопка экрана — плавающая «Добавить».
+                backgroundColor: _cs.surfaceContainerHigh,
+                foregroundColor: _cs.onSurface,
+                textStyle: AppFonts.onest(size: 15.5, weight: 700),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 22),
+              label: Text(tr('new')),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  Widget _guessCard(TripGuess g, TripScope scope, TripShelf shelf) => Theme(
+        data: scope.theme,
+        child: TripGuessCard(
+          guess: g,
+          scope: scope,
+          shelf: shelf,
+          showCountry: true,
+          onAdded: (t) => _openTrip(t.id, fresh: true),
+        ),
+      );
 
   /// Проходит ли воспоминание текущий тег-фильтр (категория + «Избранное»).
   bool _passesFeedFilter(Memory m) {
@@ -444,6 +555,10 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
   void initState() {
     super.initState();
     _loadSortOrder();
+    if (!widget.embedded) {
+      _trips.addListener(_onTrips);
+      unawaited(_trips.start(pair.pairId, _myUid ?? '', pair.partnerUid));
+    }
     _subscribeMemories();
     // Сохранение в галерею, оборванное закрытием приложения, доезжает само.
     MediaSaveQueue.instance.resume();
@@ -578,6 +693,8 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
   @override
   void dispose() {
     _memSub?.cancel();
+    _trips.removeListener(_onTrips);
+    _trips.dispose();
     _feedScroll.dispose();
     widget.pairData.removeListener(_onPairChanged);
     super.dispose();
@@ -934,6 +1051,16 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
   @override
   Widget build(BuildContext context) {
     if (widget.embedded) return _buildEmbedded();
+    // Марки — в обычной ленте по дате события: в фильтре, поиске и по дате
+    // добавления записи поездки стоят вразброс.
+    final plain = !_feedFiltered &&
+        _searchQuery.trim().isEmpty &&
+        widget.filterMode == MemoryFilterMode.none &&
+        _sortOrder == MemorySort.eventDate;
+    _bands = _tripsReady && plain
+        ? _trips.bands(_tripShelf, _nonPinnedSortedAll.take(_visibleLimit))
+        : const {};
+    final freshGuess = _tripsReady && plain && !_selecting ? _trips.fresh(_tripShelf) : null;
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final topPad = MediaQuery.of(context).padding.top;
     // «Назад» в режиме выбора сперва выходит из выбора, а не из ленты.
@@ -996,12 +1123,19 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
                   SliverFillRemaining(child: M3PageLoading(color: widget.theme.primaryLight))
                 else if (_memories.isEmpty)
                   _buildEmpty()
+                else if (_tripsOnly && _tripsReady)
+                  ..._tripSlivers()
                 else if (_feedFiltered && !_hasVisibleMemories) ...[
                   const SliverToBoxAdapter(child: SizedBox(height: 6)),
                   _buildFilteredEmpty(),
                 ]
                 else ...[
                   const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                  if (freshGuess != null)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      sliver: SliverToBoxAdapter(child: _guessCard(freshGuess, _tripScope, _tripShelf)),
+                    ),
                   // «В этот день»: что было месяц и год назад. Только в обычной
                   // ленте — в фильтре и в режиме выбора она сбивала бы с толку.
                   if (!_feedFiltered &&
@@ -1512,7 +1646,8 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
     final cats = _presentCategories;
     final hasFavorites = _memories.any((m) => m.isSavedBy(_myUid ?? ''));
     // Нечего фильтровать (один тип контента и ни одной закладки) — прячем бар.
-    if (cats.length < 2 && !hasFavorites) return null;
+    final hasTrips = _tripsReady && (_tripShelf.book.trips.isNotEmpty || _trips.open(_tripShelf).isNotEmpty);
+    if (cats.length < 2 && !hasFavorites && !hasTrips) return null;
     return PreferredSize(
       preferredSize: const Size.fromHeight(56),
       child: SizedBox(
@@ -1524,19 +1659,39 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
             _filterTag(
               label: LocaleService.current.feedFilterAll,
               icon: Icons.apps_rounded,
-              selected: _categoryKey == null && !_favoritesOnly,
+              selected: _categoryKey == null && !_favoritesOnly && !_tripsOnly,
               onTap: () => setState(() {
                 _categoryKey = null;
                 _favoritesOnly = false;
+                _tripsOnly = false;
               }),
             ),
+            if (hasTrips) ...[
+              const SizedBox(width: 6),
+              KeyedSubtree(
+                key: const ValueKey('lane-trips'),
+                child: _filterTag(
+                  label: tr('trips'),
+                  icon: Icons.luggage_rounded,
+                  selected: _tripsOnly,
+                  onTap: () => setState(() {
+                    _tripsOnly = !_tripsOnly;
+                    _categoryKey = null;
+                    _favoritesOnly = false;
+                  }),
+                ),
+              ),
+            ],
             for (final c in cats) ...[
               const SizedBox(width: 6),
               _filterTag(
                 label: trKey(c.dictKey),
                 icon: c.icon,
                 selected: _categoryKey == c.key,
-                onTap: () => setState(() => _categoryKey = c.key),
+                onTap: () => setState(() {
+                  _categoryKey = c.key;
+                  _tripsOnly = false;
+                }),
               ),
             ],
             if (hasFavorites) ...[
@@ -1547,7 +1702,10 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
                     ? Icons.favorite_rounded
                     : Icons.favorite_border_rounded,
                 selected: _favoritesOnly,
-                onTap: () => setState(() => _favoritesOnly = !_favoritesOnly),
+                onTap: () => setState(() {
+                  _favoritesOnly = !_favoritesOnly;
+                  _tripsOnly = false;
+                }),
               ),
             ],
           ],
@@ -1653,7 +1811,23 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
         key: ValueKey('late_${memory.id}'),
         when: _opening,
         hold: 420,
-        builder: (_) => _memoryTile(memory),
+        builder: (_) {
+          final trip = _bands[memory.id];
+          if (trip == null) return _memoryTile(memory);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TripBand(
+                key: ValueKey('lane-band-${trip.id}'),
+                trip: trip,
+                scope: _tripScope,
+                shelf: _tripShelf,
+                onTap: () => _openTrip(trip.id),
+              ),
+              _memoryTile(memory),
+            ],
+          );
+        },
       );
 
   Widget _memoryTile(Memory memory) {
@@ -3612,6 +3786,16 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
                   _startSelecting(memory);
                 },
               ),
+            if (_tripsReady)
+              ListTile(
+                key: const Key('memory-action-trip'),
+                leading: Icon(Icons.luggage_rounded, color: primary),
+                title: Text(tr('toTrip')),
+                onTap: () {
+                  Navigator.pop(context);
+                  unawaited(_toTrip([memory.id]));
+                },
+              ),
             ListTile(
               leading: Icon(
                 memory.isPinned
@@ -3929,8 +4113,10 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
   }
 
   /// Записи ленты, которым есть что положить в галерею.
-  List<Memory> get _selectableMemories =>
-      [for (final m in _memories) if (_filesOf(m).isNotEmpty) m];
+  List<Memory> get _selectableMemories => [
+        for (final m in _memories)
+          if (_filesOf(m).isNotEmpty || (_tripsReady && (!m.isSecret || _secretUnlocked))) m,
+      ];
 
   List<Memory> get _selectedMemories =>
       [for (final m in _memories) if (_selectedIds.contains(m.id)) m];
@@ -3989,6 +4175,43 @@ class _MemoryLaneScreenState extends State<MemoryLaneScreen> {
     final cs = ProfileTheme.schemeFor(widget.theme);
     final files = [for (final m in _selectedMemories) ..._filesOf(m)];
     final summary = summarizeMedia(files);
+    if (_tripsReady) {
+      // Два дела с выбранным — поровну на всю ширину.
+      Widget button(String key, IconData icon, String label, VoidCallback? onTap, {required bool main}) => Expanded(
+            child: FilledButton(
+              key: ValueKey(key),
+              onPressed: onTap,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 52),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: const StadiumBorder(),
+                backgroundColor: main ? cs.primary : cs.surfaceContainerLow,
+                foregroundColor: main ? cs.onPrimary : cs.onSurface,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 8),
+                  Text(label, style: AppFonts.onest(size: 15, weight: 700)),
+                ]),
+              ),
+            ),
+          );
+      return Material(
+        color: cs.secondaryContainer,
+        borderRadius: BorderRadius.circular(34),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            button('feed-select-save', Icons.download_rounded, trKey('viewerSave'), files.isEmpty ? null : _saveSelected, main: false),
+            const SizedBox(width: 6),
+            button('feed-select-trip', Icons.luggage_rounded, tr('toTrip'),
+                _selectedIds.isEmpty ? null : () => unawaited(_toTrip(_selectedIds.toList())), main: true),
+          ]),
+        ),
+      );
+    }
     return Material(
       color: cs.secondaryContainer,
       borderRadius: BorderRadius.circular(32),

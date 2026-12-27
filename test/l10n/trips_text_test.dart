@@ -26,7 +26,7 @@ void main() {
     }
     await LocaleService.instance.setLanguage(AppLanguage.ru);
     expect(r(c, d, short: true), '28 дек – 2 янв 2026');
-    expect([for (final n in [1, 3, 11, 21]) trCount('visits', n)], ['1 поездка', '3 поездки', '11 поездок', '21 поездка']);
+    expect([for (final n in [1, 3, 11, 21]) trCount('visits', n)], ['1\u00A0поездка', '3\u00A0поездки', '11\u00A0поездок', '21\u00A0поездка']);
     expect(tripRange(const Trip(id: 'x', code: 'ROU')), '');
   });
 }

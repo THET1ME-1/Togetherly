@@ -156,11 +156,11 @@ class TripGuessCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(showCountry ? kit.nameOf(guess.code) : tr(again ? 'guessAgain' : 'guess'),
+                      Text(showCountry ? '${kit.nameOf(guess.code)}, ${rangeText(TripExact.day, guess.start, guess.end, short: true)}' : tr(again ? 'guessAgain' : 'guess'),
                           style: AppFonts.onest(size: 16, weight: 700, height: 1.25, color: cs.onPrimaryContainer)),
                       const SizedBox(height: 2),
                       Text(
-                        [if (showCountry) tr('guess'), rangeText(TripExact.day, guess.start, guess.end), trCount('mem', guess.ids.length)].join(', '),
+                        [showCountry ? tr(again ? 'guessAgain' : 'guess') : rangeText(TripExact.day, guess.start, guess.end), trCount('mem', guess.ids.length)].join(', '),
                         style: AppFonts.onest(size: 14.5, weight: 500, height: 1.3, color: cs.onPrimaryContainer),
                       ),
                     ],

@@ -13,8 +13,10 @@ String tr(String key, [Map<String, Object> args = const {}]) {
   return s;
 }
 
-/// Строка с числом: `visits`, `days`, `mem`.
-String trCount(String base, int n) => tr('$base.${xtPluralForm(n, _lang)}', {'n': n});
+/// Строка с числом: `visits`, `days`, `mem`. Число от слова не отрывается
+/// переносом строки.
+String trCount(String base, int n) =>
+    tr('$base.${xtPluralForm(n, _lang)}', {'n': n}).replaceFirst('$n ', '$n\u00A0');
 
 /// «3-я поездка», «3rd trip».
 String tripNth(int n) => tr('nth', {'o': tripOrdinal(n)});

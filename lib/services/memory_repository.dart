@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -39,11 +40,16 @@ class MemoryRepository {
   String? get _uid => PocketBaseService().userId;
 
   // ── Лента ────────────────────────────────────────────────────────────────
+  /// Подмена ленты в тестах экрана.
+  @visibleForTesting
+  static Stream<List<Memory>> Function(String groupId)? debugWatch;
+
   /// Живая лента группы (новые сверху), soft-deleted скрыты. Из локального кэша.
   /// Битая запись выбрасывается, а не роняет ленту: `.map(...).toList()`
   /// падал целиком на первой же неразобранной строке, и человек видел
   /// «Пока нет воспоминаний» при полной базе.
   Stream<List<Memory>> watch(String groupId) =>
+      debugWatch?.call(groupId) ??
       _rt.watchMemories(groupId).map((recs) {
         final out = <Memory>[];
         for (final rec in recs) {

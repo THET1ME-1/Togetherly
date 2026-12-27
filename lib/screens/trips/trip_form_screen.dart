@@ -40,7 +40,7 @@ class TripFormScreen extends StatefulWidget {
 class _TripFormScreenState extends State<TripFormScreen> {
   late final Trip? _was = widget.existing;
   late final String _id = _was?.id ?? newTripId();
-  late String? _code = _was?.code ?? widget.guess?.code ?? widget.code;
+  late String? _code = _was?.code ?? ((widget.guess?.code ?? '').isNotEmpty ? widget.guess!.code : widget.code);
   late TripExact _exact = _was?.exact ?? TripExact.day;
   late DateTime? _start = _was?.start ?? widget.guess?.start;
   late DateTime? _end = _was == null ? widget.guess?.end : (_was.exact == TripExact.day ? _was.end : null);
