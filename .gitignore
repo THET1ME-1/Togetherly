@@ -119,3 +119,7 @@ pocketbase/pb-cgo/pocketbase-cgo*
 
 # Снимок цен Play на время распродажи
 tools/plus_sale_snapshot*.json
+
+# Сервер живёт в закрытом репозитории togetherly-server (27.12.2026)
+/pocketbase/
+/.wrangler/

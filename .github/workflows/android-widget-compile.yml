@@ -13,7 +13,6 @@ on:
       - 'android/app/src/test/**'
       - 'android/app/build.gradle.kts'
       - 'test/fixtures/push_cover_cases.json'
-      - 'pocketbase/hotpath/push_cover.py'
       - '.github/workflows/android-widget-compile.yml'
   workflow_dispatch:
 

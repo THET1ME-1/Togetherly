@@ -15,11 +15,10 @@ isn't yours while testing.
 ## Scope
 
 - The Flutter app in this repository.
-- The self-hosted backend hooks (`pocketbase/pb_hooks/`), Cloudflare Workers
-  (`workers/`), and Firebase functions (`functions/`) as published here.
+- The backend API at `togetherly.day` (its source is closed since 27.12.2026).
 
-Out of scope: the production backend instance and its data, denial-of-service,
-and issues in third-party dependencies (report those upstream).
+Out of scope: the production data, denial-of-service, and issues in
+third-party dependencies (report those upstream).
 
 ## What is *not* a secret in this repo
 
