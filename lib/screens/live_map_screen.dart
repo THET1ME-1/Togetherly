@@ -16,10 +16,14 @@ import '../models/geo_arc.dart';
 import '../models/globe_math.dart';
 import '../models/live_point_age.dart';
 import '../models/memory.dart';
+import '../models/mood_entry.dart' show MoodGenders;
+import '../models/pair_countries.dart';
 import '../models/pair_places.dart';
 import '../models/pair_point.dart';
+import '../services/countries_service.dart';
 import '../services/live_ask_service.dart';
 import '../services/live_location_service.dart';
+import '../services/map/country_names.dart';
 import '../services/map/country_shapes.dart';
 import '../services/memory_repository.dart';
 import '../services/pair_point_repository.dart';
@@ -34,6 +38,9 @@ import '../theme/app_theme.dart';
 import '../theme/fonts.dart';
 import '../theme/profile_theme.dart';
 import '../widgets/connect_expressive.dart';
+import '../widgets/map/country_colors.dart';
+import '../widgets/map/country_layer.dart';
+import '../widgets/map/country_panel.dart';
 import '../widgets/map/globe_view.dart';
 import '../widgets/map/land_shapes.dart';
 import '../widgets/map/map_arc_layer.dart';
@@ -42,6 +49,9 @@ import '../widgets/map/place_marker.dart';
 import '../widgets/map/point_pin.dart';
 import '../widgets/common/balanced_chips.dart';
 import '../widgets/common/fit_text.dart' show textWidth;
+import 'countries/country_dream_screen.dart';
+import 'countries/country_list_screen.dart';
+import 'countries/country_share_screen.dart';
 import 'point_form_screen.dart';
 
 /// Дальше этого экран открывается глобусом: на плоской карте двое из разных
@@ -95,6 +105,10 @@ class LiveMapScreen extends StatefulWidget {
   /// Подмена «Наших точек» в тестах (вместо кэша и канала пары).
   @visibleForTesting
   static Stream<List<PairPoint>> Function(String pairId)? debugPoints;
+
+  /// Свой номер в тестах: без входа стран на карте нет.
+  @visibleForTesting
+  static String? debugMyUid;
 
   const LiveMapScreen({
     super.key,
@@ -157,6 +171,39 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   StreamSubscription<List<PairPoint>>? _pointSub;
   List<PairPoint> _points = const [];
   CountryShapes? _countries;
+
+  // ── Страны пары (макет https://claude.ai/artifact/3bAuuB3V8XJbqpGUqoz5AP) ──
+  CountryNames? _names;
+  Map<String, CountryKind> _kinds = const {};
+  CountryFilter? _filter;
+
+  /// Страна, чья карточка открыта.
+  String? _country;
+
+  /// Страна каждой стопки ленты и год первого воспоминания из страны.
+  Map<String, String> _clusterCountry = const {};
+  Map<String, int> _memoryYear = const {};
+
+  /// Только что закрашенные страны поднимаются над сушей.
+  Set<String> _rising = const {};
+  late final AnimationController _rise =
+      AnimationController(vsync: this, value: 1, duration: const Duration(milliseconds: 700));
+
+  /// 1 — на шаре люди и фото, 0 — одни страны (фильтр, карточка без фото).
+  late final AnimationController _crowd =
+      AnimationController(vsync: this, value: 1, duration: const Duration(milliseconds: 320));
+
+  /// Полёт шара к стране и вид, на котором он остался; null — вид по людям и
+  /// местам.
+  late final AnimationController _flight = AnimationController(vsync: this);
+  GlobeView? _held, _flyFrom, _flyTo;
+  double _pinchRadius = 0;
+
+  String get _myUid => LiveMapScreen.debugMyUid ?? PocketBaseService().userId ?? '';
+
+  /// Страны — дело пары: без неё, без входа и без контуров их нет.
+  bool get _countriesOn =>
+      _countries != null && _names != null && _hasPartner && widget.pairId.isNotEmpty && _myUid.isNotEmpty;
   PlacesSummary _summary = PlacesSummary.empty;
 
   /// Карточки ленты мест: стопки по 25 км.
@@ -182,6 +229,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   Size _size = Size.zero;
   double _topBar = 0, _panelTop = 0;
   double _panelHeight = 200;
+
+  /// Высота содержимого панели и её верхней части (люди и счёт стран).
+  double _contentHeight = 0, _headHeight = 0;
   Offset _focus = Offset.zero;
 
   bool get _inMap => _mode.value >= 1 && !_mode.isAnimating;
@@ -191,7 +241,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   /// Есть что показать: я, партнёр или места. Экран и глобус работают и
   /// без точки партнёра (раньше ждали её на весь экран).
-  bool get _hasAnything => _me != null || _partner != null || _places.isNotEmpty;
+  bool get _hasAnything => _me != null || _partner != null || _places.isNotEmpty || _countriesOn;
 
   /// Есть ли партнёр вообще: без пары (`solo`) строки о нём и «Попросить» нет.
   bool get _hasPartner => widget.partnerUid.isNotEmpty;
@@ -226,6 +276,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       if (mounted) setState(() => _waited = true);
     });
     _startPlaces();
+    if (_hasPartner && widget.pairId.isNotEmpty && _myUid.isNotEmpty) {
+      CountriesService.instance.addListener(_onCountries);
+      unawaited(CountriesService.instance.bind(widget.pairId, _myUid, widget.partnerUid));
+      CountryNames.load().then((n) {
+        if (!mounted) return;
+        _names = n;
+        _onCountries();
+      }).catchError((Object e) => debugPrint('LiveMap country names: $e'));
+    }
   }
 
   void _startPlaces() {
@@ -258,8 +317,76 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       final sel = _selected;
       if (sel != null && !places.any((m) => m.id == sel.memories.first.id)) _selected = null;
     });
+    _countMemoryCountries(places);
     _decide();
   }
+
+  /// Воспоминание из страны доказывает: автор там был.
+  void _countMemoryCountries(List<Memory> places) {
+    final c = _countries;
+    if (c == null || !_hasPartner) return;
+    final mine = <String>{}, partner = <String>{};
+    final years = <String, int>{};
+    for (final m in places) {
+      final code = c.countryOf(m.latitude!, m.longitude!);
+      if (code == null) continue;
+      if (m.authorUid == _myUid) {
+        mine.add(code);
+      } else if (m.authorUid == widget.partnerUid) {
+        partner.add(code);
+      } else {
+        continue;
+      }
+      final y = m.createdAt.year;
+      if (y < (years[code] ?? 9999)) years[code] = y;
+    }
+    _memoryYear = years;
+    _clusterCountry = {
+      for (final k in _strip)
+        k.key: ?c.countryOf(k.center.latitude, k.center.longitude),
+    };
+    if (CountriesService.instance.groupId == widget.pairId) CountriesService.instance.setMemories(mine, partner);
+    _memoryCountries = (mine, partner);
+    _onCountries();
+  }
+
+  (Set<String>, Set<String>) _memoryCountries = (const {}, const {});
+
+  void _onCountries() {
+    if (!mounted) return;
+    final svc = CountriesService.instance;
+    if (svc.groupId == widget.pairId) {
+      // Привязка к паре обнуляет страны из воспоминаний — отдаём их снова.
+      final (mine, partner) = _memoryCountries;
+      if (mine.length != svc.data.memoryMine.length || partner.length != svc.data.memoryPartner.length) {
+        svc.setMemories(mine, partner);
+        return;
+      }
+    }
+    final next = svc.data.kinds;
+    final fresh = {
+      for (final e in next.entries)
+        if (e.value.visited && !(_kinds[e.key]?.visited ?? false)) e.key,
+    };
+    // Первая загрузка — не событие: поднимаются только новые отметки.
+    if (_kinds.isNotEmpty && fresh.isNotEmpty && fresh.length < 4 && !MediaQuery.disableAnimationsOf(context)) {
+      _rising = fresh;
+      _rise.forward(from: 0);
+    }
+    setState(() => _kinds = next);
+    _decide();
+    if (svc.dream != null && _countriesOn) WidgetsBinding.instance.addPostFrameCallback((_) => _showDream());
+  }
+
+  CountryKit _kit(ColorScheme cs, MapPalette palette) => CountryKit(
+        shapes: _countries!,
+        names: _names!,
+        data: CountriesService.instance.data,
+        colors: CountryColors.of(cs, palette),
+        partnerName: widget.partnerName,
+        myGender: MoodGenders.mine,
+        partnerGender: widget.partnerGender,
+      );
 
   /// Лента мест: рядом со мной первой, дальше — где больше воспоминаний.
   List<PlaceCluster> _stripOf(List<Memory> places) {
@@ -311,11 +438,17 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     _meFeed?.dispose();
     _decideTimer?.cancel();
     _toastTimer?.cancel();
+    CountriesService.instance.removeListener(_onCountries);
     _drag.dispose();
+    _rise.dispose();
+    _crowd.dispose();
+    _flight.dispose();
+    _view.dispose();
+    _scroll.dispose();
     _mode.dispose();
     _fly.dispose();
     _bump.dispose();
-    _fold.dispose();
+    _sheet.dispose();
     _flyValue.dispose();
     super.dispose();
   }
@@ -413,7 +546,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     final spread = me != null && partner != null
         ? LiveLocationService.distanceMeters(me, partner)
         : _spreadOf(_allPoints());
-    if (spread > kGlobeStartMeters) {
+    // Ни точек, ни мест — остаются страны, а они только на шаре.
+    if (spread > kGlobeStartMeters || _allPoints().isEmpty) {
       _mode.value = 0;
       setState(() {});
     } else {
@@ -484,6 +618,62 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// ними. Иначе — посередине всего, что есть (я, партнёр, места), размер
   /// по разбросу: самая дальняя точка от середины — как половина дуги.
   GlobeView _restView() {
+    final from = _flyFrom, to = _flyTo;
+    final GlobeView base;
+    if (_flight.isAnimating && from != null && to != null) {
+      final e = Curves.easeInOutCubic.transform(_flight.value);
+      final far = math.max((to.lat - from.lat).abs(), wrap180(to.lon - from.lon).abs());
+      // В дальний полёт шар чуть отъезжает, чтобы путь читался.
+      final dip = far > 25 ? math.sin(math.pi * _flight.value) * math.min(.4, far / 180) : 0.0;
+      base = GlobeView(
+        lat: from.lat + (to.lat - from.lat) * e,
+        lon: from.lon + wrap180(to.lon - from.lon) * e,
+        radius: math.exp(math.log(from.radius) + math.log(to.radius / from.radius) * e) * (1 - dip),
+      );
+    } else {
+      base = _held ?? _autoView();
+    }
+    final drag = _drag.value;
+    return GlobeView(
+      lat: (base.lat + drag.dy).clamp(-80.0, 80.0).toDouble(),
+      lon: base.lon + drag.dx,
+      radius: base.radius,
+    );
+  }
+
+  /// Полёт к виду [to]; null — назад, к людям и местам.
+  void _flyView(GlobeView? to) {
+    final from = _restView();
+    _drag.value = Offset.zero;
+    final end = to ?? (_autoView());
+    _flyFrom = from;
+    _flyTo = end;
+    _held = to;
+    if (MediaQuery.disableAnimationsOf(context) || _mode.value > 0) {
+      _flight.value = 1;
+      return;
+    }
+    final way = math.max((end.lat - from.lat).abs(), wrap180(end.lon - from.lon).abs());
+    _flight.duration = Duration(milliseconds: (650 + way * 9).clamp(650, 1300).round());
+    _flight.forward(from: 0);
+  }
+
+  /// Палец на шаре: полёт замирает там, где застали.
+  void _catchFlight() {
+    if (!_flight.isAnimating) return;
+    final now = _restView();
+    _flight.stop();
+    _held = now;
+    _drag.value = Offset.zero;
+  }
+
+  GlobeView _countryView(CountryShape c) {
+    final w = _size.width;
+    final r = (.3 * w / math.max(c.size * math.pi / 180, 1e-4)).clamp(.75 * w, 3.4 * w).toDouble();
+    return GlobeView(lat: c.pinLat.clamp(-70.0, 70.0), lon: c.pinLng, radius: r);
+  }
+
+  GlobeView _autoView() {
     final me = _me, partner = _partner?.latLng;
     final LatLng mid;
     final double ang;
@@ -510,13 +700,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       ang = 2 * far / 6371008.8;
     }
     final w = _size.width;
+    final pointless = _allPoints().isEmpty;
     final r = (.42 * w / math.max(ang, 1e-4)).clamp(.42 * w, 1.45 * w).toDouble();
-    final drag = _drag.value;
-    return GlobeView(
-      lat: (mid.latitude + drag.dy).clamp(-80.0, 80.0).toDouble(),
-      lon: mid.longitude + drag.dx,
-      radius: r,
-    );
+    return GlobeView(lat: mid.latitude, lon: mid.longitude, radius: pointless ? .8 * w : r);
   }
 
   GlobeTransition _transitionFor(MapCamera cam, GlobeView rest) {
@@ -544,6 +730,15 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// С шара на карту. [only] — в кадр только эти точки (касание места).
   Future<void> _goMap([List<LatLng>? only]) async {
     if (_mode.isAnimating || _mode.value >= 1 || !_hasAnything) return;
+    final picked = _countries?.byCode[_country];
+    if (only == null && picked != null) {
+      final a = picked.size / 2, b = a / math.max(.2, math.cos(picked.pinLat * math.pi / 180));
+      only = [
+        LatLng((picked.pinLat - a).clamp(-80.0, 80.0), (picked.pinLng - b).clamp(-179.0, 179.0)),
+        LatLng((picked.pinLat + a).clamp(-80.0, 80.0), (picked.pinLng + b).clamp(-179.0, 179.0)),
+      ];
+    }
+    _catchFlight();
     final fit = _fitCamera(only);
     if (fit == null) return;
     _fitZoom = fit.zoom;
@@ -558,6 +753,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   void _goGlobe() {
     if (_mode.isAnimating || _mode.value <= 0 || !_hasAnything || !_mapReady) return;
     _drag.value = Offset.zero;
+    if (_country == null && _filter == null) _held = null;
     _transition = _transitionFor(_map.camera, _restView());
     HapticFeedback.selectionClick();
     setState(() {});
@@ -567,6 +763,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// Как точка сферы попадает на экран в этот кадр.
   GlobeScene? _scene() {
     if (!_hasAnything || _size.isEmpty) return null;
+    _focusAt();
     final p = _mode.value;
     if (p <= 0 && !_mode.isAnimating) {
       final rest = _restView();
@@ -628,35 +825,23 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
         body: LayoutBuilder(builder: (context, box) {
           _size = box.biggest;
           _topBar = media.padding.top + 12 + 48;
+          _sheetMax = box.maxHeight - _topBar - 24;
           _panelTop = box.maxHeight - _panelHeight;
-          _focus = Offset(box.maxWidth / 2, (_topBar + _panelTop) / 2);
+          _inset = media.padding.bottom;
+          final kit = _countriesOn ? _kit(cs, palette) : null;
           return Stack(
             children: [
-              Positioned.fill(child: _globeLayer(palette)),
+              Positioned.fill(child: _globeLayer(palette, kit)),
               Positioned.fill(child: _mapLayer(palette, cs)),
-              Positioned.fill(child: _overlayPlaces()),
-              Positioned.fill(child: _overlayBalloons(cs, palette)),
+              Positioned.fill(child: _crowdFade(_overlayPlaces())),
+              Positioned.fill(child: _crowdFade(_overlayBalloons(cs, palette))),
               _topControls(cs),
               _sideButtons(cs),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: _MeasureSize(
-                  onChange: (s) {
-                    if ((s.height - _panelHeight).abs() > .5) setState(() => _panelHeight = s.height);
-                  },
-                  // Свёрнутая панель уезжает вниз сдвигом: раскладка та же,
-                  // кадр жеста двигает только её.
-                  child: AnimatedBuilder(
-                    animation: _fold,
-                    builder: (_, child) => Transform.translate(
-                      offset: Offset(0, _fold.value * _foldRange(media.padding.bottom)),
-                      child: child,
-                    ),
-                    child: _panel(cs, media.padding.bottom),
-                  ),
-                ),
+              AnimatedBuilder(
+                animation: _sheet,
+                builder: (_, child) =>
+                    Positioned(left: 0, right: 0, bottom: 0, height: math.max(0, _sheet.value), child: child!),
+                child: _panel(cs, media.padding.bottom, kit),
               ),
               _toastView(cs),
             ],
@@ -666,9 +851,169 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     );
   }
 
-  Widget _globeLayer(MapPalette palette) {
+  Offset _focusAt() => _focus = Offset(_size.width / 2, (_topBar + _size.height - _view.value) / 2);
+
+  /// Страны под этот кадр: подъём свежих, выбранная, фильтр.
+  CountryLayer _countryLayer(CountryKit kit) => CountryLayer(
+        shapes: kit.shapes,
+        kinds: _kinds,
+        colors: kit.colors,
+        lift: _rise.isAnimating
+            ? {for (final c in _rising) c: Curves.easeOutCubic.transform(_rise.value)}
+            : const {},
+        selected: _country,
+        filter: _filter,
+        hearts: 1 - _crowd.value,
+      );
+
+  DateTime _lastTap = DateTime(2000);
+  Offset _lastTapAt = Offset.zero;
+
+  /// Касание шара: страна под пальцем — её карточка, море закрывает. Второе
+  /// касание следом — приближение к карте. Штатный onDoubleTap здесь держал
+  /// бы каждое касание треть секунды.
+  void _onGlobeTap(TapUpDetails d, CountryKit? kit) {
+    final now = DateTime.now();
+    final twice = now.difference(_lastTap).inMilliseconds < 300 && (d.localPosition - _lastTapAt).distance < 40;
+    _lastTap = twice ? DateTime(2000) : now;
+    _lastTapAt = d.localPosition;
+    if (twice) {
+      if (_country != null) setState(() => _country = null);
+      unawaited(_goMap());
+      return;
+    }
+    final scene = _scene();
+    if (kit == null || scene == null) return;
+    final hit = CountryLayer.hit(d.localPosition, scene, kit.shapes);
+    if (hit != null && kit.listed(hit.code)) {
+      _pickCountry(hit.code);
+    } else if (_country != null || _filter != null) {
+      _closeCountry();
+    }
+  }
+
+  void _pickCountry(String code) {
+    final shape = _countries?.byCode[code];
+    if (shape == null) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _country = code;
+      _filter = null;
+      _selected = null;
+    });
+    _crowdTo(_clusterCountry.containsValue(code));
+    _flyView(_countryView(shape));
+    if (_mode.value > 0) _goGlobe();
+    _showPanel();
+  }
+
+  void _closeCountry() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _country = null;
+      _filter = null;
+    });
+    _crowdTo(true);
+    _flyView(null);
+    _snapTo(_Snap.head);
+  }
+
+  void _crowdTo(bool on) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _crowd.value = on ? 1 : 0;
+      return;
+    }
+    _crowd.animateTo(on ? 1 : 0, curve: Curves.easeInOut);
+  }
+
+  /// Счёт стран — он же фильтр: фото и люди уходят, остаются эти страны.
+  void _onCount(CountryFilter f, CountryKit kit) {
+    HapticFeedback.selectionClick();
+    final next = _filter == f ? null : f;
+    setState(() => _filter = next);
+    _crowdTo(next == null);
+    final codes = next == null ? const <String>[] : kit.data.where(next.shows);
+    _flyView(codes.isEmpty ? null : viewOfCountries(kit, codes, _size.width));
+    if (_mode.value > 0) _goGlobe();
+    _snapTo(_Snap.head);
+  }
+
+  Future<void> _markCountry(String code, CountryMarkKind kind) async {
+    final svc = CountriesService.instance, d = svc.data;
+    final together = d.kindOf(code) == CountryKind.together;
+    final year = d.yearOf(code) ?? _memoryYear[code];
+    HapticFeedback.lightImpact();
+    switch (kind) {
+      case CountryMarkKind.me:
+        if (together) {
+          await svc.answerApart(code);
+          await svc.setTogether(code, false);
+          await svc.setBeen(code, true, year: year);
+        } else {
+          await svc.setBeen(code, !d.iBeen(code), year: year);
+        }
+      case CountryMarkKind.together:
+        if (together) await svc.answerApart(code);
+        await svc.setTogether(code, !together, year: year);
+      case CountryMarkKind.want:
+        if (together || d.iBeen(code)) {
+          _showToast(together ? trKey('wc.stTogether') : CountryKit.gendered('wc.stMe', MoodGenders.mine));
+          return;
+        }
+        final on = !(d.mine[code]?.want ?? false);
+        if (on && (d.partner[code]?.want ?? false)) {
+          HapticFeedback.mediumImpact();
+          _showToast(trKey('wc.match').replaceAll('{name}', widget.partnerName));
+        }
+        await svc.setWant(code, on);
+    }
+  }
+
+  void _setCountryYear(String code, int? year) {
+    HapticFeedback.selectionClick();
+    final svc = CountriesService.instance;
+    unawaited(svc.data.kindOf(code) == CountryKind.together
+        ? svc.setTogether(code, true, year: year)
+        : svc.setBeen(code, true, year: year));
+  }
+
+  Future<void> _openCountryList(CountryKit kit) async {
+    HapticFeedback.selectionClick();
+    final theme = ProfileTheme.data(ProfileTheme.schemeFor(widget.theme));
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => CountryListScreen(kit: kit, theme: theme)),
+    );
+    if (code != null && mounted) _pickCountry(code);
+  }
+
+  void _shareCountries(CountryKit kit, MapPalette palette) {
+    HapticFeedback.selectionClick();
+    final theme = ProfileTheme.data(ProfileTheme.schemeFor(widget.theme));
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => CountryShareScreen(kit: kit, theme: theme, palette: palette)),
+    );
+  }
+
+  /// «Мечта сбылась» — один раз: свою отметку и отметку партнёра.
+  void _showDream() {
+    if (!mounted || !_countriesOn || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final code = CountriesService.instance.takeDream();
+    if (code == null || !_countries!.byCode.containsKey(code)) return;
+    final cs = ProfileTheme.schemeFor(widget.theme);
+    Navigator.of(context).push<void>(PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 420),
+      pageBuilder: (_, _, _) => CountryDreamScreen(
+        kit: _kit(cs, MapTiles.paletteOf(widget.theme)),
+        code: code,
+        theme: ProfileTheme.data(cs),
+      ),
+      transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+    ));
+  }
+
+  Widget _globeLayer(MapPalette palette, CountryKit? kit) {
     return AnimatedBuilder(
-      animation: Listenable.merge([_mode, _flyValue, _drag]),
+      animation: Listenable.merge([_mode, _flyValue, _drag, _flight, _view, _rise, _crowd]),
       builder: (context, _) {
         if (_inMap) return const SizedBox.shrink();
         final scene = _scene();
@@ -677,15 +1022,29 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
         final arc = _paired ? scene.arc(greatCircle(_me!, _partner!.latLng, segments: 64)) : const <Offset>[];
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onDoubleTap: _goMap,
-          onScaleStart: (_) => _scaledToMap = false,
+          onTapUp: (d) => _onGlobeTap(d, kit),
+          onScaleStart: (_) {
+            _scaledToMap = false;
+            _catchFlight();
+            _pinchRadius = _restView().radius;
+          },
           onScaleUpdate: (d) {
             if (_mode.isAnimating || _mode.value > 0) return;
             if (d.pointerCount >= 2) {
-              if (d.scale > 1.18 && !_scaledToMap) {
+              if (_scaledToMap) return;
+              // Щипок меняет размер шара; ближе обычного вида — уже карта.
+              final w = _size.width;
+              final near = math.max(_pinchRadius, _autoView().radius);
+              final want = _pinchRadius * d.scale;
+              if (want > near * 1.18) {
                 _scaledToMap = true;
                 _goMap();
+                return;
               }
+              final now = _restView();
+              _held = GlobeView(lat: now.lat, lon: now.lon, radius: want.clamp(.42 * w, near).toDouble());
+              // Уведомитель молчит на равном значении, а размер уже другой.
+              _drag.value = _drag.value == Offset.zero ? const Offset(1e-9, 0) : Offset.zero;
               return;
             }
             final r = _restView().radius;
@@ -702,6 +1061,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
               palette: palette,
               arc: arc,
               fly: _flyValue.value,
+              countries: kit == null ? null : _countryLayer(kit),
+              arcOpacity: _crowd.value,
             ),
           ),
         );
@@ -872,7 +1233,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     final pts = [for (final m in c.memories) LatLng(m.latitude!, m.longitude!)];
     final splits = c.count > 1 && _spreadOf(pts) > kSamePlaceMeters;
     if (!_inMap) {
-      setState(() => _selected = splits ? null : c);
+      setState(() {
+        _selected = splits ? null : c;
+        _country = null;
+      });
       if (!splits) _showPanel();
       unawaited(_goMap(pts));
       return;
@@ -886,7 +1250,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
       }
       return;
     }
-    setState(() => _selected = c);
+    setState(() {
+      _selected = c;
+      _country = null;
+    });
     _showPanel();
     try {
       _map.move(c.center, math.max(_map.camera.zoom, 14));
@@ -895,13 +1262,19 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
 
   /// Выбрали место при свёрнутой панели — она выезжает с его карточкой.
   void _showPanel() {
-    if (_fold.value > 0) _foldTo(false);
+    _snapTo(_Snap.full);
   }
 
   /// Касание карточки ленты: место крупно и его карточка.
   void _onStripTap(PlaceCluster c) {
     HapticFeedback.selectionClick();
-    setState(() => _selected = c);
+    setState(() {
+      _selected = c;
+      _country = null;
+      _filter = null;
+    });
+    _crowdTo(true);
+    _showPanel();
     final pts = [for (final m in c.memories) LatLng(m.latitude!, m.longitude!)];
     if (!_inMap) {
       unawaited(_goMap(pts));
@@ -914,12 +1287,21 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     } catch (_) {}
   }
 
+  Widget _crowdFade(Widget child) => AnimatedBuilder(
+        animation: _crowd,
+        child: child,
+        builder: (_, child) => IgnorePointer(
+          ignoring: _crowd.value < .5,
+          child: Opacity(opacity: _crowd.value, child: child),
+        ),
+      );
+
   /// Метки поверх шара и развёртки: там карты ещё нет. Обратная сторона
   /// шара меток не показывает.
   Widget _overlayPlaces() {
     if (_places.isEmpty) return const SizedBox.shrink();
     return AnimatedBuilder(
-      animation: Listenable.merge([_mode, _drag]),
+      animation: Listenable.merge([_mode, _drag, _flight, _view]),
       builder: (context, _) {
         if (_inMap) return const SizedBox.shrink();
         final scene = _scene();
@@ -947,7 +1329,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   Widget _overlayBalloons(ColorScheme cs, MapPalette palette) {
     return IgnorePointer(
       child: AnimatedBuilder(
-        animation: Listenable.merge([_mode, _drag]),
+        animation: Listenable.merge([_mode, _drag, _flight, _view]),
         builder: (context, _) {
           if (_inMap) return const SizedBox.shrink();
           final scene = _scene();
@@ -1093,7 +1475,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                     key: const ValueKey('zoom'),
                     icon: Icons.zoom_in_map_rounded,
                     tooltip: s.liveMapZoomIn,
-                    onTap: _goMap,
+                    onTap: () => _goMap(),
                     cs: cs,
                     squircle: true,
                   )
@@ -1142,133 +1524,320 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// Выбрано место — вместо этого его карточка.
   // ── Панель тянется ──────────────────────────────────────────────────────
 
-  /// 0 — панель целиком, 1 — свёрнута до верхней строки.
-  late final AnimationController _fold = AnimationController(vsync: this);
+  /// Высота панели на экране; тянется пальцем и доезжает пружиной.
+  late final AnimationController _sheet = AnimationController.unbounded(vsync: this);
+
+  /// Высота, под которую держится шар: до середины экрана он за панелью
+  /// поднимается, а под раскрытой во весь рост стоит на месте.
+  late final AnimationController _view = AnimationController.unbounded(vsync: this, value: 200);
+  final ScrollController _scroll = ScrollController();
+  _Snap _snap = _Snap.head;
+  double _sheetMax = 600, _inset = 0;
 
   /// Сколько видно у свёрнутой панели: ручка и первая строка (мы или
   /// заголовок мест).
   static const double _peek = 118;
+  static const double _handle = 26;
 
-  /// На сколько точек уезжает свёрнутая панель.
-  double _foldRange(double bottomInset) => math.max(0, _panelHeight - _peek - bottomInset);
+  bool get _onCard => _selected != null || _country != null;
 
-  void _onFoldDrag(DragUpdateDetails d) {
-    final range = _foldRange(MediaQuery.paddingOf(context).bottom);
-    if (range <= 0) return;
-    _fold.value = (_fold.value + d.delta.dy / range).clamp(0.0, 1.0);
+  double get _fullHeight => math.min(_sheetMax, _handle + _contentHeight + 16 + _inset);
+
+  /// Высота положения панели. Без стран середины нет: люди и места видны
+  /// сразу, как раньше.
+  double _heightOf(_Snap snap) {
+    final full = _fullHeight;
+    return switch (snap) {
+      _Snap.full => full,
+      _Snap.head =>
+        _onCard || !_countriesOn || _headHeight == 0 ? full : math.min(full, _handle + _headHeight + 20 + _inset),
+      _Snap.peek => math.min(full, _peek + _inset),
+    };
   }
 
-  /// Отпустили: быстрый жест решает направление, медленный — ближняя сторона.
-  /// Доезжает пружиной без отскока со скоростью пальца.
-  void _onFoldEnd(DragEndDetails d) {
-    final range = _foldRange(MediaQuery.paddingOf(context).bottom);
-    if (range <= 0) return;
-    final v = d.primaryVelocity ?? 0;
-    final fold = v > 400 ? true : (v < -400 ? false : _fold.value > .5);
-    _foldTo(fold, velocity: v / range);
-  }
-
-  void _foldTo(bool fold, {double velocity = 0}) {
-    final target = fold ? 1.0 : 0.0;
-    if ((_fold.value - target).abs() > .02) HapticFeedback.selectionClick();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _fold.value = target;
+  /// Содержимое измерено или сменилось — панель доезжает до своей высоты.
+  void _settle({double velocity = 0}) {
+    if (_contentHeight == 0) return;
+    final to = _heightOf(_snap);
+    final view = _onCard ? _heightOf(_Snap.full) : _heightOf(_snap == _Snap.peek ? _Snap.peek : _Snap.head);
+    if ((_panelHeight - view).abs() > .5) setState(() => _panelHeight = view);
+    if (_sheet.value == 0 || MediaQuery.disableAnimationsOf(context)) {
+      _sheet.value = to;
+      _view.value = view;
       return;
     }
-    _fold.animateWith(SpringSimulation(
+    _spring(_sheet, to, velocity);
+    _spring(_view, view, 0);
+  }
+
+  static void _spring(AnimationController c, double to, double velocity) {
+    if ((c.value - to).abs() < .5 && velocity.abs() < 1) {
+      c.value = to;
+      return;
+    }
+    c.animateWith(SpringSimulation(
       SpringDescription.withDampingRatio(mass: 1, stiffness: 420, ratio: 1),
-      _fold.value,
-      target,
+      c.value,
+      to,
       velocity,
     ));
   }
 
-  Widget _panel(ColorScheme cs, double bottomInset) {
-    final sel = _selected;
+  void _snapTo(_Snap snap, {double velocity = 0}) {
+    if (_snap != snap) HapticFeedback.selectionClick();
+    _snap = snap;
+    if (snap != _Snap.full && _scroll.hasClients && _scroll.offset > 0) {
+      _scroll.animateTo(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic);
+    }
+    _settle(velocity: velocity);
+  }
+
+  void _onSheetDrag(DragUpdateDetails d) {
+    final dy = d.delta.dy;
+    final max = _heightOf(_Snap.full), min = _heightOf(_Snap.peek);
+    final scrolled = _scroll.hasClients ? _scroll.offset : 0.0;
+    // Раскрытая до потолка панель листается, у верха снова едет вниз.
+    if (_sheet.value >= max - .5 && _scroll.hasClients && (dy < 0 || scrolled > 0)) {
+      _scroll.jumpTo((scrolled - dy).clamp(0.0, _scroll.position.maxScrollExtent));
+      return;
+    }
+    _sheet.value = (_sheet.value - dy).clamp(min, max);
+  }
+
+  /// Отпустили: быстрый жест решает направление, медленный — ближнее
+  /// положение. Доезжает пружиной без отскока со скоростью пальца.
+  void _onSheetEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    final max = _heightOf(_Snap.full);
+    if (_scroll.hasClients && _sheet.value >= max - .5 && (_scroll.offset > 0 || v < 0)) {
+      _snap = _Snap.full;
+      final p = _scroll.position;
+      if (p is ScrollPositionWithSingleContext) p.goBallistic(-v);
+      return;
+    }
+    final stops = [for (final s in _Snap.values) (s, _heightOf(s))]..sort((a, b) => a.$2.compareTo(b.$2));
+    final h = _sheet.value;
+    final next = v > 400
+        ? stops.lastWhere((s) => s.$2 < h + 1, orElse: () => stops.first)
+        : v < -400
+            ? stops.firstWhere((s) => s.$2 > h - 1, orElse: () => stops.last)
+            : stops.reduce((a, b) => (a.$2 - h).abs() <= (b.$2 - h).abs() ? a : b);
+    _snapTo(next.$1, velocity: -v);
+  }
+
+  /// Ручка: раскрыть; раскрытую — сложить.
+  void _onHandle() {
+    final top = _heightOf(_Snap.full), head = _heightOf(_Snap.head);
+    if (_sheet.value < top - 1) return _snapTo(_Snap.full);
+    _snapTo(head < top - 1 ? _Snap.head : _Snap.peek);
+  }
+
+  Widget _panel(ColorScheme cs, double bottomInset, CountryKit? kit) {
+    final sel = _selected, code = kit == null ? null : _country;
     final calm = MediaQuery.disableAnimationsOf(context);
+    final Widget body;
+    if (code != null) {
+      body = KeyedSubtree(key: ValueKey('country-$code'), child: _countryCard(kit!, code));
+    } else if (sel != null) {
+      body = KeyedSubtree(key: ValueKey('card-${sel.key}'), child: _placeCard(sel, kit));
+    } else {
+      body = _mainPanel(cs, kit);
+    }
     return GestureDetector(
-      // Тянуть можно за всю панель: лента мест листается вбок, ей это не
-      // мешает.
+      // Тянуть можно за всю панель: ленты листаются вбок, ей это не мешает.
       behavior: HitTestBehavior.translucent,
-      onVerticalDragUpdate: _onFoldDrag,
-      onVerticalDragEnd: _onFoldEnd,
+      onVerticalDragUpdate: _onSheetDrag,
+      onVerticalDragEnd: _onSheetEnd,
       child: Container(
-      decoration: BoxDecoration(
-        color: cs.surfaceContainer,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-      ),
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + bottomInset),
-      child: Column(
-       mainAxisSize: MainAxisSize.min,
-       crossAxisAlignment: CrossAxisAlignment.stretch,
-       children: [
-        // Ручка: тянуть или коснуться — свернуть и развернуть.
-        Semantics(
-          button: true,
-          label: trKey('wp.close'),
-          child: GestureDetector(
-            key: const ValueKey('live-panel-handle'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _foldTo(_fold.value < .5),
-            child: SizedBox(
-              height: 26,
-              child: Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(color: cs.outlineVariant, borderRadius: BorderRadius.circular(2)),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: cs.surfaceContainer,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        child: SingleChildScrollView(
+          controller: _scroll,
+          // Листает сама панель: жест один на высоту и на содержимое.
+          physics: const NeverScrollableScrollPhysics(),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + bottomInset),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  button: true,
+                  label: trKey('wp.close'),
+                  child: GestureDetector(
+                    key: const ValueKey('live-panel-handle'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _onHandle,
+                    child: SizedBox(
+                      height: _handle,
+                      child: Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(color: cs.outlineVariant, borderRadius: BorderRadius.circular(2)),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                AnimatedSwitcher(
+                  duration: Duration(milliseconds: calm ? 0 : 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  // Уходящее не держит высоту: панель сразу едет к новой.
+                  layoutBuilder: (current, previous) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final p in previous) Positioned(left: 0, right: 0, top: 0, child: p),
+                      if (current != null)
+                        _MeasureSize(
+                          onChange: (s) {
+                            if (!mounted || (s.height - _contentHeight).abs() < .5) return;
+                            _contentHeight = s.height;
+                            _settle();
+                          },
+                          child: current,
+                        ),
+                    ],
+                  ),
+                  child: body,
+                ),
+              ],
             ),
           ),
         ),
-        AnimatedSize(
-        duration: Duration(milliseconds: calm ? 0 : 280),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
-          duration: Duration(milliseconds: calm ? 0 : 220),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: sel != null
-              ? KeyedSubtree(
-                  key: ValueKey('card-${sel.key}'),
-                  child: PlaceCard(
-                    cluster: sel,
-                    me: _me,
-                    onOpen: widget.onOpenMemory,
-                    onRoute: (m) => openDirections(
-                      context,
-                      LatLng(m.latitude!, m.longitude!),
-                      m.locationName?.trim().isNotEmpty == true ? m.locationName! : (m.title ?? ''),
-                    ),
-                    onClose: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _selected = null);
-                    },
-                  ),
-                )
-              : Column(
-                  key: const ValueKey('panel-main'),
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ..._peopleRows(cs),
-                    if (_hasPartner && widget.pairId.isNotEmpty) ...[
-                      if (_peopleRows(cs).isNotEmpty) const SizedBox(height: 18),
-                      _pointsBlock(cs),
-                    ],
-                    if (_strip.isNotEmpty) ...[
-                      if (_peopleRows(cs).isNotEmpty || _hasPartner) const SizedBox(height: 18),
-                      _placesBlock(cs),
-                    ],
-                  ],
-                ),
+      ),
+    );
+  }
+
+  Widget _mainPanel(ColorScheme cs, CountryKit? kit) {
+    final people = _peopleRows(cs);
+    final ask = kit?.data.ask;
+    final palette = MapTiles.paletteOf(widget.theme);
+    return Column(
+      key: const ValueKey('panel-main'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _MeasureSize(
+          onChange: (s) {
+            if (!mounted || (s.height - _headHeight).abs() < .5) return;
+            _headHeight = s.height;
+            _settle();
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...people,
+              if (kit != null) ...[
+                if (people.isNotEmpty) const SizedBox(height: 14),
+                if (_kinds.isEmpty) _firstCountry(kit) else CountryCounts(kit: kit, filter: _filter, onTap: (f) => _onCount(f, kit)),
+              ],
+            ],
+          ),
         ),
+        if (kit != null) ...[
+          if (ask != null) ...[
+            const SizedBox(height: 14),
+            CountryAsk(
+              kit: kit,
+              code: ask,
+              onYes: () => unawaited(_markCountry(ask, CountryMarkKind.together)),
+              onNo: () {
+                HapticFeedback.selectionClick();
+                unawaited(CountriesService.instance.answerApart(ask));
+              },
+            ),
+          ],
+          const SizedBox(height: 14),
+          CountryStrip(
+            kit: kit,
+            onPick: _pickCountry,
+            onAll: () => _openCountryList(kit),
+            onShare: _kinds.values.any((k) => k.visited) ? () => _shareCountries(kit, palette) : null,
+          ),
+        ],
+        if (_strip.isNotEmpty && kit != null) ...[const SizedBox(height: 22), _placesBlock(cs)],
+        if (_hasPartner && widget.pairId.isNotEmpty) ...[
+          if (people.isNotEmpty) SizedBox(height: kit == null ? 18 : 22),
+          _pointsBlock(cs),
+        ],
+        if (_strip.isNotEmpty && kit == null) ...[
+          if (people.isNotEmpty || _hasPartner) const SizedBox(height: 18),
+          _placesBlock(cs),
+        ],
+        if (_partner != null) ...[const SizedBox(height: 18), _routeButton(cs)],
+      ],
+    );
+  }
+
+  Widget _firstCountry(CountryKit kit) {
+    final me = _me;
+    final home = me == null ? null : kit.shapes.countryOf(me.latitude, me.longitude);
+    final code = home != null && kit.listed(home) ? home : null;
+    return CountryFirst(
+      kit: kit,
+      home: code,
+      onTap: () => code == null ? unawaited(_openCountryList(kit)) : _pickCountry(code),
+    );
+  }
+
+  Widget _placeCard(PlaceCluster sel, CountryKit? kit) {
+    final code = _clusterCountry[sel.key] ??
+        _countries?.countryOf(sel.center.latitude, sel.center.longitude);
+    return PlaceCard(
+      cluster: sel,
+      me: _me,
+      onOpen: widget.onOpenMemory,
+      onRoute: (m) => openDirections(
+        context,
+        LatLng(m.latitude!, m.longitude!),
+        m.locationName?.trim().isNotEmpty == true ? m.locationName! : (m.title ?? ''),
       ),
-       ],
-      ),
-      ),
+      onClose: () {
+        HapticFeedback.selectionClick();
+        setState(() => _selected = null);
+        _snapTo(_Snap.head);
+      },
+      country: kit == null || code == null || !kit.listed(code)
+          ? null
+          : CountryRow(key: const ValueKey('place-country'), kit: kit, code: code, onTap: () => _pickCountry(code)),
+    );
+  }
+
+  Widget _countryCard(CountryKit kit, String code) {
+    final photos = [for (final c in _strip) if (_clusterCountry[c.key] == code) c];
+    return CountryCard(
+      kit: kit,
+      code: code,
+      thisYear: DateTime.now().year,
+      onMark: (k) => unawaited(_markCountry(code, k)),
+      onYear: (y) => _setCountryYear(code, y),
+      onClose: _closeCountry,
+      photos: photos.isEmpty
+          ? null
+          : SizedBox(
+              height: 76,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                itemCount: photos.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (_, i) => Semantics(
+                  button: true,
+                  label: placeTitle(photos[i], _me),
+                  child: GestureDetector(
+                    key: ValueKey('country-photo-${photos[i].key}'),
+                    onTap: () => _onStripTap(photos[i]),
+                    child: PlaceThumb(memory: photos[i].lead, size: 76, radius: 18, iconSize: 28),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 
@@ -1405,21 +1974,24 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                FilledButton.tonalIcon(
-                  onPressed: _openRoute,
-                  icon: const Icon(Icons.directions_rounded, size: 22),
-                  label: Text(s.liveMapRoute),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    shape: const StadiumBorder(),
-                    backgroundColor: cs.secondaryContainer,
-                    foregroundColor: cs.onSecondaryContainer,
-                    textStyle: AppFonts.onest(size: 15, weight: 700),
-                  ),
-                ),
               ],
             );
+  }
+
+  Widget _routeButton(ColorScheme cs) {
+    final s = LocaleService.current;
+    return FilledButton.tonalIcon(
+          onPressed: _openRoute,
+          icon: const Icon(Icons.directions_rounded, size: 22),
+          label: Text(s.liveMapRoute),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            shape: const StadiumBorder(),
+            backgroundColor: cs.secondaryContainer,
+            foregroundColor: cs.onSecondaryContainer,
+            textStyle: AppFonts.onest(size: 15, weight: 700),
+          ),
+        );
   }
 
   /// Партнёр не делится местом: строка с его лицом и «Попросить» — не
@@ -1733,6 +2305,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
     return p.ageAt(DateTime.now().millisecondsSinceEpoch).isStale;
   }
 }
+
+/// Положения панели: ручка с первой строкой, люди и счёт стран, всё.
+enum _Snap { peek, head, full }
 
 /// Строка панели: значок или лицо, текст и кнопка справа. Когда на строку
 /// приходится меньше 300 точек на единицу шрифта (узкий экран, крупный

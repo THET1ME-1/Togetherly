@@ -45,6 +45,7 @@ import 'chat_pins.dart';
 import 'gift_shelf.dart';
 import 'ailment_multi.dart';
 import 'chat_attach.dart';
+import 'countries.dart';
 import 'where_places.dart';
 import 'avatar.dart';
 import 'watch_invite.dart';
@@ -54,6 +55,7 @@ const Map<String, String> kUkStrings = {
   ...giftShelfUk,
   ...ailmentMultiUk,
   ...chatAttachUk,
+  ...countriesUk,
   ...wherePlacesUk,
   ...hourRanksUk,
   ...loginMethodsUk,

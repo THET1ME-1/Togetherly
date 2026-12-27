@@ -1,0 +1,348 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:love_app/models/memory.dart';
+import 'package:love_app/models/pair_point.dart';
+import 'package:love_app/screens/countries/country_dream_screen.dart';
+import 'package:love_app/screens/countries/country_share_screen.dart';
+import 'package:love_app/screens/live_map_screen.dart';
+import 'package:love_app/services/countries_service.dart';
+import 'package:love_app/services/live_location_service.dart';
+import 'package:love_app/services/locale_service.dart';
+import 'package:love_app/services/map/country_names.dart';
+import 'package:love_app/services/map/country_shapes.dart';
+import 'package:love_app/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Страны на «Совместной карте» (макет 27.12.2026,
+/// https://claude.ai/artifact/3bAuuB3V8XJbqpGUqoz5AP). С `SHOT=1` кладёт кадры
+/// в build/countries/.
+final _shotKey = GlobalKey();
+final _shots = Platform.environment['SHOT'] == '1';
+
+Map<String, dynamic> been(int y) => {'been': 1, 'year': y, 'want': false};
+const want = {'been': 0, 'year': null, 'want': true};
+
+final full = {
+  'ok': true,
+  'people': {
+    'me': {'DEU': been(2023), 'AUT': been(2023), 'UKR': been(2019), 'HUN': been(2022), 'EGY': been(2017), 'ITA': want, 'ISL': want},
+    'p1': {'UKR': been(2018), 'HUN': been(2020), 'POL': been(2022), 'CZE': been(2023), 'GRC': been(2019), 'ITA': want, 'JPN': want, 'ESP': want},
+  },
+  'together': {
+    for (final e in {'MDA': 2021, 'ROU': 2024, 'BGR': 2025}.entries) e.key: {'year': e.value, 'by': 'me', 'dream': false, 'at': 1},
+  },
+};
+
+void main() {
+  final sent = <Map<String, dynamic>>[];
+  Map<String, dynamic> state = full;
+
+  setUpAll(() async {
+    if (!_shots) return;
+    for (final (family, file) in [
+      ('Unbounded', 'Unbounded'),
+      ('Onest', 'Onest'),
+    ]) {
+      final f = Directory('assets').listSync(recursive: true).whereType<File>().where(
+          (x) => x.path.contains(file) && (x.path.endsWith('.ttf') || x.path.endsWith('.otf')));
+      final loader = FontLoader(family);
+      for (final x in f) {
+        loader.addFont(x.readAsBytes().then((b) => ByteData.sublistView(b)));
+      }
+      await loader.load();
+    }
+    final icons = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+    if (icons.existsSync()) {
+      await (FontLoader('MaterialIcons')..addFont(icons.readAsBytes().then((b) => ByteData.sublistView(b)))).load();
+    }
+  });
+
+  // Своя точка — Кишинёв.
+  void mockMe({bool on = true}) {
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final me = {
+      'latitude': 47.01, 'longitude': 28.86, 'timestamp': DateTime.now().millisecondsSinceEpoch, 'accuracy': 10.0,
+      'altitude': 0.0, 'altitude_accuracy': 0.0, 'heading': 0.0, 'heading_accuracy': 0.0, 'speed': 0.0, 'speed_accuracy': 0.0,
+    };
+    m.setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/geolocator'), (c) async => switch (c.method) {
+          'checkPermission' || 'requestPermission' => on ? 2 : 0,
+          'isLocationServiceEnabled' => true,
+          'getLastKnownPosition' || 'getCurrentPosition' => on ? me : null,
+          _ => null,
+        });
+    for (final name in ['geolocator_updates', 'geolocator_service_updates']) {
+      m.setMockStreamHandler(
+          EventChannel('flutter.baseflow.com/$name'),
+          MockStreamHandler.inline(onListen: (_, sink) {
+            if (on && name == 'geolocator_updates') sink.success(me);
+          }));
+    }
+  }
+
+  setUp(() {
+    mockMe();
+    SharedPreferences.setMockInitialValues({});
+    LocaleService.instance.setLanguage(AppLanguage.ru);
+    sent.clear();
+    state = full;
+    LiveMapScreen.debugMyUid = 'me';
+    LiveMapScreen.debugNoTiles = true;
+    LiveMapScreen.debugPoints = (_) => Stream.value(const <PairPoint>[]);
+    LiveMapScreen.debugPartner = (_, _) =>
+        Stream.value(LivePoint(lat: 52.52, lng: 13.4, accuracy: 20, updatedAt: DateTime.now().millisecondsSinceEpoch));
+    CountriesService.instance.debugSend = (b) async {
+      sent.add(b);
+      return b['op'] == 'state' ? state : {'ok': true};
+    };
+  });
+  tearDown(() {
+    LiveMapScreen.debugMyUid = null;
+    LiveMapScreen.debugNoTiles = false;
+    LiveMapScreen.debugPoints = null;
+    LiveMapScreen.debugPartner = null;
+    CountriesService.instance.debugReset();
+  });
+
+  Memory m(String id, double lat, double lng, String place, String author, int year) => Memory(
+        id: id,
+        groupId: 'g',
+        authorUid: author,
+        authorName: 'А',
+        type: MemoryType.photo,
+        createdAt: DateTime(year, 5, 1),
+        latitude: lat,
+        longitude: lng,
+        locationName: place,
+      );
+
+  final memories = [
+    m('brasov', 45.65, 25.6, 'Брашов', 'me', 2024),
+    m('varna', 43.2, 27.9, 'Варна', 'p1', 2025),
+    m('istanbul', 41.0, 28.98, 'Стамбул', 'me', 2022),
+  ];
+
+  Future<void> pump(WidgetTester t,
+      {double width = 390, double scale = 1, AppTheme theme = AppThemes.newYear, List<Memory>? places}) async {
+    t.view.physicalSize = Size(width * 2, 844 * 2);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.runAsync(() async {
+      await CountryShapes.load();
+      await CountryNames.load();
+    });
+    await t.pumpWidget(RepaintBoundary(
+      key: _shotKey,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: MediaQuery(
+          data: MediaQueryData(size: Size(width, 844), textScaler: TextScaler.linear(scale)),
+          child: LiveMapScreen(
+            pairId: 'g',
+            partnerUid: 'p1',
+            partnerName: 'Аня',
+            partnerGender: 'female',
+            partnerAvatarUrl: '',
+            myAvatarUrl: '',
+            theme: theme,
+            memories: places ?? memories,
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 12; i++) {
+      // Названия и контуры дочитываются в настоящем времени.
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await t.pump(const Duration(milliseconds: 600));
+    }
+  }
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 500));
+    }
+  }
+
+  Future<void> shot(WidgetTester t, String name) async {
+    if (!_shots) return;
+    await t.runAsync(() async {
+      final b = _shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final img = await b.toImage(pixelRatio: 2);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      Directory('build/countries').createSync(recursive: true);
+      File('build/countries/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+    });
+  }
+
+  Future<void> finish(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 20));
+  }
+
+  Finder key(String k) => find.byKey(ValueKey(k));
+  String count(WidgetTester t, String k) =>
+      (t.widgetList<Text>(find.descendant(of: key('country-count-$k'), matching: find.byType(Text))).first).data!;
+
+  testWidgets('счёт виден сразу, фильтр включается и снимается', (t) async {
+    await pump(t);
+    // Стамбул — моё воспоминание: +1 мне.
+    expect(count(t, 'together'), '3');
+    expect(count(t, 'me'), '9');
+    expect(count(t, 'partner'), '8');
+    expect(t.getRect(key('country-count-me')).bottom, lessThan(844));
+    // Остальное ждёт за краем: карту не закрывает.
+    expect(t.getRect(key('country-strip')).top, greaterThan(844 - 40));
+    await shot(t, '1-home');
+    await t.tap(key('country-count-together'));
+    await settle(t);
+    await shot(t, '2-filter');
+    await t.tap(key('country-count-together'));
+    await settle(t);
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('панель целиком: вопрос о вместе, «Да» отмечает обоих, второй раз не спрашивает', (t) async {
+    await pump(t);
+    await t.tap(key('live-panel-handle'));
+    await settle(t);
+    expect(find.text('Турция есть в ваших воспоминаниях'), findsOneWidget);
+    await shot(t, '3-full');
+    await t.tap(key('country-ask-yes'));
+    await settle(t);
+    expect(sent.last, {'groupId': 'g', 'op': 'set', 'code': 'TUR', 'what': 'together', 'on': true, 'year': 2022});
+    expect(count(t, 'together'), '4');
+    expect(key('country-ask'), findsNothing);
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('карточка страны: из списка, отметка, год, закрыть', (t) async {
+    await pump(t);
+    await t.tap(key('live-panel-handle'));
+    await settle(t);
+    await t.tap(key('country-all'));
+    await settle(t);
+    await shot(t, '4-list');
+    await t.enterText(key('country-search'), 'герм');
+    await settle(t);
+    await t.tap(key('country-row-DEU'));
+    await settle(t);
+    expect(find.text('Германия'), findsOneWidget);
+    await shot(t, '5-card');
+    await t.tap(key('country-mark-together'));
+    await settle(t);
+    expect(sent.last['what'], 'together');
+    expect(find.text('Были здесь вместе'), findsOneWidget);
+    await t.tap(key('country-year-2025'));
+    await settle(t);
+    expect(sent.last['year'], 2025);
+    await t.tap(key('country-close'));
+    await settle(t);
+    expect(count(t, 'together'), '4');
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('нажатие на глобус открывает страну, море закрывает', (t) async {
+    mockMe(on: false);
+    await pump(t, places: const []);
+    // Одна точка — экран открылся картой; шар рядом.
+    await t.tap(key('live-to-globe'));
+    await settle(t);
+    // Середина шара без своей точки — Берлин.
+    final h = t.getRect(key('live-panel-handle')).top;
+    await t.tapAt(Offset(195, (60 + h) / 2));
+    await settle(t);
+    expect(find.text('Германия'), findsOneWidget);
+    // Закрыли — шар вернулся к людям, панель снова со счётом.
+    await t.tap(key('country-close'));
+    await settle(t);
+    expect(key('country-count-me'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('мечта обоих сбылась — свой экран', (t) async {
+    await pump(t);
+    await t.tap(key('live-panel-handle'));
+    await settle(t);
+    await t.tap(key('country-want-ITA'));
+    await settle(t);
+    expect(find.text('Хотите сюда оба'), findsOneWidget);
+    await shot(t, '6-want');
+    await t.tap(key('country-mark-together'));
+    await settle(t);
+    expect(find.byType(CountryDreamScreen), findsOneWidget);
+    expect(find.text('Мечта сбылась'), findsOneWidget);
+    await shot(t, '7-dream');
+    await t.tap(key('country-dream-next'));
+    await settle(t);
+    expect(find.byType(CountryDreamScreen), findsNothing);
+    await finish(t);
+  });
+
+  testWidgets('картинка для друзей', (t) async {
+    await pump(t);
+    await t.tap(key('live-panel-handle'));
+    await settle(t);
+    await t.tap(key('country-share'));
+    await settle(t);
+    expect(find.byType(CountryPoster), findsOneWidget);
+    await shot(t, '8-share');
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('место ведёт в страну', (t) async {
+    await pump(t);
+    await t.tap(key('live-panel-handle'));
+    await settle(t);
+    // Панель раскрыта до потолка: тот же жест листает её содержимое.
+    final f = find.text('Брашов');
+    final before = t.getCenter(f).dy;
+    await t.dragFrom(const Offset(195, 600), const Offset(0, -200));
+    await settle(t);
+    expect(t.getCenter(f).dy, lessThan(before - 100));
+    await t.tap(f);
+    await settle(t);
+    await shot(t, '9-place');
+    await t.tap(key('place-country'));
+    await settle(t);
+    expect(find.text('Румыния'), findsOneWidget);
+    await shot(t, '10-card-photos');
+    await finish(t);
+  });
+
+  testWidgets('новая пара: «Закрась первую страну»', (t) async {
+    mockMe(on: false);
+    state = {'ok': true, 'people': <String, dynamic>{}, 'together': <String, dynamic>{}};
+    LiveMapScreen.debugPartner = (_, _) => Stream.value(null);
+    await pump(t, places: const []);
+    expect(find.text('Закрась первую страну'), findsOneWidget);
+    await shot(t, '11-empty');
+    await t.tap(key('country-first'));
+    await settle(t);
+    expect(key('country-search'), findsOneWidget);
+    await finish(t);
+  });
+
+  for (final (name, theme) in [('dark', AppThemes.newYearDark), ('light', AppThemes.newYear)]) {
+    testWidgets('узкий экран 320 и шрифт 1,3 — $name', (t) async {
+      await pump(t, width: 320, scale: 1.3, theme: theme);
+      await shot(t, '12-320-$name');
+      await t.tap(key('live-panel-handle'));
+      await settle(t);
+      await shot(t, '13-320-full-$name');
+      await t.tap(key('country-want-ITA'));
+      await settle(t);
+      await shot(t, '14-320-card-$name');
+      expect(t.takeException(), isNull);
+      await finish(t);
+    });
+  }
+}

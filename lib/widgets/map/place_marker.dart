@@ -213,8 +213,11 @@ class PlaceCard extends StatefulWidget {
     required this.onOpen,
     required this.onRoute,
     required this.onClose,
+    this.country,
   });
 
+  /// Строка страны, в которой лежит место.
+  final Widget? country;
   final PlaceCluster cluster;
   final LatLng? me;
   final ValueChanged<Memory>? onOpen;
@@ -325,6 +328,7 @@ class _PlaceCardState extends State<PlaceCard> {
           ),
         ),
         const SizedBox(height: 14),
+        if (widget.country != null) ...[widget.country!, const SizedBox(height: 10)],
         Row(
           children: [
             if (widget.onOpen != null) ...[

@@ -7,6 +7,7 @@ import '../../models/geo_arc.dart';
 import '../../models/globe_math.dart';
 import '../../services/map/map_palette.dart';
 import 'arc_paint.dart';
+import 'country_layer.dart';
 import 'land_shapes.dart';
 
 /// Как в этот кадр точка сферы становится точкой экрана.
@@ -110,23 +111,92 @@ class GlobePainter extends CustomPainter {
   final List<Offset> arc;
   final double? fly;
 
+  /// Страны пары; есть слой — сушу рисует он, с границами и цветами.
+  final CountryLayer? countries;
+
+  /// Дуга гаснет, пока на шаре смотрят одни страны.
+  final double arcOpacity;
+
+  /// Своя вода вместо воды темы.
+  final Color? water;
+
   GlobePainter({
     required this.scene,
     required this.land,
     required this.palette,
     required this.arc,
     this.fly,
+    this.countries,
+    this.arcOpacity = 1,
+    this.water,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final water = Paint()..color = palette.water;
+    final sea = this.water ?? palette.water;
+    final water = Paint()..color = sea;
+    if (countries != null && !scene.unrolled && this.water == null) {
+      // Свет слева сверху: шар с одной заливкой читался плоским кругом.
+      final light = palette.brightness == Brightness.light;
+      water.shader = RadialGradient(
+        center: const Alignment(-.3, -.42),
+        radius: .78,
+        colors: [
+          Color.lerp(sea, Colors.white, light ? .34 : .05)!,
+          sea,
+          Color.lerp(sea, light ? palette.thread : Colors.black, light ? .1 : .22)!,
+        ],
+        stops: const [0, .62, 1],
+      ).createShader(Rect.fromCircle(center: scene.sphereCenter, radius: scene.radius));
+    }
     canvas.drawCircle(scene.sphereCenter, scene.radius, water);
     if (scene.unrolled && scene.alpha > 0) {
       // Шар раскатывается в плоскость — вода растекается на весь экран.
-      canvas.drawRect(Offset.zero & size, Paint()..color = palette.water.withValues(alpha: scene.alpha));
+      canvas.drawRect(Offset.zero & size, Paint()..color = sea.withValues(alpha: scene.alpha));
     }
 
+    final layer = countries;
+    if (layer == null) {
+      _paintLand(canvas, size);
+      _paintGrid(canvas);
+    } else {
+      layer.paint(canvas, scene, size, flatLand: palette.land);
+    }
+
+    if (arcOpacity > .02) {
+      paintDottedArc(
+        canvas,
+        arc,
+        color: palette.thread.withValues(alpha: arcOpacity),
+        halo: palette.halo.withValues(alpha: arcOpacity),
+      );
+    }
+    final f = fly;
+    if (f != null) paintFlyingHeart(canvas, arc, f, color: palette.thread, halo: palette.halo);
+  }
+
+  void _paintGrid(Canvas canvas) {
+    if (scene.graticule > .02) {
+      final grat = Path();
+      for (final line in kGraticule) {
+        for (final run in scene.lines(line)) {
+          grat.moveTo(run.first.dx, run.first.dy);
+          for (var i = 1; i < run.length; i++) {
+            grat.lineTo(run[i].dx, run[i].dy);
+          }
+        }
+      }
+      canvas.drawPath(
+        grat,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .7
+          ..color = palette.region.withValues(alpha: scene.graticule),
+      );
+    }
+  }
+
+  void _paintLand(Canvas canvas, Size size) {
     final screen = (Offset.zero & size).inflate(40);
     final path = Path()..fillType = PathFillType.evenOdd;
     for (final ring in land) {
@@ -149,29 +219,6 @@ class GlobePainter extends CustomPainter {
       path.close();
     }
     canvas.drawPath(path, Paint()..color = Color.lerp(palette.globeLand, palette.land, scene.landMix)!);
-
-    if (scene.graticule > .02) {
-      final grat = Path();
-      for (final line in kGraticule) {
-        for (final run in scene.lines(line)) {
-          grat.moveTo(run.first.dx, run.first.dy);
-          for (var i = 1; i < run.length; i++) {
-            grat.lineTo(run[i].dx, run[i].dy);
-          }
-        }
-      }
-      canvas.drawPath(
-        grat,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = .7
-          ..color = palette.region.withValues(alpha: scene.graticule),
-      );
-    }
-
-    paintDottedArc(canvas, arc, color: palette.thread, halo: palette.halo);
-    final f = fly;
-    if (f != null) paintFlyingHeart(canvas, arc, f, color: palette.thread, halo: palette.halo);
   }
 
   /// Кольцо хоть краем задевает экран — иначе в путь его не кладём: при

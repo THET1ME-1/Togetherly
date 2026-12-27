@@ -74,6 +74,9 @@ void main() {
     // Ожидание второй точки — 4 с, потом экран открывается тем, что есть.
     await t.pump(const Duration(seconds: 5));
     await t.pump(const Duration(seconds: 2));
+    // Панель доезжает пружиной: кадр старта и кадр хода.
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
   }
 
   // Экран снят, его таймеры (ожидание своей точки 15 с) догорают.
