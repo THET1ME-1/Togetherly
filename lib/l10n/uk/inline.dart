@@ -4,6 +4,8 @@
 // как в `../zh/inline.dart`. Ключи обеих таблиц совпадают: это стережёт
 // `test/services/locale_uk_test.dart`.
 
+import 'wardrobe.dart';
+
 const Map<String, String> kUkByEnglish = {
   // Поиск фильмов: вид работы
   'Series': 'Серіал',
@@ -246,6 +248,8 @@ const Map<String, String> kUkByEnglish = {
   'Bunny': 'Зайка',
   'Mochi': 'Моті',
   'Puppy': 'Песик',
+
+  ...kUkWardrobe,
 
   // Маскоты из каталога: английское имя записи → украинское
   'Pud': 'Пудя',

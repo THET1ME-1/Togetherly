@@ -69,6 +69,7 @@ const Map<String, String> midBZh = {
   'shopTabBadges': '徽章',
   'shopTabFrames': '头像框',
   'shopFilterAll': '全部',
+  'shopFilterMine': '我的',
   'shopRarityCommon': '普通',
   'shopRarityRare': '稀有',
   'shopRarityLegendary': '传说',

@@ -118,8 +118,10 @@ int wearAdProgress(Object? raw, String key) {
 List<TuWear> wardrobeItems(List<TuWear> items, {required Set<String> owned}) =>
     [for (final w in items) if (!w.retired || owned.contains(w.key)) w];
 
-/// Чипы над сеткой гардероба (макет «Б. Примерка», 09.11.2026).
-enum WearFilter { all, mine, coins, ads }
+/// Чипы над сеткой гардероба (макет «Б. Примерка», 09.11.2026). Чипа «Мои»
+/// нет с 28.12.2026: он показывал своё по одному разделу, теперь это вкладка
+/// ([myWardrobe]).
+enum WearFilter { all, coins, ads }
 
 /// Вещи под выбранный чип, порядок входа сохраняется. «За ролики» — вещи за
 /// ролик и вещи за монеты, которые берутся роликами; с Плюсом роликов нет,
@@ -128,7 +130,6 @@ List<TuWear> wardrobeFilter(List<TuWear> items, WearFilter filter, {required Set
       for (final w in items)
         if (switch (filter) {
           WearFilter.all => true,
-          WearFilter.mine => owned.contains(w.key),
           WearFilter.coins => w.src == 'coins' && !owned.contains(w.key),
           WearFilter.ads => !owned.contains(w.key) && (w.src == 'ad' || (!plus && w.adsNeeded > 0)),
         })
@@ -155,6 +156,20 @@ List<TuWear> wardrobeOrder(List<TuWear> items, {required Set<String> owned, requ
     return byPrice != 0 ? byPrice : a.sort.compareTo(b.sort);
   });
   return out;
+}
+
+/// Вкладка «Мои вещи» (28.12.2026): всё своё сразу, по разделам в порядке
+/// вкладок, пустых разделов нет. Порядок от надетого не зависит: иначе вещь
+/// уезжала бы из-под пальца. Снятая с продажи вещь у хозяина остаётся.
+List<({String cat, List<TuWear> items})> myWardrobe(List<TuWear> items, {required Set<String> owned}) {
+  final shelves = <({String cat, List<TuWear> items})>[];
+  for (final cat in kTuWearCats) {
+    final mine = [for (final w in items) if (w.cat == cat && owned.contains(w.key)) w];
+    if (mine.isEmpty) continue;
+    mine.sort((a, b) => a.sort.compareTo(b.sort));
+    shelves.add((cat: cat, items: mine));
+  }
+  return shelves;
 }
 
 /// Наряд для примерки: вещь встаёт в свой раздел, остальное надетое остаётся.

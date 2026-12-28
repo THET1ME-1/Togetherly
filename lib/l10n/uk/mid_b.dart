@@ -73,6 +73,7 @@ const Map<String, String> midBUk = {
   'shopTabBadges': 'Значки',
   'shopTabFrames': 'Рамки',
   'shopFilterAll': 'Усі',
+  'shopFilterMine': 'Мої',
   'shopRarityCommon': 'Звичайні',
   'shopRarityRare': 'Рідкісні',
   'shopRarityLegendary': 'Легендарні',

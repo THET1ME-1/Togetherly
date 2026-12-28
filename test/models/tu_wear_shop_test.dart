@@ -23,11 +23,10 @@ void main() {
     expect([for (final w in order) w.key], ['mine', 'bow', 'breton', 'hoodie', 'leather', 'suit']);
   });
 
-  test('фильтры: мои, за монеты, за ролики', () {
+  test('фильтры: за монеты, за ролики', () {
     List<String> keys(WearFilter f, {bool plus = false}) =>
         [for (final w in wardrobeFilter(all, f, owned: {'mine'}, plus: plus)) w.key];
     expect(keys(WearFilter.all), hasLength(6));
-    expect(keys(WearFilter.mine), ['mine']);
     expect(keys(WearFilter.coins), ['leather', 'hoodie', 'breton']);
     // Вещь за монеты берётся и роликами; с Плюсом роликов нет, остаются
     // только вещи «за ролик», они ему бесплатны.

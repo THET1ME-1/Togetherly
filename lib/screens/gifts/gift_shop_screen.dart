@@ -538,18 +538,23 @@ class _GiftShopScreenState extends State<GiftShopScreen> {
   }
 
   // ── Значки ───────────────────────────────────────────────────────────────
+  /// Фильтр «Мои» рядом с редкостями (28.12.2026, просьба людей: своё
+  /// приходилось искать, листая всю витрину). Есть, только когда есть своё.
+  static const String _mine = 'mine';
+
   Widget _rarityBar(
     String? selected,
     List<String> present,
     ValueChanged<String?> onPick,
   ) {
     String name(String r) => switch (r) {
+      _mine => trKey('shopFilterMine'),
       'rare' => trKey('shopRarityRare'),
       'legendary' => trKey('shopRarityLegendary'),
       'award' => trKey('shopRarityAward'),
       _ => trKey('shopRarityCommon'),
     };
-    const order = ['common', 'rare', 'legendary', 'award'];
+    const order = [_mine, 'common', 'rare', 'legendary', 'award'];
     return _FilterBar<String?>(
       items: [
         (null, trKey('shopFilterAll')),
@@ -580,16 +585,19 @@ class _GiftShopScreenState extends State<GiftShopScreen> {
     final ud = widget.userData!;
     final all = ProfileIcon.all;
     if (all.isEmpty) return _emptyNote(cs, trKey('shopLoading'));
-    final shown = _badgeRarity == null
-        ? all
-        : all.where((i) => i.rarity == _badgeRarity).toList();
+    final mine = all.where((i) => ud.ownsIcon(i.id)).toList();
+    final shown = switch (_badgeRarity) {
+      null => all,
+      _mine => mine,
+      final rarity => all.where((i) => i.rarity == rarity).toList(),
+    };
     final reduce = MediaQuery.of(context).disableAnimations;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _rarityBar(
           _badgeRarity,
-          {for (final i in all) i.rarity}.toList(),
+          {if (mine.isNotEmpty) _mine, for (final i in all) i.rarity}.toList(),
           (r) => setState(() => _badgeRarity = r),
         ),
         Expanded(
@@ -748,16 +756,19 @@ class _GiftShopScreenState extends State<GiftShopScreen> {
         if (f.set != 'giant' || ud.ownsFrame(f.key)) f,
     ];
     if (all.isEmpty) return _emptyNote(cs, trKey('shopLoading'));
-    final shown = _frameRarity == null
-        ? all
-        : all.where((f) => f.rarity == _frameRarity).toList();
+    final mine = all.where((f) => ud.ownsFrame(f.key)).toList();
+    final shown = switch (_frameRarity) {
+      null => all,
+      _mine => mine,
+      final rarity => all.where((f) => f.rarity == rarity).toList(),
+    };
     final reduce = MediaQuery.of(context).disableAnimations;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _rarityBar(
           _frameRarity,
-          {for (final f in all) f.rarity}.toList(),
+          {if (mine.isNotEmpty) _mine, for (final f in all) f.rarity}.toList(),
           (r) => setState(() => _frameRarity = r),
         ),
         Expanded(

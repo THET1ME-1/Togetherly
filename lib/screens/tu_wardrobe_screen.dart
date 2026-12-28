@@ -22,8 +22,9 @@ import '../widgets/mascot/cloud_mascot_view.dart';
 ///
 /// С 09.11.2026 — примерка (макет https://claude.ai/artifact/VAPbaGHZRu2nxWKP7PWUu8,
 /// вариант «Б. Примерка»): нажатие на чужую вещь надевает её на Ту на сцене,
-/// а купить её или забрать роликами можно из панели снизу. Над сеткой чипы
-/// «Все / Мои / За монеты / За ролики», порядок — [wardrobeOrder]: что можно
+/// а купить её или забрать роликами можно из панели снизу. Первая вкладка —
+/// «Мои вещи»: всё своё сразу ([myWardrobe]). В разделах над сеткой чипы
+/// «Все / За монеты / За ролики», порядок — [wardrobeOrder]: что можно
 /// взять сейчас, стоит первым. Вещь за монеты можно забрать и роликами
 /// ([wearAdsNeeded]): сервер засчитывает их по одному и выдаёт вещь на
 /// последнем.
@@ -80,7 +81,12 @@ class _TuWardrobeScreenState extends State<TuWardrobeScreen> {
         final cats = [for (final c in kTuWearCats) if (all.any((w) => w.cat == c)) c];
         final trying = _trying;
         return DefaultTabController(
-          length: cats.isEmpty ? 1 : cats.length,
+          // Первая вкладка — «Мои вещи», открывается, как и раньше, первый
+          // раздел. Ключ: до загрузки каталога вкладок нет, и без него
+          // контроллер остался бы на нулевой.
+          key: ValueKey(cats.isEmpty),
+          initialIndex: cats.isEmpty ? 0 : 1,
+          length: cats.isEmpty ? 1 : cats.length + 1,
           child: Scaffold(
             appBar: AppBar(
               title: Text(ruEn('Гардероб Ту', 'Tu’s wardrobe')),
@@ -101,17 +107,30 @@ class _TuWardrobeScreenState extends State<TuWardrobeScreen> {
                   : TabBar(
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
-                      tabs: [for (final c in cats) Tab(text: tuWearCatName(c, ru: _ru))],
+                      tabs: [
+                        Tab(text: ruEn('Мои вещи', 'My items')),
+                        for (final c in cats) Tab(text: tuWearCatName(c, ru: _ru)),
+                      ],
                     ),
             ),
             body: Column(
               children: [
                 _stage(cs, trying),
-                _chips(cs),
                 Expanded(
                   child: cats.isEmpty
                       ? _empty(cs, ruEn('Вещи для Ту появятся здесь, как только загрузится каталог.', 'Tu’s items will appear here once the catalog loads.'))
-                      : TabBarView(children: [for (final c in cats) _grid(cs, [for (final w in items) if (w.cat == c) w])]),
+                      : TabBarView(
+                          children: [
+                            _mine(cs, myWardrobe(all, owned: owned)),
+                            for (final c in cats)
+                              Column(
+                                children: [
+                                  _chips(cs),
+                                  Expanded(child: _grid(cs, [for (final w in items) if (w.cat == c) w])),
+                                ],
+                              ),
+                          ],
+                        ),
                 ),
               ],
             ),
@@ -184,7 +203,6 @@ class _TuWardrobeScreenState extends State<TuWardrobeScreen> {
   Widget _chips(ColorScheme cs) {
     final chips = <(WearFilter, String)>[
       (WearFilter.all, ruEn('Все', 'All')),
-      (WearFilter.mine, ruEn('Мои', 'Mine')),
       (WearFilter.coins, ruEn('За монеты', 'For coins')),
       if (!_plus) (WearFilter.ads, ruEn('За ролики', 'For ads')),
     ];
@@ -215,11 +233,45 @@ class _TuWardrobeScreenState extends State<TuWardrobeScreen> {
         ),
       );
 
+  /// Всё своё одной лентой, разделы подписаны.
+  Widget _mine(ColorScheme cs, List<({String cat, List<TuWear> items})> shelves) {
+    if (shelves.isEmpty) {
+      return _empty(cs, ruEn('Здесь будет всё, что вы соберёте для Ту', 'Everything you collect for Tu will be here'));
+    }
+    return CustomScrollView(
+      key: const PageStorageKey('wardrobe-mine'),
+      slivers: [
+        for (final shelf in shelves) ...[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                tuWearCatName(shelf.cat, ru: _ru),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: cs.onSurface),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid.builder(
+              gridDelegate: _tiles,
+              itemCount: shelf.items.length,
+              itemBuilder: (context, i) => _tile(cs, shelf.items[i]),
+            ),
+          ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
+    );
+  }
+
+  static const _tiles = SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.78);
+
   Widget _grid(ColorScheme cs, List<TuWear> items) {
     if (items.isEmpty) return _empty(cs, ruEn('Здесь пока пусто', 'Nothing here yet'));
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.78),
+      gridDelegate: _tiles,
       itemCount: items.length,
       itemBuilder: (context, i) => _tile(cs, items[i]),
     );

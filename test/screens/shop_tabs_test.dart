@@ -62,6 +62,20 @@ void main() {
     expect(find.text(trKey('shopAward')), findsWidgets);
   });
 
+  testWidgets('«Мои» оставляет только полученные рамки', (tester) async {
+    await pumpShop(tester, ShopTab.frames);
+    await tester.tap(find.text(trKey('shopFilterMine')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.text(trKey('shopMineFrame')), findsOneWidget);
+    expect(find.text(trKey('shopFromChest')), findsNothing);
+  });
+
+  testWidgets('нет своих значков — нет и фильтра «Мои»', (tester) async {
+    await pumpShop(tester, ShopTab.badges);
+    expect(find.text(trKey('shopFilterMine')), findsNothing);
+  });
+
   testWidgets('вкладки переключаются', (tester) async {
     await pumpShop(tester, ShopTab.badges, scale: 1.0);
     await tester.tap(find.text(trKey('shopTabFrames')));

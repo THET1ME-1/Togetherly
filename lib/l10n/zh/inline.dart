@@ -5,6 +5,8 @@
 // Числа из самого текста («между 0 и 6») тоже становятся метками, поэтому
 // перевод может ставить их куда угодно.
 
+import 'wardrobe.dart';
+
 const Map<String, String> kZhByEnglish = {
   // Поиск фильмов: вид работы
   'Series': '剧集',
@@ -243,6 +245,7 @@ const Map<String, String> kZhByEnglish = {
   'Brew': '小茶壶',
   'Bulb': '小灯泡',
   'Cloud': '小云朵',
+  ...kZhWardrobe,
   'Sprout': '小嫩芽',
   'Scoop': '冰淇淋球',
   'Pearl': '小珍珠',

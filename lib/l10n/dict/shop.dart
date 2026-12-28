@@ -47,6 +47,15 @@ const Map<String, Map<String, String>> shopStrings = {
     'fr': 'Tous',
     'de': 'Alle',
   },
+  'shopFilterMine': {
+    'ru': 'Мои',
+    'en': 'Mine',
+    'pt': 'Meus',
+    'it': 'I miei',
+    'es': 'Los míos',
+    'fr': 'Les miens',
+    'de': 'Meine',
+  },
   'shopRarityCommon': {
     'ru': 'Обычные',
     'en': 'Common',
