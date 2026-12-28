@@ -148,7 +148,8 @@ Map<String, Object?> memoryCoverContext(Map<String, dynamic>? data, String name,
 /// обложка трека, книги или постер, значок места, иначе иконка приложения.
 Map<String, Object?> _memoryArt(Map<String, Object?> ctx) {
   final photo = _fromMedia(ctx['photo'], '400x400');
-  if (photo.isNotEmpty) return {'url': photo, 'auth': true};
+  // Пропуск только нашим файлам: кадр ролика лежит на чужом сайте.
+  if (photo.isNotEmpty) return photo.startsWith('$_files/') ? {'url': photo, 'auth': true} : {'url': photo};
   final cover = _s(ctx, 'cover');
   if (cover.startsWith('pb://')) return {'url': _fromMedia(cover, '400x400'), 'auth': true};
   if (cover.startsWith('https://')) return {'url': cover};
