@@ -15,12 +15,14 @@ import '../services/xmas_tree_service.dart';
 import '../models/xmas_tree.dart' show xtNow;
 import '../models/chest.dart';
 import '../models/chest_pending.dart';
+import '../models/fair.dart';
 import '../models/gift.dart';
 import '../models/user_data.dart';
 import '../services/catalog_service.dart';
 import '../services/chest_pending_store.dart';
 import '../services/chest_service.dart';
 import '../services/chest_telemetry.dart';
+import '../services/fair_service.dart';
 import '../services/fortune_service.dart';
 import '../services/locale_service.dart';
 import '../services/offline/media_view_cache.dart';
@@ -46,7 +48,9 @@ import '../widgets/common/gift_image.dart';
 import '../widgets/gifts/gift_note_sheet.dart';
 import '../widgets/chest/chest_rays.dart';
 import '../widgets/chest/chest_stash_sheet.dart';
+import '../widgets/app_sheet.dart';
 import '../widgets/chest/season_glitch.dart';
+import '../widgets/fair/fair_stage.dart';
 import '../widgets/fortune/fortune_layer.dart';
 import '../widgets/fortune/fortune_tabs.dart';
 import '../widgets/fortune/fortune_waiting.dart';
@@ -80,6 +84,10 @@ import 'chest_share_screen.dart';
 /// Выбором вместо кнопки открытия запас не встаёт никогда. С 21.10.2026
 /// (TOG-10) он вставал так при каждом заходе, и открыть сундук было нельзя,
 /// пока не разберёшь его весь (TOG-38, обращение 480).
+///
+/// Ярмарка (29.12.2026): кому её открыл сервер ([FairService]), вместо ленты
+/// сундуков стоит один прилавок ([FairStage]). Ролик, недосмотренное открытие,
+/// запас и копилка у них общие, свой только показ.
 class ChestScreen extends StatefulWidget {
   const ChestScreen({
     super.key,
@@ -169,7 +177,14 @@ class ChestScreen extends StatefulWidget {
 
 /// Всё, что экран помнит про один сундук ленты.
 class _Slot {
-  _Slot(this.season);
+  _Slot(this.season, {this.fair = false});
+
+  /// Прилавок ярмарки вместо сундуков.
+  final bool fair;
+
+  /// Что разыграть на прилавке и каким он станет, когда приз заберут.
+  FairPlay? fairPlay;
+  FairState? fairNext;
 
   /// null — обычный сундук недели.
   final SeasonChest? season;
@@ -203,22 +218,24 @@ class _Slot {
   SeasonGlitch? glitch;
 
   bool get isMain => season == null;
-  String? get chest => season?.key;
+  String? get chest => fair ? FairService.key : season?.key;
 
   /// Ключ недосмотренного открытия на диске: у каждого сундука свой.
-  String pendingKey(String groupId) => season == null ? groupId : '$groupId|${season!.key}';
+  String pendingKey(String groupId) => chest == null ? groupId : '$groupId|$chest';
 
   /// Плавное открытие главного сундука (кадр 30 мс) лежит в каталоге рядом с
   /// прежним. Нет его — играет прежнее, и дорожка с ним своя.
-  bool get smooth => season == null && CatalogService.instance.giftArt('chest_open2')?.lgUrl != null;
+  bool get smooth => !fair && season == null && CatalogService.instance.giftArt('chest_open2')?.lgUrl != null;
 
   String? get idleUrl {
+    if (fair) return null;
     if (season != null) return season!.file('idle');
     final art = CatalogService.instance;
     return art.giftArt('chest_idle2')?.lgUrl ?? art.giftArt('chest_idle')?.lgUrl;
   }
 
   String? get openUrl {
+    if (fair) return null;
     if (season != null) return season!.file('open');
     return CatalogService.instance.giftArt(smooth ? 'chest_open2' : 'chest_open')?.lgUrl;
   }
@@ -252,7 +269,10 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   /// Ролик гадания: свой блок в РСЯ, доход считается отдельно от сундука.
   final RewardedAdService _tellAd = RewardedAdService(fortune: true);
 
-  late final List<_Slot> _slots = [_Slot(null)];
+  /// Решается один раз, при входе: посреди экрана сундук прилавком не станет.
+  final bool _fair = FairService.instance.state.value != null;
+
+  late final List<_Slot> _slots = [_Slot(null, fair: _fair)];
   late final PageController _pager;
 
   /// Страница ленты под пальцем и сундук, чьи цвета и данные сейчас на
@@ -325,6 +345,10 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   /// Звуки, анимации и состояние сундука.
   void _wakeChest() {
     if (!_free) _ad.load();
+    if (_fair) {
+      _load();
+      return;
+    }
     unawaited(ChestSound.instance.load());
     ChestFrames.prefetch(_slots.first.openUrl);
     ChestFrames.prefetch(_slots.first.holdUrl);
@@ -345,8 +369,8 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     // картинки нужны строкам таблицы.
     final month = xtNow().month;
     if (month == 12 || month == 1) unawaited(CatalogService.instance.ensureXmasArt());
-    final debugSeasons = widget.debugSeasons;
-    final entry = widget.initialSeason;
+    final debugSeasons = _fair ? const <SeasonChest>[] : widget.debugSeasons;
+    final entry = _fair ? null : widget.initialSeason;
     if (debugSeasons != null) {
       _applySeasons(debugSeasons);
     } else if (entry != null) {
@@ -367,7 +391,12 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     final main = _slots.first;
     // Каталог целиком не дошёл — сундук без анимации стоит закрытым.
     // Его картинки дотягиваются тремя записями (обращение 653).
-    if (debugSeasons == null && main.openUrl == null) _learnChestArt();
+    if (_fair) {
+      main.state = _stall.chest;
+      FairService.instance.state.addListener(_onFairState);
+    } else if (debugSeasons == null && main.openUrl == null) {
+      _learnChestArt();
+    }
     main.choice = widget.debugChoice;
     if (main.choice != null) {
       main.won = trKey('chestGiftTitle').replaceAll('{name}', GiftCatalog.byKey(main.choice!.giftKey)?.title ?? '');
@@ -558,12 +587,31 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     if (mounted) setState(() {});
   }
 
+  /// Прилавок на экране. Сервер закрыл ярмарку, пока экран открыт, — стоит
+  /// прежний, сундуки вернутся при следующем входе.
+  late FairState _stall = FairService.instance.state.value!;
+
+  void _onFairState() {
+    final st = FairService.instance.state.value;
+    if (st == null || !mounted) return;
+    setState(() {
+      _stall = st;
+      _slots.first.state = st.chest;
+    });
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     PairJarService.instance.removeListener(_onJar);
     CatalogService.instance.removeListener(_onJar);
     ChestSound.instance.removeListener(_onJar);
+    if (_fair) {
+      FairService.instance.state.removeListener(_onFairState);
+      // Ушли, не забрав приз с карточки: он уже выдан, прилавок — новый.
+      final next = _slots.first.fairNext;
+      if (next != null) WidgetsBinding.instance.addPostFrameCallback((_) => FairService.instance.show(next));
+    }
     if (_telling) _usualBars();
     if (identical(_last, this)) _last = null;
     _fortunePrep?.cancel();
@@ -608,7 +656,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   Timer? _clock;
 
   void _tick() {
-    if (!mounted || _s.left > 0 || _s.pendingOpenId != null) return;
+    if (!mounted || _fair || _s.left > 0 || _s.pendingOpenId != null) return;
     if (_untilMidnight() <= Duration.zero) {
       _load();
     } else {
@@ -644,6 +692,11 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
   }
 
   Future<void> _load() async {
+    if (_fair) {
+      if (widget.debugSeasons == null) await FairService.instance.load(groupId: widget.groupId);
+      if (mounted) unawaited(_loadStash());
+      return;
+    }
     final st = await ChestService.instance.state(groupId: widget.groupId);
     // Запас спрашиваем и тогда, когда состояния нет: подарок уже выпал, и
     // показать его можно без шансов и остатка.
@@ -858,9 +911,10 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
       data: {'pending': slot.pendingOpenId != null, 'jar': fromJar, 'free': _free, 'chest': ?slot.chest},
     );
     // Плеер звука готовится, пока идут реклама и розыгрыш.
-    if (slot.isMain) ChestSound.instance.prepare();
+    if (slot.isMain && !_fair) ChestSound.instance.prepare();
     var adShown = false;
-    final noAd = _noAd && !fromJar;
+    // Первое открытие на ярмарке за день — без ролика у всех.
+    final noAd = (_noAd || (_fair && _stall.free)) && !fromJar;
     if (slot.pendingOpenId == null && !_free && !fromJar && !noAd) {
       if (!_ad.isReady) {
         _ad.load();
@@ -930,7 +984,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     // Без анимаций открытие сразу встаёт открытым кадром, и ждать файл
     // открытия незачем: на слабой сети это ожидание (до 8 с) и было почти всем
     // «Открываем…» у человека с выключенными анимациями (обращение 714).
-    final still = mounted && (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    final still = _fair || mounted && (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (!still) await ChestFrames.prefetch(slot.openUrl);
     if (!still && !ChestFrames.isReady(slot.openUrl)) ChestTelemetry.step(openId, 'anim:skip');
     final res = await request;
@@ -941,7 +995,8 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
         res.error == 'no_bonus' ||
         res.error == 'chest_limit' ||
         res.error == 'conflict' ||
-        res.error == 'season_over';
+        res.error == 'season_over' ||
+        const {'ad_required', 'fair_closed', 'fair_empty'}.contains(res.error);
     if (settled) unawaited(ChestPendingStore.clear(storeKey));
     if (!res.ok && res.error != 'chest_limit' && res.error != 'no_bonus') {
       ChestTelemetry.failure(
@@ -973,16 +1028,17 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
           slot.pendingOpenId = null;
           slot.state = slot.state?.afterOpen(left: 0, jar: slot.state!.jar);
         }
-        if (res.error == 'season_over') slot.pendingOpenId = null;
+        if (settled) slot.pendingOpenId = null;
       });
       _snack(
         trKey(switch (res.error) {
-          'chest_limit' => 'chestLimit',
+          'chest_limit' => _fair ? 'fr.limit' : 'chestLimit',
           'season_over' => 'chestSeasonOver',
-          _ => 'chestFailed',
+          'fair_empty' => 'fr.empty',
+          _ => _fair ? 'fr.failed' : 'chestFailed',
         }),
       );
-      if (res.error == 'season_over') _load();
+      if (res.error == 'season_over' || (_fair && settled)) _load();
       return;
     }
     slot.pendingOpenId = null;
@@ -1011,10 +1067,14 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
       slot.frame = -1;
       slot.holdTick.value = null;
       slot.openRun++;
+      if (_fair) {
+        slot.fairPlay = FairPlay(slot.openRun, res.cell ?? -2, res.prize!);
+        slot.fairNext = res.fair;
+      }
       slot.won = null;
       slot.choice = null;
       slot.wearWon = null;
-      if (slot.state != null && res.left != null) {
+      if (!_fair && slot.state != null && res.left != null) {
         slot.state = slot.state!.afterOpen(
           left: res.left!,
           untilRare: res.untilRare,
@@ -1313,7 +1373,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     _fortune.still = MediaQuery.disableAnimationsOf(context);
     final pad = MediaQuery.viewPaddingOf(context);
     if (pad != _fortune.padding) _fortune.insets(pad);
-    final chest = Stack(
+    final Widget chest = _fair ? _fairView(base) : Stack(
       children: [
         Theme(
           data: ProfileTheme.data(cs),
@@ -2127,7 +2187,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
 
   /// Строка запаса под кнопкой открытия: что ждёт решения и сколько. Касание
   /// открывает лист, где подарки разбирают по одному и когда угодно.
-  Widget _stashBar(ColorScheme cs, List<ChestStashItem> waiting) {
+  Widget _stashBar(ColorScheme cs, List<ChestStashItem> waiting, {VoidCallback? onTap}) {
     final keys = <String>[];
     for (final i in waiting) {
       if (!keys.contains(i.giftKey)) keys.add(i.giftKey);
@@ -2139,7 +2199,7 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _openStash(cs),
+        onTap: onTap ?? () => _openStash(cs),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
           child: Row(
@@ -2312,6 +2372,161 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
     );
   }
 
+  /// Надеть выпавшее: рамку, значок или вещь Ту.
+  Future<bool> _putOn(_Slot slot) async {
+    final ud = widget.userData, prize = slot.wearWon;
+    if (ud == null || prize == null) return false;
+    final wearItem = prize.kind == ChestPrizeKind.wear ? CatalogService.instance.wearItem(prize.key) : null;
+    if (prize.kind == ChestPrizeKind.badge) {
+      await ud.setBadgeIcon(prize.badge?.id);
+    } else if (prize.kind == ChestPrizeKind.wear) {
+      if (wearItem != null) await TuWearService.instance.wear(wearItem);
+    } else {
+      await ud.setFrame(prize.frameKey);
+    }
+    if (!mounted) return true;
+    setState(() => slot.wearWon = null);
+    _snack(prize.kind == ChestPrizeKind.wear
+        ? ruEn('Ту уже в обновке', 'Tu is wearing it now')
+        : trKey(prize.kind == ChestPrizeKind.badge ? 'chestBadgeWorn' : 'chestFrameWorn'));
+    return true;
+  }
+
+  // ── ярмарка ─────────────────────────────────────────────────────────────
+
+  /// Вид, название и пояснение приза для бумажной карточки.
+  (String, String, String) _fairText(ChestPrize p) {
+    final wear = CatalogService.instance.wearItem(p.key);
+    return switch (p.kind) {
+      ChestPrizeKind.coins => (trKey('fr.coins'), trKey('fr.coinsN').replaceAll('{n}', '${p.amount}'), trKey('chestCoinsSub')),
+      ChestPrizeKind.gift => (trKey('fr.gift'), p.gift?.title ?? p.key, trKey('chestGiftSub')),
+      ChestPrizeKind.frame => (trKey('fr.frame'), _frameName(p), trKey('chestFrameSub')),
+      ChestPrizeKind.badge => (trKey('fr.badge'), _badgeName(p), trKey('chestBadgeSub')),
+      ChestPrizeKind.wear => (trKey('fr.wear'), wear == null ? (p.wearKey ?? p.key) : ruEn(wear.nameRu, wear.nameEn), _subtitle(p)),
+      ChestPrizeKind.toy => (
+        trKey('fr.toy'),
+        CatalogService.instance.xmasToy(p.toyKey ?? p.key)?.name(_lang) ?? p.toyKey ?? p.key,
+        _subtitle(p),
+      ),
+      ChestPrizeKind.plus => (trKey('chestTierTop'), trKey('fr.ever'), trKey('fr.everText')),
+      ChestPrizeKind.plusTrial => (trKey('chestTierTop'), trKey('fr.week'), trKey('fr.weekText')),
+    };
+  }
+
+  Widget _fairView(ColorScheme base) {
+    final slot = _s, st = _stall;
+    final pending = slot.pendingOpenId != null;
+    final jar = !pending && !st.free && _jarBonus > 0;
+    final ever = fairPlusChance(st.odds, ChestPrizeKind.plus, _decimal), week = fairPlusChance(st.odds, ChestPrizeKind.plusTrial, _decimal);
+    final plusText = _free
+        ? trKey('fr.have')
+        : ever == null
+        ? null
+        : week == null
+        ? trKey('chestChance').replaceAll('{p}', ever)
+        : trKey('fr.plusOdds').replaceAll('{a}', ever).replaceAll('{b}', week);
+    return Scaffold(
+      backgroundColor: const Color(0xFF17070E),
+      body: FairStage(
+        state: st,
+        busy: _busy,
+        play: slot.fairPlay,
+        canOpen: pending || st.left > 0 || jar,
+        hint: pending || (!st.free && !jar && (_free || _noAd)) ? null : trKey(st.free ? 'fr.free' : (jar ? 'fr.jar' : 'fr.ad')),
+        onOpen: () => unawaited(_open(fromJar: jar)),
+        onBack: () => Navigator.of(context).maybePop(),
+        onMore: _fairMore,
+        moreDot: _waiting.isNotEmpty,
+        describe: _fairText,
+        plusText: plusText,
+        tabs: !_fortune.open
+            ? null
+            : Theme(
+                data: ThemeData(
+                  colorScheme: base.copyWith(
+                    surfaceContainerHighest: const Color(0xE62A0C18),
+                    onSurface: const Color(0xFFFFECCB),
+                    inverseSurface: const Color(0xFFF0BF62),
+                    onInverseSurface: const Color(0xFF3D1420),
+                  ),
+                ),
+                child: Center(
+                  child: FortuneTabs(
+                    chest: trKey('fr.title'),
+                    fortune: trKey('ft.title'),
+                    telling: _fortune.waiting,
+                    dot: _fortune.dot,
+                    onFortuneDown: () {
+                      if (!FortuneController.native && !_chestBusy && _fortune.ready) _shotReady = _snapshot();
+                    },
+                    onFortune: () => unawaited(_toFortune()),
+                  ),
+                ),
+              ),
+        extra: slot.choice != null ? trKey('chestGive') : (slot.wearWon != null ? trKey('shopWear') : null),
+        onExtra: () async {
+          if (slot.wearWon != null) return _putOn(slot);
+          await _decide(give: true);
+          return slot.choice == null;
+        },
+        onShown: () => _onOpenDone(slot),
+        onSettled: () {
+          final next = slot.fairNext;
+          // Не подаренный подарок остаётся в запасе.
+          setState(() {
+            slot.fairNext = slot.opening = slot.choice = slot.wearWon = null;
+            slot.won = null;
+          });
+          next == null ? unawaited(_load()) : FairService.instance.show(next);
+          unawaited(_loadStash());
+        },
+        onMorning: _load,
+      ),
+    );
+  }
+
+  /// Шансы, запас подарков и копилка: то, чему на прилавке места нет.
+  Future<void> _fairMore() async {
+    if (_busy || _s.animating) return;
+    final cs = ProfileTheme.schemeFor(widget.theme), waiting = _waiting;
+    final stash = await showAppSheet<bool>(
+      context,
+      background: cs.surface,
+      builder: (sheet) => Theme(
+        data: ProfileTheme.data(cs),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * .82),
+          child: ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.fromLTRB(16, 20, 16, MediaQuery.viewPaddingOf(sheet).bottom + 20),
+            children: [
+              Text(
+                trKey('fr.odds'),
+                style: TextStyle(fontFamily: ProfileTheme.displayFont, fontSize: 20, fontWeight: FontWeight.w800, color: cs.onSurface),
+              ),
+              if (waiting.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _stashBar(cs, waiting, onTap: () => Navigator.of(sheet).pop(true)),
+              ],
+              if (PairJarService.instance.jar != null) ...[const SizedBox(height: 10), _jarRow(cs, _s)],
+              for (final (tier, prizes) in chestSections(_odds)) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 14, 4, 2),
+                  child: Text(
+                    tier == null ? trKey('chestTierTop') : _tierName(tier),
+                    style: TextStyle(fontFamily: ProfileTheme.displayFont, fontSize: 14, fontWeight: FontWeight.w700, color: cs.onSurface),
+                  ),
+                ),
+                for (final p in prizes) ...[const SizedBox(height: 6), _row(cs, p)],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (stash == true && mounted) await _openStash(cs);
+  }
+
   /// «Надеть» и «Позже» под выпавшей рамкой или значком. «Позже» возвращает
   /// кнопку открытия: приз уже твой и ждёт в магазине.
   Widget _wear(ColorScheme cs, _Slot slot) {
@@ -2322,28 +2537,11 @@ class _ChestScreenState extends State<ChestScreen> with TickerProviderStateMixin
       shape: const StadiumBorder(),
       textStyle: const TextStyle(fontFamily: ProfileTheme.displayFont, fontSize: 15, fontWeight: FontWeight.w700),
     );
-    final prize = slot.wearWon!;
     return Row(
       children: [
         Expanded(
           child: FilledButton(
-            onPressed: () async {
-              final ud = widget.userData;
-              if (ud == null) return;
-              final wearItem = prize.kind == ChestPrizeKind.wear ? CatalogService.instance.wearItem(prize.key) : null;
-              if (prize.kind == ChestPrizeKind.badge) {
-                await ud.setBadgeIcon(prize.badge?.id);
-              } else if (prize.kind == ChestPrizeKind.wear) {
-                if (wearItem != null) await TuWearService.instance.wear(wearItem);
-              } else {
-                await ud.setFrame(prize.frameKey);
-              }
-              if (!mounted) return;
-              setState(() => slot.wearWon = null);
-              _snack(prize.kind == ChestPrizeKind.wear
-                  ? ruEn('Ту уже в обновке', 'Tu is wearing it now')
-                  : trKey(prize.kind == ChestPrizeKind.badge ? 'chestBadgeWorn' : 'chestFrameWorn'));
-            },
+            onPressed: () => unawaited(_putOn(slot)),
             style: style(cs.primary, cs.onPrimary),
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(trKey('shopWear'), maxLines: 1)),
           ),

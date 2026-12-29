@@ -180,6 +180,8 @@ flutter:
     # собирает `togetherly-badges-hand/widget-avatar/export_app.py`
     - assets/avatar/
     - assets/day_card/
+    # Прилавок ярмарки: печёт `togetherly-badges-hand/fortune/fair/stall/bake_app.py`
+    - assets/fair/
     - assets/images/mascots/
     - assets/images/gif/
     - assets/images/icons/

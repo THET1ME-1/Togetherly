@@ -52,6 +52,7 @@ class _StagedColumnState extends State<StagedColumn> {
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: widget.crossAxisAlignment,
-        children: _whole ? widget.children : widget.children.sublist(0, _shown),
+        // Детей могло стать меньше, пока столбец собирался (сменился сундук).
+        children: _whole || _shown >= widget.children.length ? widget.children : widget.children.sublist(0, _shown),
       );
 }

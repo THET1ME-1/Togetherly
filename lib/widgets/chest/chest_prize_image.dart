@@ -22,13 +22,22 @@ const String kChestStill = 'assets/images/gifts/chest.webp';
 /// крупнее и выходит за квадрат, поэтому приз в сундуке занимает ровно то
 /// место, что на макете.
 class ChestPrizeImage extends StatelessWidget {
-  const ChestPrizeImage(this.prize, {super.key, required this.side});
+  const ChestPrizeImage(this.prize, {super.key, required this.side, this.animated = true});
 
   final ChestPrize prize;
   final double side;
 
+  /// false — неподвижный кадр: девять вещей на прилавке ярмарки разом.
+  final bool animated;
+
+  /// Превью: картинки с диска вместо каталога сервера.
+  @visibleForTesting
+  static Widget Function(ChestPrize prize, double side)? debugArt;
+
   @override
   Widget build(BuildContext context) {
+    final debug = debugArt;
+    if (debug != null) return debug(prize, side);
     switch (prize.kind) {
       case ChestPrizeKind.coins:
         // У CoinImage сторона — весь файл вместе с полем.
@@ -38,16 +47,16 @@ class ChestPrizeImage extends StatelessWidget {
           child: OverflowBox(
             maxWidth: full,
             maxHeight: full,
-            child: CoinImage(side: full, animated: true),
+            child: CoinImage(side: full, animated: animated),
           ),
         );
       case ChestPrizeKind.gift:
-        return GiftImage(prize.key, side: side);
+        return GiftImage(prize.key, side: side, animated: animated);
       case ChestPrizeKind.plus:
       case ChestPrizeKind.plusTrial:
-        return GiftImage('chest_plus', side: side);
+        return GiftImage('chest_plus', side: side, animated: animated);
       case ChestPrizeKind.badge:
-        return BadgeImage(prize.badge?.id, side: side);
+        return BadgeImage(prize.badge?.id, side: side, animated: animated);
       case ChestPrizeKind.wear:
         // Значок вещи Ту из каталога (`tuw_<вещь>_icon`).
         final icon = CatalogService.instance.wearItem(prize.key)?.iconKey;
@@ -59,7 +68,7 @@ class ChestPrizeImage extends StatelessWidget {
       case ChestPrizeKind.toy:
         // Ёлочная игрушка — картинка листа выбора (`xt_pick_<ключ>`).
         final toy = CatalogService.instance.xmasToy(prize.toyKey ?? prize.key);
-        return XtArt(toy?.pickArt ?? 'xt_pick_${prize.toyKey ?? prize.key}', side: side);
+        return XtArt(toy?.pickArt ?? 'xt_pick_${prize.toyKey ?? prize.key}', side: side, still: !animated);
       case ChestPrizeKind.frame:
         // Рамка крупнее аватарки: вся картинка рамки занимает [side].
         final avatar = side / AvatarFrame.scale;

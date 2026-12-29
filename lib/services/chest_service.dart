@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:pocketbase/pocketbase.dart';
 
 import '../models/chest.dart';
+import '../models/fair.dart';
 import '../models/gift.dart';
 import '../models/pair_jar.dart';
 import 'catalog_service.dart';
 import 'chest_telemetry.dart';
+import 'fair_service.dart';
 import 'pair_jar_service.dart';
 import 'pocketbase_service.dart';
 
@@ -28,7 +30,25 @@ class ChestOpenResult {
     this.jarBonus,
     this.jar,
     this.error,
+    this.cell,
+    this.fair,
   });
+
+  ChestOpenResult onFair(int cell, FairState? fair) => ChestOpenResult(
+    ok: ok,
+    prize: prize,
+    left: left,
+    coins: coins,
+    plus: plus,
+    ownedFeatures: ownedFeatures,
+    ownedIcons: ownedIcons,
+    ownedWear: ownedWear,
+    plusTrialUntil: plusTrialUntil,
+    jarBonus: jarBonus,
+    jar: jar,
+    cell: cell,
+    fair: fair,
+  );
 
   final bool ok;
   final ChestPrize? prize;
@@ -56,6 +76,10 @@ class ChestOpenResult {
 
   /// Копилка, если это открытие положило в неё каплю (Плюс, без ролика).
   final PairJar? jar;
+
+  /// Ярмарка: место, что выпало (−1 — Плюс), и прилавок после открытия.
+  final int? cell;
+  final FairState? fair;
 
   /// `chest_limit` — на сегодня всё; `network` — сервер не ответил; остальное
   /// — отказ сервера.
@@ -93,7 +117,7 @@ class ChestService {
       (keys) => CatalogService.instance.ensureFrames(keys);
 
   /// Узнать незнакомые подарки: сперва их записи, не вышло — весь каталог.
-  static Future<void> _learnGifts(Set<String> keys) async {
+  static Future<void> learnGifts(Set<String> keys) async {
     try {
       await catalogEnsureGifts(keys).timeout(const Duration(seconds: 8));
     } catch (_) {}
@@ -175,7 +199,7 @@ class ChestService {
     ChestTelemetry.step(openId, 'open:send', data: {'jar': fromJar, 'chest': ?chest});
     try {
       final res = await PocketBaseService().pb.send(
-        '/api/chest/open',
+        chest == FairService.key ? '/api/fair/open' : '/api/chest/open',
         method: 'POST',
         // `frames` — эта сборка умеет показать рамку аватарки: без флага сервер
         // рамки не разыгрывает, их доля остаётся в монетах.
@@ -223,7 +247,7 @@ class ChestService {
     if (res.error == 'unknown_prize') {
       final prize = body?['prize'];
       final key = prize is Map ? '${prize['key'] ?? ''}' : '';
-      await _learnGifts({if (key.isNotEmpty) key});
+      await learnGifts({if (key.isNotEmpty) key});
       res = parseChestOpen(body);
     }
     // Рамку сезона телефон тоже знает только из каталога: без записи она
@@ -238,6 +262,9 @@ class ChestService {
       'ms': watch.elapsedMilliseconds,
       if (!res.ok) 'error': res.error,
     });
+    if (res.ok && chest == FairService.key) {
+      res = res.onFair((body?['i'] as num?)?.toInt() ?? -2, FairService.instance.opened(body!));
+    }
     PairJarService.instance.apply(res.jar);
     if (res.jarBonus != null) PairJarService.instance.setBonus(res.jarBonus!);
     return res;
@@ -293,7 +320,7 @@ class ChestService {
           (id: r.id, prize: r.getStringValue('prize'), day: r.getStringValue('day')),
       ];
       final unknown = {for (final r in rows) if (GiftCatalog.byKey(r.prize) == null) r.prize};
-      if (unknown.isNotEmpty) await _learnGifts(unknown);
+      if (unknown.isNotEmpty) await learnGifts(unknown);
       return [
         for (final r in rows)
           if (GiftCatalog.byKey(r.prize) != null)

@@ -9,6 +9,7 @@ import '../../models/user_data.dart';
 import '../../screens/chest_screen.dart';
 import '../../services/catalog_service.dart';
 import '../../services/chest_service.dart';
+import '../../services/fair_service.dart';
 import '../../services/fortune_service.dart';
 import '../../services/pair_jar_service.dart';
 import '../../services/pb_data_service.dart';
@@ -18,6 +19,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/profile_theme.dart';
 import '../../utils/readable_text.dart';
 import '../common/ambient_image.dart';
+import '../fair/fair_words.dart';
 import '../fortune/fortune_layer.dart';
 import 'chest_frames.dart';
 import 'chest_prize_image.dart';
@@ -73,6 +75,7 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
     PairJarService.instance.bindGroup(widget.groupId);
     PairJarService.instance.addListener(_onJar);
     FortuneService.instance.placeChanged.addListener(_loadPlace);
+    FairService.instance.state.addListener(_onJar);
     WidgetsBinding.instance.addObserver(this);
     _load();
   }
@@ -90,6 +93,7 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
   void dispose() {
     PairJarService.instance.removeListener(_onJar);
     FortuneService.instance.placeChanged.removeListener(_loadPlace);
+    FairService.instance.state.removeListener(_onJar);
     _warm?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     FortuneController.drop();
@@ -151,6 +155,8 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
 
   Future<void> _load() async {
     unawaited(_loadPlace());
+    // Кому открыта ярмарка, решает сервер: у таких вместо сундука прилавок.
+    unawaited(FairService.instance.load(groupId: widget.groupId));
     final results = await Future.wait([
       ChestService.instance.state(groupId: widget.groupId),
       PbDataService().fetchChestEnabled(),
@@ -207,8 +213,9 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
     if (!_enabled) return const SizedBox.shrink();
     if (_table) return _fortuneCard(context);
     final cs = ProfileTheme.schemeFor(widget.theme);
-    final season = _season;
-    final counted = season != null ? _seasonState : _state;
+    final fair = FairService.instance.state.value;
+    final season = fair != null ? null : _season;
+    final counted = fair?.chest ?? (season != null ? _seasonState : _state);
     final left = counted?.left ?? season?.perDay ?? 3, perDay = counted?.perDay ?? season?.perDay ?? 3;
     // В тёмной теме контейнер темы тёмный и сливается с фоном главной, поэтому
     // там фон — сам основной цвет темы, а чип — наоборот.
@@ -217,10 +224,10 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
     // Сезонный сундук — в ночных цветах сезона с сервера: блок сразу видно.
     final dark = cs.brightness == Brightness.dark;
     final night = season?.palette;
-    final bg = night?.surface ?? (dark ? cs.primary : cs.primaryContainer);
-    final fg = night?.ink ?? readableTextOn(bg);
-    final chipBg = night?.fill ?? (dark ? cs.onPrimary : cs.primary);
-    final chipFg = night?.onFill ?? readableTextOn(chipBg);
+    final bg = fair != null ? const Color(0xFF1F5A48) : night?.surface ?? (dark ? cs.primary : cs.primaryContainer);
+    final fg = fair != null ? const Color(0xFFFFF4E0) : night?.ink ?? readableTextOn(bg);
+    final chipBg = fair != null ? const Color(0xFFF0BF62) : night?.fill ?? (dark ? cs.onPrimary : cs.primary);
+    final chipFg = fair != null ? const Color(0xFF3D1420) : night?.onFill ?? readableTextOn(chipBg);
     final lang = LocaleService.instance.language.code;
     final jar = PairJarService.instance.groupId == widget.groupId ? PairJarService.instance.jar : null;
     return Padding(
@@ -241,6 +248,20 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
               children: [
                 // Сундук общий с экраном сундука: при входе он перелетает на
                 // своё место там, при выходе возвращается сюда.
+                if (fair != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 2, 2, 2),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: Stack(
+                        children: [
+                          Image.asset('assets/fair/card.webp', width: 104, height: 112, fit: BoxFit.cover, excludeFromSemantics: true),
+                          Positioned(left: 23.7, top: 14.9, width: 56.7, height: 10.6, child: FittedBox(child: FairSign(trKey('fr.title')))),
+                        ],
+                      ),
+                    ),
+                  )
+                else
                 UnfoldShared(
                   tag: chestUnfoldTag(season?.key),
                   child: season != null
@@ -267,7 +288,7 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        season?.nameIn(lang) ?? trKey('chestWeekTitle'),
+                        fair != null ? trKey('fr.title') : season?.nameIn(lang) ?? trKey('chestWeekTitle'),
                         style: TextStyle(
                           fontFamily: ProfileTheme.displayFont,
                           fontSize: 17,
@@ -278,6 +299,8 @@ class _ChestHomeCardState extends State<ChestHomeCard> with WidgetsBindingObserv
                       const SizedBox(height: 4),
                       if (jar == null && season != null)
                         Text(season.hintIn(lang), style: TextStyle(fontSize: 13, height: 1.35, color: fg))
+                      else if (jar == null && fair != null)
+                        Text(trKey('fr.card'), style: TextStyle(fontSize: 13, height: 1.35, color: fg))
                       else if (jar == null)
                         Text(
                           // Togetherly+ — главный приз, с него описание и начинается.
