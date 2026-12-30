@@ -395,6 +395,28 @@ class PlusService extends ChangeNotifier {
     }
   }
 
+  /// Отправляет чек подарка вместе с адресатом.
+  ///
+  /// Сервер чек не принял или связь оборвалась — адресат возвращается на
+  /// место: чек придёт снова, а без адресата деньги уйдут впустую. Выбрали за
+  /// это время другого человека — его не затираем.
+  Future<Map<String, dynamic>?> withGiftGroup(
+    Future<Map<String, dynamic>?> Function(String groupId) send,
+  ) async {
+    final group = await takeGiftGroup();
+    var accepted = false;
+    try {
+      final res = await send(group);
+      accepted = res != null && res['ok'] == true;
+      return res;
+    } finally {
+      if (!accepted && group.isNotEmpty) {
+        final newer = await takeGiftGroup();
+        await rememberGiftGroup(newer.isNotEmpty ? newer : group);
+      }
+    }
+  }
+
   /// Гасит код, выданный ботом. Возвращает true, если доступ открылся.
   Future<bool> redeem(String code) async {
     try {

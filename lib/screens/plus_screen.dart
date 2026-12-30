@@ -96,26 +96,12 @@ class _PlusScreenState extends State<PlusScreen> {
       }) async {
         // Тот же роут, что начисляет монеты: для togetherly_plus он ставит флаг
         // доступа. Возвращаем баланс — по non-null сервис понимает, что сервер
-        // покупку принял.
-        //
-        // У подарка к чеку добавляется связь получателя. Она лежит на диске, а
-        // не в поле экрана: магазин подтверждает покупку когда угодно — через
-        // минуту, после перезапуска приложения, на другом экране, — и без
-        // адресата чек ушёл бы в никуда.
-        final giftGroup = productId == kGiftProductId
-            ? await _plus.takeGiftGroup()
-            : '';
+        // покупку принял. Получателя подарка добавляет сама отправка чека.
         final res = await PbCoinsService().iapPurchase(
           productId: productId,
           purchaseToken: purchaseToken,
-          groupId: giftGroup,
         );
-        if (res == null || res['ok'] != true) {
-          // Сервер покупку не принял — связь возвращаем на место, иначе
-          // повторная попытка (магазин пришлёт чек снова) уйдёт без адресата.
-          if (giftGroup.isNotEmpty) await _plus.rememberGiftGroup(giftGroup);
-          return null;
-        }
+        if (res == null || res['ok'] != true) return null;
         return (res['coins'] as num?)?.toInt() ?? 0;
       },
     );
@@ -749,8 +735,8 @@ class _PlusScreenState extends State<PlusScreen> {
   ///
   /// Связь получателя записывается на диск ДО покупки: чек может прийти когда
   /// угодно, вплоть до следующего запуска приложения, и сервер должен знать,
-  /// кому открывать доступ. Отмена и ошибка её снимают — иначе следующий
-  /// подарок ушёл бы прошлому человеку.
+  /// кому открывать доступ. Отмена её снимает, ошибка — нет: деньги могли уже
+  /// списаться. Следующий подарок запишет своего получателя поверх.
   Future<void> _buyGiftInStore(GiftRecipient chosen) async {
     final store = _store;
     if (store == null || !store.isAvailable) {
@@ -781,8 +767,7 @@ class _PlusScreenState extends State<PlusScreen> {
       case IapStatus.cancelled:
         await _plus.takeGiftGroup();
       case IapStatus.error:
-        await _plus.takeGiftGroup();
-        if (mounted) _toast(_s.plusGiftFailed);
+        _toast(_s.plusGiftFailed);
     }
   }
 

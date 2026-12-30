@@ -7,7 +7,8 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'crash_noise.dart';
 import 'pb_auth_service.dart';
 import 'pocketbase_service.dart';
-import 'coin_store.dart' show kStore;
+import 'coin_store.dart' show kGiftProductId, kStore;
+import 'plus_service.dart';
 
 /// Исход разовой dev-выдачи. Нужен, чтобы вызывающий отличал окончательный
 /// отказ сервера (не разработчик → больше не спрашивать) от транзиентного сбоя
@@ -152,11 +153,22 @@ class PbCoinsService {
 
   /// Начисление коинов после подтверждённой магазином IAP-покупки.
   /// Идемпотентность — по [purchaseToken] на сервере.
+  ///
+  /// Адресата подарка подставляем здесь, а не на экране: чек приходит и при
+  /// запуске, и в профиле, и оттуда он уходил без получателя (30.12.2026).
   Future<Map<String, dynamic>?> iapPurchase({
     required String productId,
     required String purchaseToken,
-    String groupId = '',
-  }) => _call('iap-purchase', {
+  }) => productId == kGiftProductId
+      ? PlusService.instance.withGiftGroup(
+          (groupId) => _sendReceipt(productId, purchaseToken, groupId))
+      : _sendReceipt(productId, purchaseToken, '');
+
+  Future<Map<String, dynamic>?> _sendReceipt(
+    String productId,
+    String purchaseToken,
+    String groupId,
+  ) => _call('iap-purchase', {
     'productId': productId,
     'purchaseToken': purchaseToken,
     // Подарок: связь, через которую виден получатель. Второго участника
