@@ -41,6 +41,8 @@ class NotifRenderer {
     'live_ask', 'place_arrive',
     // Гадание: партнёр ждёт вторую карту.
     'fortune',
+    // История пары: «Ваш 2026» и следующие годы.
+    'story',
     // Свои уведомления по расписанию.
     'capsule', 'celebration', 'mascot_miss', 'invite', 'days',
   ];

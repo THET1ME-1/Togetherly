@@ -217,6 +217,9 @@ import 'wallet_wait_screen.dart';
 import '../widgets/common/gift_image.dart';
 import '../widgets/common/coin_image.dart';
 import '../widgets/season/season_backdrop_layer.dart';
+import '../widgets/story/pair_story_card_view.dart';
+import '../services/pair_story_service.dart';
+import 'pair_story_screen.dart';
 import '../widgets/theme/theme_leaves_layer.dart';
 import '../widgets/theme/theme_snow_layer.dart';
 import '../services/snowball_service.dart';
@@ -1078,6 +1081,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// Экран, на который ведёт уведомление «А» (`push_cover.py`, ссылки
   /// `loveapp://open/<экран>`). Подарок, задание дня и незнакомое — главная:
   /// подарок встречает там, задание лежит карточкой там же.
+  /// История пары из уведомления. Список на телефоне мог отстать от сервера,
+  /// поэтому сперва перечитываем.
+  Future<void> _openStory(String id) async {
+    final service = PairStoryService.instance, group = _pairData.pairId;
+    await service.load(group, force: true);
+    if (!mounted || _pairData.pairId != group || PairStoryScreen.open) return;
+    final story = service.stories.value.where((s) => s.id == id).firstOrNull ?? service.current;
+    if (story == null) return;
+    await openPairStory(context, story: story, groupId: group, userData: widget.userData);
+  }
+
   void _openFromNotification(String screen, [Map<String, String> query = const {}]) {
     if (!mounted) return;
     final paired = _pairData.isPaired;
@@ -1146,6 +1160,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
         );
+      case 'story' when paired:
+        unawaited(_openStory(query['id'] ?? ''));
       case 'chest' || 'fortune' when paired:
         final card = screen == 'fortune' && query['card'] == '1';
         if (ChestScreen.again(_pairData.pairId, table: screen == 'fortune', card: card)) break;
@@ -2956,7 +2972,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // не разделы: не прячутся и стоят под сундуком, а без сундука — первыми.
     // Над лентой, в самом низу главной, пришедший подарок не замечали (TOG-10).
     // Достижения и магазин подарков уехали в профиль, в блок «Наша пара».
+    // Там же стоит история пары («Ваш 2026»): её присылает сервер.
     List<Widget> events() => [
+          if (paired)
+            Padding(
+              padding: side,
+              child: PairStoryHomeCard(groupId: _pairData.pairId, userData: widget.userData),
+            ),
           if (_sunriseOn)
             Padding(
               padding: const EdgeInsets.only(top: 12),

@@ -41,6 +41,7 @@ import 'dates.dart';
 import 'settings_hub.dart';
 import 'fair.dart';
 import 'fortune.dart';
+import 'pair_story.dart';
 import 'storage.dart';
 import 'giant_tree.dart';
 import 'counter_pause.dart';
@@ -72,6 +73,7 @@ const Map<String, String> kZhStrings = {
   ...settingsHubZh,
   ...fairZh,
   ...fortuneZh,
+  ...pairStoryZh,
   ...storageZh,
   ...giantTreeZh,
   ...avatarZh,

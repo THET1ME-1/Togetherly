@@ -56,6 +56,8 @@ const Set<String> kNotificationScreensNeedingPair = {
   'chest',
   // Гадание: партнёр ждёт вторую карту.
   'fortune',
+  // История пары («Ваш 2026»).
+  'story',
   'gifts',
   'task',
   'reels',

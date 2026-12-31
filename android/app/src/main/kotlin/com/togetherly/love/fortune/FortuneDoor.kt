@@ -88,7 +88,7 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
         main.postDelayed({ if (made && !claimed) destroy(false) }, 25_000)
     }
 
-    private fun create(act: Activity, page: String, debug: Boolean) {
+    private fun create(act: Activity, page: String, debug: Boolean, color: Int = FortuneStage.CLOTH) {
         val d = act.window.decorView
         made = true
         url = page
@@ -108,6 +108,7 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
             putBoolean("debug", debug)
             putInt("w", d.width)
             putInt("h", d.height)
+            putInt("color", color)
         }
     }
 
@@ -125,7 +126,9 @@ class FortuneDoor(messenger: BinaryMessenger, private val activity: () -> Activi
                 val same = made && page == url
                 if (!same) {
                     unheard.clear()
-                    create(act, page!!, call.argument<Boolean>("debug") == true)
+                    // Цвет приходит из Dart целым без знака и в Int не влезает.
+                    val color = call.argument<Number>("color")?.toLong()?.toInt() ?: FortuneStage.CLOTH
+                    create(act, page!!, call.argument<Boolean>("debug") == true, color)
                 }
                 claimed = true
                 while (unheard.isNotEmpty()) unheard.removeFirst()()

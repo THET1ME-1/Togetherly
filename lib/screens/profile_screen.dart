@@ -109,6 +109,7 @@ import '../widgets/common/badge_image.dart';
 import '../widgets/common/coin_image.dart';
 import '../models/help_items.dart';
 import '../widgets/common/email_change_sheet.dart';
+import '../widgets/story/pair_story_card_view.dart';
 import '../widgets/unfold/unfold_route.dart';
 import 'help_screen.dart';
 import 'feedback_screen.dart';
@@ -2649,6 +2650,9 @@ class _ProfileScreenState extends State<ProfileScreen>
               partnerUid: widget.pairData.partnerUid,
               partnerAvatarUrl: widget.pairData.partnerAvatarUrl,
             ),
+          // Итоги года и прочие истории пары: пересмотреть можно всегда.
+          if (widget.pairData.isPaired)
+            PairStoriesRow(groupId: widget.pairData.pairId, userData: widget.userData),
         ],
       ),
     );

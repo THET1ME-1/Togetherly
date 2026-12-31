@@ -582,6 +582,23 @@ Map<String, Object?>? _buildCover(
         ]),
         'link': '${kCoverOpen}chest',
       };
+    // История пары: слова и картинка — с сервера, у каждого года свои.
+    case 'story':
+      final id = _s(ctx, 'story_id');
+      final screen = id.isEmpty ? 'story' : 'story?id=$id';
+      return {
+        ...base,
+        'kicker': 'Togetherly',
+        'title': title,
+        'body': body,
+        'tone': 'date',
+        'art': {'app': true},
+        'art_big': _picture(_s(ctx, 'art_url').isEmpty ? null : _s(ctx, 'art_url')),
+        'actions': _buttons(lang, [
+          ['open', 'a_watch', screen],
+        ]),
+        'link': '$kCoverOpen$screen',
+      };
     // ── Свои уведомления по расписанию (`NotifAlarm` на Android) ──
     case 'capsule':
       // Номер капсулы в ссылке: лента откроет именно её, а не начало ленты.

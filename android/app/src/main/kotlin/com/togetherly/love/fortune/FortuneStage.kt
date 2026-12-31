@@ -65,12 +65,16 @@ internal object FortuneStage {
     private fun reply(what: Int, fill: Bundle.() -> Unit = {}) =
         FortuneWire.send(home, what) { putInt("turn", turn); fill() }
 
-    /** Страница гадания живёт только на нашем адресе, основном и запасном. */
+    /** Что окно открывает: гадание и истории пары (31.12.2026), основным и запасным адресом. */
     fun isOurs(url: String?): Boolean {
         val u = runCatching { java.net.URI(url ?: "") }.getOrNull() ?: return false
+        val path = u.path ?: ""
         return u.scheme == "https" && (u.host == "togetherly.day" || u.host == "edge.togetherly.day") &&
-            (u.path ?: "").startsWith("/fortune/")
+            !path.contains("..") && (path.startsWith("/fortune/") || path.startsWith("/stories/"))
     }
+
+    /** Цвет до первого кадра страницы: у гадания тёмное сукно, у истории — свой из списка. */
+    val CLOTH = Color.rgb(0x1b, 0x07, 0x12)
 
     fun handle(c: Context, m: Message) {
         app = c.applicationContext
@@ -87,7 +91,7 @@ internal object FortuneStage {
         if (m.what == FortuneWire.STOKE) { if (web == null && spare == null) spare = blank(); return }
         if (m.replyTo != home) return
         when (m.what) {
-            FortuneWire.CREATE -> create(b.getInt("turn"), b.getString("url") ?: "", b.getBoolean("debug"), b.getInt("w"), b.getInt("h"), b.getBinder("host"), b.getInt("display"))
+            FortuneWire.CREATE -> create(b.getInt("turn"), b.getString("url") ?: "", b.getBoolean("debug"), b.getInt("w"), b.getInt("h"), b.getBinder("host"), b.getInt("display"), b.getInt("color", CLOTH))
             FortuneWire.EVAL -> {
                 val id = b.getInt("id")
                 eval(FortuneWire.take(b, "js")) { r ->
@@ -144,7 +148,7 @@ internal object FortuneStage {
         }
     } catch (_: Throwable) { null } // движок обновляется или его нет
 
-    private fun create(number: Int, url: String, debug: Boolean, width: Int, height: Int, host: IBinder?, display: Int) {
+    private fun create(number: Int, url: String, debug: Boolean, width: Int, height: Int, host: IBinder?, display: Int, color: Int) {
         // Прежний стол прощается под своим номером, новый говорит под новым.
         destroy(false)
         turn = number
@@ -156,7 +160,7 @@ internal object FortuneStage {
         loaded = false
         saidLoading = 0
         if (debug) WebView.setWebContentsDebuggingEnabled(true)
-        w.setBackgroundColor(Color.rgb(0x1b, 0x07, 0x12))
+        w.setBackgroundColor(color)
         w.overScrollMode = View.OVER_SCROLL_NEVER
         w.isVerticalScrollBarEnabled = false
         w.isHorizontalScrollBarEnabled = false

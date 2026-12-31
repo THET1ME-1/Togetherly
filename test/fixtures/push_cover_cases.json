@@ -1717,6 +1717,72 @@
    }
   },
   {
+   "kind": "story",
+   "lang": "ru",
+   "ctx": {
+    "title": "Ваш 2026",
+    "body": "Кто чаще скучал и какая вы пара",
+    "group_id": "g1",
+    "story_id": "y2026",
+    "art_url": "https://togetherly.day/stories/card/y2026.png"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "story",
+    "failed": "Не отправилось, открой приложение",
+    "group": "g1",
+    "kicker": "Togetherly",
+    "title": "Ваш 2026",
+    "body": "Кто чаще скучал и какая вы пара",
+    "tone": "date",
+    "art": {
+     "app": true
+    },
+    "art_big": {
+     "url": "https://togetherly.day/stories/card/y2026.png"
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "Смотреть",
+      "link": "loveapp://open/story?id=y2026"
+     }
+    ],
+    "link": "loveapp://open/story?id=y2026"
+   }
+  },
+  {
+   "kind": "story",
+   "lang": "zh",
+   "ctx": {
+    "title": "你们的 2027",
+    "body": "看看吧"
+   },
+   "cover": {
+    "v": 1,
+    "kind": "story",
+    "failed": "未发送，请打开应用",
+    "kicker": "Togetherly",
+    "title": "你们的 2027",
+    "body": "看看吧",
+    "tone": "date",
+    "art": {
+     "app": true
+    },
+    "art_big": {
+     "app": true
+    },
+    "actions": [
+     {
+      "id": "open",
+      "label": "查看",
+      "link": "loveapp://open/story"
+     }
+    ],
+    "link": "loveapp://open/story"
+   }
+  },
+  {
    "kind": "plus",
    "lang": "ru",
    "ctx": {

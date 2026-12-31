@@ -130,6 +130,13 @@ class FortuneController extends ChangeNotifier {
   static void screenOpened() => _live++;
   static void screenClosed() => _live--;
 
+  /// Отдать родное окно истории пары (31.12.2026): оно одно на приложение.
+  /// Стол после неё заведётся заново, когда понадобится.
+  static void lend() {
+    drop();
+    _owner?._lost();
+  }
+
   /// iPhone: окно страницы внутри Flutter ([FortuneLayer]). На Android его
   /// нет — страница живёт в родном окне поверх Flutter (`fortune/`):
   /// внутри Flutter она шла в 30 кадров и не получала движений пальца.
