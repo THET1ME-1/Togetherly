@@ -100,13 +100,13 @@ class CoverTest {
 
     @Test
     fun тоны_и_действия_как_на_сервере() {
-        val server = File(root, "pocketbase/hotpath/push_cover.py").readText()
-        val tones = Regex("\"tone\": \"([a-z_]+)\"").findAll(server).map { it.groupValues[1] }.toSet()
+        // Списки кладёт в примеры сервер: его код закрыт, на GitHub файла нет.
+        val data = JSONObject(File(root, "test/fixtures/push_cover_cases.json").readText())
+        fun names(key: String) = data.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+        val tones = names("tones")
         assertTrue(tones.size >= 10)
         for (t in tones) assertTrue(t, Tones.known(t))
-        val native = Regex("ДЕЙСТВИЯ_ТЕЛЕФОНА = \\(([^)]*)\\)").find(server)!!.groupValues[1]
-            .split(",").map { it.trim().trim('"') }.filter { it.isNotEmpty() }.toSet()
-        assertEquals(native, CoverParser.NATIVE_ACTIONS)
+        assertEquals(names("native_actions"), CoverParser.NATIVE_ACTIONS)
     }
 
     @Test

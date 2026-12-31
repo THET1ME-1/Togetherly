@@ -120,6 +120,28 @@
    {}
   ]
  },
+ "tones": [
+  "app",
+  "chat",
+  "chest",
+  "date",
+  "draw",
+  "evening",
+  "gift",
+  "memory",
+  "miss",
+  "mood",
+  "plus",
+  "snow"
+ ],
+ "native_actions": [
+  "reply",
+  "hug",
+  "read",
+  "throw",
+  "cancel_reset",
+  "thank"
+ ],
  "cases": [
   {
    "kind": "miss",
