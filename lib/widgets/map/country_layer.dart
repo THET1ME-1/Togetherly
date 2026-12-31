@@ -5,8 +5,12 @@ import 'package:flutter/material.dart';
 import '../../models/globe_math.dart';
 import '../../models/pair_countries.dart';
 import '../../services/map/country_shapes.dart';
+import '../../services/map/globe_mesh.dart';
 import 'country_colors.dart';
 import 'globe_view.dart';
+
+typedef _Fill = void Function(Paint paint);
+typedef _Stroke = void Function(double width, Color color);
 
 /// Страны на глобусе: нейтральная суша с границами и закрашенные страны,
 /// приподнятые над ней кусочками пазла. Рисует [GlobePainter] между водой и
@@ -105,6 +109,12 @@ class CountryLayer {
     return screen.overlaps(Rect.fromLTRB(l, t, r, b));
   }
 
+  static Paint _line(double width, Color color) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeJoin = StrokeJoin.round
+    ..color = color;
+
   /// Радиус кружка вместо страны, которой на шаре не разглядеть.
   static double _dot(GlobeScene s) => (s.radius / 90).clamp(3.4, 7.0);
   static bool _tiny(CountryShape c, GlobeScene s) => c.size * math.pi / 180 * s.radius < 5;
@@ -112,6 +122,11 @@ class CountryLayer {
   void paint(Canvas canvas, GlobeScene scene, Size size, {required Color flatLand}) {
     final screen = (Offset.zero & size).inflate(40);
     final show = scene.unrolled ? (1 - scene.alpha * 1.4).clamp(0.0, 1.0) : 1.0;
+    final mesh = shapes.mesh;
+    if (mesh != null && !scene.unrolled && scene.radius <= GlobeMesh.maxRadius) {
+      _paintMesh(canvas, scene, GlobeMeshFrame(scene.radius > GlobeMesh.farRadius ? mesh.$1 : mesh.$2, scene.basis, scene.radius, scene.sphereCenter, screen));
+      return;
+    }
 
     final paths = <CountryShape, Path>{};
     final land = Path()..fillType = PathFillType.evenOdd;
@@ -153,28 +168,59 @@ class CountryLayer {
     ]..sort((a, b) => scene.basis.depth(a.key.pin).compareTo(scene.basis.depth(b.key.pin)));
     if (show < 1) canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, show));
     for (final e in marked) {
-      _country(canvas, scene, e.key, e.value);
+      _country(
+        canvas,
+        scene,
+        e.key,
+        (p) => canvas.drawPath(e.value, p),
+        (w, color) => canvas.drawPath(e.value, _line(w, color)),
+      );
     }
     if (show < 1) canvas.restore();
   }
 
-  void _country(Canvas canvas, GlobeScene scene, CountryShape c, Path outline) {
+  /// Шар из готовых треугольников: так он поворачивается без пропусков кадров.
+  /// Вид тот же, что у контуров ниже, — они остаются развёртке и крупному плану.
+  void _paintMesh(Canvas canvas, GlobeScene scene, GlobeMeshFrame frame) {
+    frame.fill(canvas, Paint()..color = colors.land);
+    frame.stroke(canvas, [
+      (width: 2.6, color: colors.land, soft: false),
+      (width: scene.radius < 260 ? .5 : .8, color: colors.border, soft: true),
+    ]);
+    final marked = [
+      for (final (i, c) in shapes.all.indexed)
+        if (frame.sees(i) && (kinds.containsKey(c.code) || c.code == selected)) (i, c),
+    ]..sort((a, b) => scene.basis.depth(a.$2.pin).compareTo(scene.basis.depth(b.$2.pin)));
+    for (final (i, c) in marked) {
+      _country(
+        canvas,
+        scene,
+        c,
+        (p) => frame.fill(canvas, p, only: i),
+        (w, color) => frame.stroke(canvas, [(width: w, color: color, soft: true)], only: i),
+      );
+    }
+    frame.dispose();
+  }
+
+  void _country(Canvas canvas, GlobeScene scene, CountryShape c, _Fill fill, _Stroke stroke) {
     final kind = kinds[c.code] ?? CountryKind.none;
     final picked = c.code == selected;
     final visible = scene.visible(c.pin) && (scene.unrolled || scene.basis.depth(c.pin) > .05);
-    var path = outline;
     if (_tiny(c, scene)) {
       if (!visible) return;
-      path = Path()..addOval(Rect.fromCircle(center: scene.project(c.pin), radius: _dot(scene)));
+      final at = scene.project(c.pin), r = _dot(scene);
+      fill = (p) => canvas.drawCircle(at, r, p);
+      stroke = (w, color) => canvas.drawCircle(at, r, _line(w, color));
     }
     final dim = filter != null && !filter!.shows(kind) && !picked;
     if (!kind.visited) {
       final tint = kind == CountryKind.none ? Color.lerp(colors.want, colors.land, .35)! : colors.want;
       final soft = Paint()..color = tint.withValues(alpha: dim ? .4 : 1);
       if (picked) {
-        _raised(canvas, scene, path, soft, colors.wantSide, 1.2);
+        _raised(canvas, scene, fill, stroke, soft, colors.wantSide, 1.2);
       } else {
-        canvas.drawPath(path, soft);
+        fill(soft);
       }
       if (kind == CountryKind.wantBoth && !dim) _heart(canvas, scene, c, 1, colors.together, visible, always: true);
       return;
@@ -188,17 +234,17 @@ class CountryLayer {
     }
     if (dim) {
       canvas.saveLayer(null, Paint()..color = const Color(0x57000000));
-      canvas.drawPath(path, top);
+      fill(top);
       canvas.restore();
       return;
     }
-    final h = _raised(canvas, scene, path, top, colors.sideOf(kind), (lift[c.code] ?? 1) * (picked ? 2.2 : 1));
+    final h = _raised(canvas, scene, fill, stroke, top, colors.sideOf(kind), (lift[c.code] ?? 1) * (picked ? 2.2 : 1));
     if (kind == CountryKind.together) _heart(canvas, scene, c, 1 + h, colors.heart, visible);
   }
 
   /// Толщина: тот же контур, раздвинутый от центра шара слоями. На развёртке
   /// в карту подъёма уже нет. Отдаёт, во сколько раз верх дальше от центра.
-  double _raised(Canvas canvas, GlobeScene scene, Path path, Paint top, Color sideColor, double up) {
+  double _raised(Canvas canvas, GlobeScene scene, _Fill fill, _Stroke stroke, Paint top, Color sideColor, double up) {
     final h = scene.unrolled ? 0.0 : up * 8 / math.max(scene.radius, 330);
     void at(double k, void Function() draw) {
       canvas.save();
@@ -213,20 +259,13 @@ class CountryLayer {
       final side = Paint()..color = sideColor;
       final steps = math.max(4, (up * 4).round());
       for (var i = 0; i < steps; i++) {
-        at(1 + h * i / steps, () => canvas.drawPath(path, side));
+        at(1 + h * i / steps, () => fill(side));
       }
     }
     at(1 + h, () {
-      canvas.drawPath(path, top);
+      fill(top);
       // Светлая кромка отделяет соседние страны одного цвета.
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..strokeJoin = StrokeJoin.round
-          ..color = colors.edge,
-      );
+      stroke(1, colors.edge);
     });
     return h;
   }

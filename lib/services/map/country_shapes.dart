@@ -2,11 +2,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Path, PathFillType, Rect, Offset, Size;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../../models/globe_math.dart';
 import '../../widgets/map/country_layer.dart' show CountryLayer;
 import '../../widgets/map/land_shapes.dart' show LandRing;
+import 'globe_mesh.dart';
 
 /// Страны Natural Earth 50m, на телефоне: счёт «12 мест · 4 страны» и
 /// закраска стран на «Совместной карте». Точки пары наружу не уходят.
@@ -25,7 +27,14 @@ class CountryShapes {
 
   /// Один раз на запуск: разбор — миллисекунды.
   static Future<CountryShapes> load() =>
-      _loaded ??= rootBundle.load('assets/map/countries.bin').then(parse);
+      _loaded ??= rootBundle.load('assets/map/countries.bin').then((d) => parse(d).._prepare());
+
+  /// Нарезка для планеты. Пока её нет, шар рисуется контурами, как раньше.
+  (GlobeMesh, GlobeMesh)? mesh;
+
+  void _prepare() => GlobeMesh.build([for (final c in all) c.rings])
+      .then<void>((m) => mesh = m)
+      .catchError((Object e) => debugPrint('GlobeMesh: $e'));
 
   static CountryShapes parse(ByteData data) {
     var o = 0;

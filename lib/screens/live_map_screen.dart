@@ -44,6 +44,7 @@ import '../widgets/connect_expressive.dart';
 import '../widgets/map/country_colors.dart';
 import '../widgets/map/country_layer.dart';
 import '../widgets/map/country_panel.dart';
+import '../widgets/map/globe_pins.dart';
 import '../widgets/map/globe_view.dart';
 import '../widgets/map/land_shapes.dart';
 import '../widgets/map/map_arc_layer.dart';
@@ -853,7 +854,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
           final kit = _countriesOn ? _kit(cs, palette) : null;
           return Stack(
             children: [
-              Positioned.fill(child: _globeLayer(palette, kit)),
+              // Свой слой: поворот шара не перерисовывает панель и кнопки, и наоборот.
+              Positioned.fill(child: RepaintBoundary(child: _globeLayer(palette, kit))),
               Positioned.fill(child: _mapLayer(palette, cs)),
               Positioned.fill(child: _crowdFade(_overlayPlaces())),
               Positioned.fill(child: _crowdFade(_overlayBalloons(cs, palette))),
@@ -1335,25 +1337,31 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   /// шара меток не показывает.
   Widget _overlayPlaces() {
     if (_places.isEmpty) return const SizedBox.shrink();
-    return AnimatedBuilder(
-      animation: Listenable.merge([_mode, _drag, _flight, _view]),
-      builder: (context, _) {
-        if (_inMap) return const SizedBox.shrink();
+    final moves = Listenable.merge([_mode, _drag, _flight, _view]);
+    // Стопки меняются только вместе с размером шара, поворот их не трогает.
+    return RebuildWhen<List<PlaceCluster>?>(
+      on: moves,
+      pick: () {
+        if (_inMap) return null;
         final scene = _scene();
-        if (scene == null) return const SizedBox.shrink();
+        return scene == null ? null : _globeClustersFor(scene.radius);
+      },
+      builder: (context, clusters) {
+        if (clusters == null) return const SizedBox.shrink();
         const half = (kPlaceMarkerSize + 26) / 2;
-        return Stack(
+        return GlobePins(
+          moves: moves,
+          at: (i) => switch (_scene()?.toScreen(clusters[i].center)) {
+            final at? => at - const Offset(half, half),
+            null => null,
+          },
           children: [
-            for (final c in _globeClustersFor(scene.radius))
-              if (scene.toScreen(c.center) case final at?)
-                Positioned(
-                  key: ValueKey('place-${c.key}'),
-                  left: at.dx - half,
-                  top: at.dy - half,
-                  width: half * 2,
-                  height: half * 2,
-                  child: Center(child: _placeMarker(c)),
-                ),
+            for (final c in clusters)
+              SizedBox.square(
+                key: ValueKey('place-${c.key}'),
+                dimension: half * 2,
+                child: Center(child: _placeMarker(c)),
+              ),
           ],
         );
       },
@@ -1364,28 +1372,20 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
   Widget _overlayBalloons(ColorScheme cs, MapPalette palette) {
     return IgnorePointer(
       child: AnimatedBuilder(
-        animation: Listenable.merge([_mode, _drag, _flight, _view]),
+        animation: _mode,
         builder: (context, _) {
           if (_inMap) return const SizedBox.shrink();
-          final scene = _scene();
-          if (scene == null) return const SizedBox.shrink();
           final me = _me, partner = _partner?.latLng;
-          final m = me == null ? null : scene.toScreen(me);
-          final p = partner == null ? null : scene.toScreen(partner);
-          return Stack(
+          final who = [?me, ?partner];
+          return GlobePins(
+            moves: Listenable.merge([_mode, _drag, _flight, _view]),
+            at: (i) => switch (_scene()?.toScreen(who[i])) {
+              final at? => at - const Offset(kBalloonWidth / 2, kBalloonDotY),
+              null => null,
+            },
             children: [
-              if (m != null)
-                Positioned(
-                  left: m.dx - kBalloonWidth / 2,
-                  top: m.dy - kBalloonDotY,
-                  child: _myBalloon(cs, palette),
-                ),
-              if (p != null)
-                Positioned(
-                  left: p.dx - kBalloonWidth / 2,
-                  top: p.dy - kBalloonDotY,
-                  child: _partnerBalloon(cs, palette),
-                ),
+              if (me != null) _myBalloon(cs, palette),
+              if (partner != null) _partnerBalloon(cs, palette),
             ],
           );
         },

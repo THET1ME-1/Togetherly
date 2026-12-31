@@ -85,6 +85,8 @@ dependencies:
   material3_expressive_loading_indicator: ^0.1.2 # M3 Expressive морфинг-лоадер (кнопка нового кода)
   material_new_shapes: ^1.0.0 # аутентичные формы M3 (RoundedPolygon.toPath → клипперы/бордеры)
   flutter_map: ^8.3.2
+  # Режет страны на треугольники для планеты; тот же пакет тянет flutter_map.
+  dart_earcut: ^1.2.0
   latlong2: ^0.10.1
   # Векторная подложка «Где мы» в цветах темы (стиль собирается из ColorScheme).
   # Бета 9.x — последняя ветка под flutter_map 8 без flutter_gpu.
