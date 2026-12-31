@@ -59,6 +59,19 @@ const Map<String, String> kGiftTitlesFr = {
   'ng_window': 'Mains sur la vitre',
   'ng_angels': 'Anges de neige',
   'ng_igloo': 'Igloo pour deux',
+  // Набор ярмарки (31.12.2026)
+  'rg_alarm': 'Réveil',
+  'rg_duck': 'Canard de bain',
+  'rg_suitcase': 'Deux valises',
+  'rg_sushi': 'Sushis pour deux',
+  'rg_buoy': 'Bouée de sauvetage',
+  'rg_can': 'Arrosoir et fleur',
+  'rg_musicbox': 'Boîte à musique',
+  'rg_boombox': 'Radiocassette',
+  'rg_tent': 'Tente',
+  'rg_guitar': 'Guitare',
+  'rg_scooter': 'Scooter',
+  'rg_lighthouse': 'Phare',
 };
 
 String actionHintFr(GiftAction action) => switch (action) {

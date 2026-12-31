@@ -59,6 +59,19 @@ const Map<String, String> kGiftTitlesZh = {
   'ng_window': '窗上的手印',
   'ng_angels': '雪天使',
   'ng_igloo': '双人冰屋',
+  // Набор ярмарки (31.12.2026)
+  'rg_alarm': '闹钟',
+  'rg_duck': '小黄鸭',
+  'rg_suitcase': '两只行李箱',
+  'rg_sushi': '双人寿司',
+  'rg_buoy': '救生圈',
+  'rg_can': '洒水壶和小花',
+  'rg_musicbox': '音乐盒',
+  'rg_boombox': '收录机',
+  'rg_tent': '帐篷',
+  'rg_guitar': '吉他',
+  'rg_scooter': '踏板摩托',
+  'rg_lighthouse': '灯塔',
 };
 
 String actionHintZh(GiftAction action) => switch (action) {
