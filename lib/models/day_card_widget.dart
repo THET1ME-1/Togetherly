@@ -105,8 +105,11 @@ class DayCard {
 Map<String, String> dayCardLookKeys(String group, {required DayCardTable table, required String backPath}) => {
       'daycard_${group}_table': table.keys,
       'daycard_${group}_back': backPath,
-      'daycard_latest_group': group,
     };
+
+/// Чью карту показывает виджет: пары, выбранной в приложении. Нажатие ведёт в
+/// гадание этой же пары, поэтому к другой виджет привязывать нельзя.
+const String kDayCardGroupKey = 'daycard_latest_group';
 
 Map<String, String> dayCardOpenKeys(String group, DayCard card, {required String cardPath}) => {
       'daycard_${group}_day': card.day,

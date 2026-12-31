@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:love_app/l10n/dict/home_widgets.dart';
 import 'package:love_app/l10n/uk/home_widgets.dart';
@@ -96,12 +96,33 @@ void main() {
         expect(provider, contains('read("$f")'), reason: f);
         expect(swift, contains('daycard_\\(g)_$f'), reason: f);
       }
-      expect(keys, contains('daycard_latest_group'));
-      expect(swift, contains('"daycard_latest_group"'));
-      expect(provider, contains('getOrBind(context, "daycard"'));
+      // Пара — выбранная в приложении, на обеих платформах: привязка к паре при
+      // установке держала виджет закрытым, пока человек открывал карту другой.
+      expect(keys, isNot(contains(kDayCardGroupKey)));
+      expect(swift, contains('"$kDayCardGroupKey"'));
+      expect(provider, contains('getString("$kDayCardGroupKey"'));
+      expect(provider, isNot(contains('getOrBind')));
       for (final f in ['daycard_tu_wow', 'daycard_tu_look']) {
         expect(provider + swift, contains(f));
       }
+    });
+    test('виджет идёт за парой, чью карту открыли, а не за фоновой синхронизацией', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final saved = <String, Object?>{};
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('home_widget'), (c) async {
+        final a = (c.arguments as Map?) ?? const {};
+        if (c.method == 'saveWidgetData') saved['${a['id']}'] = a['data'];
+        return c.method == 'getWidgetData' ? saved['${a['id']}'] : true;
+      });
+      DayCardWidgetService.retryAfter = const [Duration.zero];
+      final s = DayCardWidgetService.instance;
+      await s.onApi('ПАРА1', page, const {'ok': true});
+      expect(saved[kDayCardGroupKey], 'ПАРА1');
+      expect(saved['daycard_ПАРА1_day'], page['day']);
+      await s.onApi('ПАРА2', page, const {'ok': true});
+      expect(saved[kDayCardGroupKey], 'ПАРА2');
+      await s.sync('ПАРА1');
+      expect(saved[kDayCardGroupKey], 'ПАРА2', reason: 'синхронизация другой пары увела виджет');
     });
     test('числа раскладки одни на трёх сторонах', () {
       final dart = File('lib/models/day_card_widget.dart').readAsStringSync();

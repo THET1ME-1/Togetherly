@@ -38,13 +38,11 @@ open class DayCardWidgetProvider : HomeWidgetProvider() {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
     }
 
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        WidgetGroupHelper.clearBindings(context, "daycard", appWidgetIds)
-        super.onDeleted(context, appWidgetIds)
-    }
-
     private fun render(context: Context, manager: AppWidgetManager, id: Int, data: SharedPreferences) {
-        val g = WidgetGroupHelper.getOrBind(context, "daycard", id)
+        // Пара — выбранная в приложении, как на iPhone, а не та, что была при
+        // установке: нажатие открывает карту выбранной пары, и виджет чужой
+        // оставался закрытым навсегда (31.12.2026, «виджет не обновляется»).
+        val g = data.getString("daycard_latest_group", null).orEmpty()
         val (cellW, cellH) = WidgetSizing.cellDp(context, manager.getAppWidgetOptions(id))
         val square = this is DayCardWidget2x2Provider
         val wDp = cellW.takeIf { it > 0 } ?: if (square) 158 else 338

@@ -27,11 +27,13 @@ class DayCardWidgetService {
 
   static const androidProviders = {'4x2': 'DayCardWidget4x2Provider', '2x2': 'DayCardWidget2x2Provider'};
   static const iosKind = 'DayCardWidget';
+  @visibleForTesting
+  static List<Duration> retryAfter = const [Duration(seconds: 4), Duration(seconds: 20), Duration(minutes: 2), Duration.zero];
   static const _switch = MethodChannel('love_app/widget_switch');
 
   DayCardAssets _assets = DayCardAssets.builtin;
   bool _assetsRead = false;
-  String _lookSent = '';
+  String _lookSent = '', _shown = '';
 
   /// Перемена для превью в приложении.
   final ValueNotifier<int> changed = ValueNotifier(0);
@@ -46,13 +48,17 @@ class DayCardWidgetService {
       switch (op['op']) {
         case 'state':
           await _offer(available(answer));
-          if (available(answer)) await look(groupId, answer['pair'] is Map ? answer['pair'] as Map : const {});
+          if (!available(answer)) return;
+          await follow(groupId);
+          await look(groupId, answer['pair'] is Map ? answer['pair'] as Map : const {});
         case 'set':
           if (answer['ok'] == true) await look(groupId, answer);
         case 'day_open':
           // Без сети карта всё равно открыта: страница показала её человеку.
           final card = DayCard.fromPage(op);
-          if (card != null) await opened(groupId, card);
+          if (card == null) return;
+          await follow(groupId);
+          await opened(groupId, card);
       }
     } catch (e) {
       debugPrint('DayCardWidgetService: $e');
@@ -66,6 +72,16 @@ class DayCardWidgetService {
     try {
       await _switch.invokeMethod<bool>('enable', {'names': androidProviders.values.toList(), 'on': on});
     } catch (_) {}
+  }
+
+  /// Виджет показывает пару, выбранную в приложении. Синхронизация идёт и для
+  /// других пар (тихий пуш), поэтому выбирает не она, а смена пары и стол,
+  /// за который сел человек.
+  Future<void> follow(String groupId) async {
+    if (groupId.isEmpty || groupId == 'solo' || groupId == _shown) return;
+    _shown = groupId;
+    await _save({kDayCardGroupKey: groupId});
+    await wake();
   }
 
   /// Стол и рубашка пары.
@@ -85,9 +101,17 @@ class DayCardWidgetService {
   Future<void> opened(String groupId, DayCard card) async {
     if (groupId.isEmpty || groupId == 'solo') return;
     final lang = LocaleService.instance.language.code;
-    final path = await _file('card/$lang/${card.card}.webp');
-    await _save(dayCardOpenKeys(groupId, card, cardPath: path));
-    await wake();
+    // Без картинки виджет остался бы закрытым до завтра: пробуем ещё, пока
+    // карта сегодняшняя.
+    for (final wait in retryAfter) {
+      final path = await _file('card/$lang/${card.card}.webp');
+      if (path.isNotEmpty || wait == retryAfter.first) {
+        await _save(dayCardOpenKeys(groupId, card, cardPath: path));
+        await wake();
+      }
+      if (path.isNotEmpty || !card.isToday(DateTime.now())) return;
+      await Future<void>.delayed(wait);
+    }
   }
 
   /// После закрепления и при общей синхронизации: из последнего ответа сервера.
@@ -95,6 +119,7 @@ class DayCardWidgetService {
     if (force) _lookSent = '';
     final state = await FortuneService.instance.cached(groupId);
     if (!available(state)) return;
+    if (force || (await HomeWidget.getWidgetData<String>(kDayCardGroupKey) ?? '').isEmpty) await follow(groupId);
     await look(groupId, state?['pair'] is Map ? state!['pair'] as Map : const {});
     if (force) await wake();
   }

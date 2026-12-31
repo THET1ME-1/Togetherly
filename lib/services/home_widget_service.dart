@@ -3513,6 +3513,7 @@ class HomeWidgetService {
       // Текст общий: берём свежую запись из данных обоих участников, иначе
       // листик у второго остался бы с прошлым текстом.
       unawaited(_syncNoteFromCloud(activeGroupId));
+      unawaited(DayCardWidgetService.instance.follow(activeGroupId).catchError((Object _) {}));
 
       // ── Новый каталог: «Вместе» ──
       // Без этого виджет на рабочем столе не знает даже своей группы и стоит
