@@ -51,7 +51,25 @@ class _HomeBlockSlotState extends State<HomeBlockSlot> with AutomaticKeepAliveCl
       _asked = false;
       if (!mounted) return;
       final onScreen = !_parked();
-      if (onScreen != _onScreen) setState(() => _onScreen = onScreen);
+      if (onScreen == _onScreen) return;
+      setState(() => _onScreen = onScreen);
+      if (onScreen) _finishGrowing();
+    });
+  }
+
+  /// `AnimatedSize`, который застали за краем экрана, сам не дорастает: блок
+  /// оставался обрезанным снизу, пока не перезапустят приложение (владелец
+  /// 31.12.2026, плитка «Ваш 2026»). Новая раскладка продолжает анимацию.
+  void _finishGrowing() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      void visit(RenderObject node) {
+        if (node is RenderAnimatedSize) node.markNeedsLayout();
+        node.visitChildren(visit);
+      }
+
+      if (context.findRenderObject() case final root?) visit(root);
+      WidgetsBinding.instance.scheduleFrame();
     });
   }
 
