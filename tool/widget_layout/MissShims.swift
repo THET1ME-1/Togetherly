@@ -27,3 +27,8 @@ extension Store {
     /// «1» — да, всё остальное — нет: так же читает настоящий Store.
     func bool01(_ key: String) -> Bool { string(key) == "1" }
 }
+
+// Метка нажатия живёт в SharedStore.swift, стенду она не нужна.
+enum TapLink {
+    static func url(_ action: String) -> URL? { URL(string: "loveapp://" + action) }
+}
