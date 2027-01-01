@@ -11,6 +11,7 @@ import 'package:pocketbase/pocketbase.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'pocketbase_service.dart';
+import 'session_check.dart';
 
 /// Медиа-слой PocketBase (миграция Firebase→PB, Этап 6).
 ///
@@ -103,6 +104,16 @@ class PbMediaService {
         lastError = e;
         final code = e is ClientException ? e.statusCode : null;
         final answer = e is ClientException ? e.response : null;
+        // Вход мог умереть, хотя срок в токене не вышел: человек видел «не
+        // удалось загрузить» и пробовал по кругу (02.01.2027). Спрашиваем
+        // сервер: жив — повторяем с продлённым, мёртв — так и говорим.
+        if (looksLikeDeadSession(e)) {
+          final verdict = await SessionCheck.instance.ask(_pb);
+          if (verdict == SessionVerdict.dead) {
+            return const UploadOutcome.failed(UploadFailure.sessionExpired);
+          }
+          if (verdict == SessionVerdict.alive && attempt == 1) continue;
+        }
         if (attempt == 2 || !uploadWorthRetry(code, response: answer)) break;
         debugPrint('PbMedia.uploadBytes: попытка $attempt не прошла ($e) — повтор');
         await Future<void>.delayed(const Duration(seconds: 2));

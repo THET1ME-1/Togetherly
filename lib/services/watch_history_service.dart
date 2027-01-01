@@ -276,15 +276,20 @@ class WatchHistoryService {
       if (title.isNotEmpty) 'title': title,
       if (thumb.isNotEmpty) 'thumb': thumb,
     };
-    try {
+    Future<bool> edit() async {
       final found = await _pb.collection(_col).getList(
             page: 1,
             perPage: 1,
             filter: _pb.filter('group_id = {:g} && url = {:u}', {'g': groupId, 'u': url}),
           );
-      if (found.items.isNotEmpty) {
-        await _pb.collection(_col).update(found.items.first.id, body: body);
-      } else {
+      if (found.items.isEmpty) return false;
+      await _pb.collection(_col).update(found.items.first.id, body: body);
+      return true;
+    }
+
+    try {
+      if (await edit()) return true;
+      try {
         await _pb.collection(_col).create(body: {
           'seconds': 0,
           ...body,
@@ -292,6 +297,11 @@ class WatchHistoryService {
           'url': url,
           'added_by': PocketBaseService().userId ?? '',
         });
+      } on ClientException catch (e) {
+        // Ролик включили оба разом, и партнёр завёл строку между нашим поиском
+        // и записью (144 человека за двое суток на 02.01.2027): правим её.
+        if (e.statusCode != 400) rethrow;
+        return await edit();
       }
       return true;
     } catch (_) {

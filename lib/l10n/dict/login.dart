@@ -217,47 +217,49 @@ const Map<String, Map<String, String>> loginStrings = {
   },
   'connectionBlocked': {
     'ru':
-        'Соединение обрывается по пути. Чаще всего мешает провайдер: попробуйте мобильный интернет, другую сеть или VPN.',
+        'Соединение обрывается по пути. Чаще всего мешает провайдер: попробуйте мобильный интернет или другую сеть.',
     'en':
-        'The connection is being cut on the way. Usually it is the network provider: try mobile data, another network or a VPN.',
+        'The connection is being cut on the way. Usually it is the network provider: try mobile data or another network.',
     'pt':
-        'A conexão está sendo cortada no caminho. Normalmente é a operadora: tente dados móveis, outra rede ou uma VPN.',
+        'A conexão está sendo cortada no caminho. Normalmente é a operadora: tente dados móveis ou outra rede.',
     'it':
-        'La connessione viene interrotta per strada. Spesso è l’operatore: prova i dati mobili, un’altra rete o una VPN.',
+        'La connessione viene interrotta per strada. Spesso è l’operatore: prova i dati mobili o un’altra rete.',
     'es':
-        'La conexión se corta por el camino. Suele ser el operador: prueba con datos móviles, otra red o una VPN.',
+        'La conexión se corta por el camino. Suele ser el operador: prueba con datos móviles u otra red.',
     'fr':
-        'La connexion est coupée en route. C’est souvent l’opérateur : essaie les données mobiles, un autre réseau ou un VPN.',
+        'La connexion est coupée en route. C’est souvent l’opérateur : essaie les données mobiles ou un autre réseau.',
     'de':
-        'Die Verbindung wird unterwegs abgebrochen. Meistens liegt es am Anbieter: probiere mobile Daten, ein anderes Netz oder ein VPN.',
+        'Die Verbindung wird unterwegs abgebrochen. Meistens liegt es am Anbieter: probiere mobile Daten oder ein anderes Netz.',
   },
   // TOG-16: интернет у человека есть, а наш сервер в его сети закрыт. Решает
-  // проверка сети (ServerReach), текст выбирает networkFailureText.
-  'serverBlockedVpn': {
+  // проверка сети (ServerReach), текст выбирает networkFailureText. VPN не
+  // советуем: в отзыве из России (18.12.2026) человек включал его по этой
+  // подсказке, получал ту же ошибку и поставил единицу.
+  'serverBlocked': {
     'ru':
-        'Ваша сеть не пускает приложение к нашему серверу. Так делают некоторые провайдеры в Украине и США. Включите VPN или подключитесь к другой сети.',
+        'Ваша сеть не пускает приложение к нашему серверу. Попробуйте мобильный интернет или другой вайфай.',
     'en':
-        "Your network won't let the app reach our server. Some providers in Ukraine and the US do this. Turn on a VPN or switch to another network.",
+        "Your network won't let the app reach our server. Try mobile data or another Wi-Fi.",
     'pt':
-        'Sua rede não deixa o app chegar ao nosso servidor. Algumas operadoras na Ucrânia e nos EUA fazem isso. Ative uma VPN ou troque de rede.',
+        'Sua rede não deixa o app chegar ao nosso servidor. Tente dados móveis ou outro Wi-Fi.',
     'it':
-        'La tua rete non lascia arrivare l’app al nostro server. Succede con alcuni operatori in Ucraina e negli Stati Uniti. Attiva una VPN o cambia rete.',
+        'La tua rete non lascia arrivare l’app al nostro server. Prova i dati mobili o un altro Wi-Fi.',
     'es':
-        'Tu red no deja que la app llegue a nuestro servidor. Lo hacen algunos operadores de Ucrania y EE. UU. Activa una VPN o cambia de red.',
+        'Tu red no deja que la app llegue a nuestro servidor. Prueba con datos móviles u otro wifi.',
     'fr':
-        'Ton réseau empêche l’app de joindre notre serveur. Certains opérateurs en Ukraine et aux États-Unis le font. Active un VPN ou passe sur un autre réseau.',
+        'Ton réseau empêche l’app de joindre notre serveur. Essaie les données mobiles ou un autre Wi-Fi.',
     'de':
-        'Dein Netz lässt die App nicht zu unserem Server. Das machen manche Anbieter in der Ukraine und den USA. Schalte ein VPN ein oder wechsle das Netz.',
+        'Dein Netz lässt die App nicht zu unserem Server. Probiere mobile Daten oder ein anderes WLAN.',
   },
   // Плашка поверх экранов: та же мысль одной строкой.
   'serverBlockedChip': {
-    'ru': 'Сеть не пускает к серверу · включите VPN',
-    'en': 'Your network blocks our server · try a VPN',
-    'pt': 'Sua rede bloqueia nosso servidor · ative uma VPN',
-    'it': 'La tua rete blocca il server · attiva una VPN',
-    'es': 'Tu red bloquea el servidor · activa una VPN',
-    'fr': 'Ton réseau bloque le serveur · active un VPN',
-    'de': 'Dein Netz sperrt den Server · VPN einschalten',
+    'ru': 'Сеть не пускает к серверу · попробуйте другую',
+    'en': 'Your network blocks our server · try another',
+    'pt': 'Sua rede bloqueia nosso servidor · tente outra',
+    'it': 'La tua rete blocca il server · provane un’altra',
+    'es': 'Tu red bloquea el servidor · prueba otra',
+    'fr': 'Ton réseau bloque le serveur · essaie un autre',
+    'de': 'Dein Netz sperrt den Server · probiere ein anderes',
   },
   // VPN уже включён, и до сервера не достаёт именно он (обращение 811).
   'vpnBlocksServer': {

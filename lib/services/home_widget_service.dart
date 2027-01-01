@@ -1842,7 +1842,7 @@ class HomeWidgetService {
         timer.formattedStartDate,
       );
       // Дата старта в мс — нужна PetalTimerWidgetProvider для вычисления лепестков
-      await _saveClock('timer_$g', timer.startDate, timer.activePauses);
+      await _saveClock('timer_$g', timer.dialStart(DateTime.now()), timer.activePauses);
       // Флаг темы: 1 = романтическая (сердце/розовый), 0 = нейтральная (звезда/жёлтый)
       await HomeWidget.saveWidgetData<String>(
         'timer_${g}_is_romantic',

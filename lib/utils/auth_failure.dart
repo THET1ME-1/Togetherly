@@ -60,7 +60,7 @@ enum AuthFailure {
   /// Запрос не дошёл до сервера или ответа не дождались. Что сказать
   /// человеку, решает проверка сети: нет интернета или наш сервер закрыт в
   /// этой сети (`networkFailureText`, TOG-16). У сорванного шифрования
-  /// ([blockedConnection]) свой текст, он и так советует VPN.
+  /// ([blockedConnection]) свой текст.
   bool get isNetwork => this == noConnection || this == timeout;
 
   /// Разбирает исключение слоя данных.

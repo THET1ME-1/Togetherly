@@ -5426,7 +5426,7 @@ class _WidgetScreenState extends State<WidgetScreen>
           height: 200,
           child: PetalTimerDial(
             theme: _t,
-            startDate: timer.startDate,
+            startDate: timer.dialStart(DateTime.now()),
             isCountdown: timer.isCountdown,
             pauses: timer.activePauses,
           ),

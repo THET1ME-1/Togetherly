@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../models/counter_pause.dart';
 import '../services/locale_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/elapsed_parts.dart';
 import '../utils/readable_text.dart';
 
 /// Цвет цифры и подписи внутри лепестка.
@@ -300,28 +301,10 @@ class _PetalTimerDialState extends State<PetalTimerDial>
       return _zeroPetals();
     }
 
-    // Calendar-aware years / months / days
-    int years  = to.year  - from.year;
-    int months = to.month - from.month;
-    int days   = to.day   - from.day;
-
-    if (days < 0) {
-      months--;
-      // day 0 = last day of the month before `to`
-      days += DateTime(to.year, to.month, 0).day;
-    }
-    if (months < 0) {
-      years--;
-      months += 12;
-    }
-
-    // Sub-day components derived from total elapsed ms
-    // На паузе часы и минуты — нули: между датами бывает перевод часов, и
-    // замерший круг показывал бы «23 ч».
-    final diffMs = frozen != null ? 0 : to.difference(from).inMilliseconds;
-    final hI   = (diffMs ~/ 3600000) % 24;
-    final minI = (diffMs ~/ 60000)   % 60;
-    final sI   = (diffMs ~/ 1000)    % 60;
+    // Дни и часы — от одного начала, см. elapsedParts. На паузе час у обоих
+    // концов один, и часы сами выходят нулями.
+    final (:years, :months, :days, hours: hI, minutes: minI, seconds: sI) =
+        elapsedParts(from, to);
 
     return [
       _PetalData(

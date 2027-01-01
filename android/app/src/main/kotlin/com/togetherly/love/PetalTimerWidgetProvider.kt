@@ -2,7 +2,6 @@ package com.togetherly.love
 
 import android.app.AlarmManager
 import android.app.ActivityManager
-import java.util.Calendar
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -166,28 +165,10 @@ class PetalTimerWidgetProvider : HomeWidgetProvider() {
         val toMs   = if (countdown) startMs else nowMs
         if (toMs <= fromMs) return zeroPetals(labels)
 
-        val from = Calendar.getInstance().apply { timeInMillis = fromMs }
-        val to   = Calendar.getInstance().apply { timeInMillis = toMs }
-
-        var years  = to.get(Calendar.YEAR)         - from.get(Calendar.YEAR)
-        var months = to.get(Calendar.MONTH)        - from.get(Calendar.MONTH)
-        var days   = to.get(Calendar.DAY_OF_MONTH) - from.get(Calendar.DAY_OF_MONTH)
-
-        if (days < 0) {
-            months--
-            val tmp = (to.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
-            days += tmp.getActualMaximum(Calendar.DAY_OF_MONTH)
-        }
-        if (months < 0) {
-            years--
-            months += 12
-        }
-
-        // На паузе часы — нули: перевод часов между датами дал бы «23 ч».
-        val diffMs = if (frozenMs > 0L) 0L else toMs - fromMs
-        val hI  = (diffMs / 3_600_000L) % 24
-        val minI = (diffMs / 60_000L)    % 60
-        val sI   = (diffMs / 1_000L)     % 60
+        val (years, months, days, hours, minutes, seconds) = ElapsedParts.between(fromMs, toMs)
+        val hI   = hours.toLong()
+        val minI = minutes.toLong()
+        val sI   = seconds.toLong()
 
         return listOf(
             Petal(labels[0], years.toLong(),  100, years  + months / 12.0),

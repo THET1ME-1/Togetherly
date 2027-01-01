@@ -18,13 +18,13 @@ void main() {
     expect(AuthFailure.badCredentials.isNetwork, isFalse);
     expect(AuthFailure.emailTaken.isNetwork, isFalse);
     expect(AuthFailure.serverDown.isNetwork, isFalse);
-    // У сорванного шифрования свой текст, он уже советует VPN.
+    // У сорванного шифрования свой текст.
     expect(AuthFailure.blockedConnection.isNetwork, isFalse);
   });
 
-  test('сервер закрыт в сети — прямой совет про VPN', () {
+  test('сервер закрыт в сети — зовём в другую сеть', () {
     final text = networkFailureText(ServerReachState.blocked);
-    expect(text, contains('VPN'));
+    expect(text, contains('мобильный интернет'));
     expect(text.toLowerCase(), isNot(contains('email')));
     expect(text.toLowerCase(), isNot(contains('почт')));
   });
@@ -54,10 +54,15 @@ void main() {
     }
   });
 
-  test('совет про VPN есть на каждом языке', () {
+  // Отзыв из России 18.12.2026: «пишет, что нужно включить впн, включаю, ту же
+  // ошибку».
+  test('тексты есть на каждом языке, и ни один не зовёт включить VPN', () {
     for (final lang in AppLanguage.values) {
+      for (final key in ['serverBlocked', 'serverBlockedChip', 'connectionBlocked']) {
+        expect(trDict(key, lang.code), isNot(contains('VPN')), reason: '$key ${lang.code}');
+      }
       for (final key in [
-        'serverBlockedVpn',
+        'serverBlocked',
         'serverBlockedChip',
         'noInternet',
         'serverSlowRetry',
@@ -66,8 +71,6 @@ void main() {
         expect(text, isNotNull, reason: '$key для ${lang.code}');
         expect(text!.trim(), isNotEmpty, reason: '$key для ${lang.code}');
       }
-      expect(trDict('serverBlockedVpn', lang.code), contains('VPN'),
-          reason: lang.code);
     }
   });
 }

@@ -228,7 +228,7 @@ class _ExpandableTimerCardState extends State<ExpandableTimerCard> {
                           height: dialSize,
                           child: PetalTimerDial(
                             theme: _t,
-                            startDate: timers[index].startDate,
+                            startDate: timers[index].dialStart(DateTime.now()),
                             isCountdown: timers[index].isCountdown,
                             pauses: timers[index].activePauses,
                             onPetalTap: widget.onPetalTap,

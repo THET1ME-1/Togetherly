@@ -54,6 +54,19 @@ class TimerItem {
   CounterPauses get activePauses =>
       isSystem && !isCountdown ? pauses : CounterPauses.none;
 
+  /// Откуда считает круг таймера и его виджет.
+  ///
+  /// У счёта отношений время суток почти всегда случайное — минута, когда
+  /// человек завёл дату, — а «N дней вместе» везде меняется в полночь. Поэтому
+  /// круг идёт от начала того дня: иначе в годовщину он до вечера показывал бы
+  /// «11 месяцев 30 дней». В первый день — от настоящей минуты. У своих
+  /// таймеров и обратного отсчёта время выбрано человеком и остаётся.
+  DateTime dialStart(DateTime now) {
+    if (!isSystem || isCountdown) return startDate;
+    final day = DateTime(startDate.year, startDate.month, startDate.day);
+    return day == DateTime(now.year, now.month, now.day) ? startDate : day;
+  }
+
   int get daysElapsed {
     final now = DateTime.now();
     return timerShownDays(activePauses.countFrom(startDate, now), countdown: isCountdown, now: now);

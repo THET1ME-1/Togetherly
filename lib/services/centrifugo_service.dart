@@ -8,6 +8,7 @@ import 'package:pocketbase/pocketbase.dart';
 import 'pocketbase_service.dart';
 import 'publish_gate.dart';
 import 'reconnect_detector.dart';
+import 'session_check.dart';
 
 /// Транспорт realtime через Centrifugo (замена встроенного SSE PocketBase).
 ///
@@ -83,10 +84,8 @@ class CentrifugoService {
       }
       _sessionRefreshedAt = now;
       // Сессию держит authStore: если её удалось освежить, повторяем запрос.
-      await pb
-          .collection('users')
-          .authRefresh()
-          .timeout(const Duration(seconds: 8));
+      // Отвергнутый вход [SessionCheck] помнит и по кругу не переспрашивает.
+      if (await SessionCheck.instance.ask(pb) != SessionVerdict.alive) rethrow;
       res = await send();
     }
     final token = (res is Map ? res['token'] : null) as String?;
