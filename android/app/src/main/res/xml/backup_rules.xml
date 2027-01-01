@@ -15,5 +15,6 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
     <exclude domain="sharedpref" path="HomeWidgetPreferences.xml"/>
+    <exclude domain="sharedpref" path="WidgetTapKey.xml"/>
     <exclude domain="file" path="offline"/>
 </full-backup-content>

@@ -228,7 +228,7 @@ struct LockMissWidget: Widget {
                 // Тап открывает приложение и отправляет импульс — фонового
                 // исполнения у виджетов на iOS нет, обещать отправку без
                 // открытия нельзя (тот же путь, что у большого «Скучаю»).
-                .widgetURL(URL(string: "loveapp://miss"))
+                .widgetURL(TapLink.url("miss"))
                 .tgContainerBackground(Color.clear)
         }
         .configurationDisplayName("Скучаю · блокировка")

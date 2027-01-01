@@ -32,6 +32,15 @@ open class MoodTilesWidgetProvider : PlusWidgetProvider() {
             return
         }
 
+        // Чужая команда или виджет, нарисованный до обновления: только
+        // перерисовываем, следующее нажатие будет уже с меткой.
+        if (!TapKey.owns(context, intent)) {
+            val own = AppWidgetManager.getInstance(context)
+            val data = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
+            own.getAppWidgetIds(ComponentName(context, javaClass)).forEach { show(context, own, it, data) }
+            return
+        }
+
         val g = intent.getStringExtra(EXTRA_GROUP).orEmpty()
         val moodId = intent.getStringExtra(EXTRA_MOOD).orEmpty()
         if (moodId.isEmpty()) return
@@ -196,11 +205,11 @@ open class MoodTilesWidgetProvider : PlusWidgetProvider() {
         // Свой requestCode на каждую кнопку — иначе система переиспользует
         // один PendingIntent и все три кнопки шлют одно и то же настроение.
         widgetId * 10 + moodId.hashCode().and(7),
-        Intent(context, javaClass).apply {
+        TapKey.sign(context, Intent(context, javaClass).apply {
             action = ACTION_PICK
             putExtra(EXTRA_GROUP, group)
             putExtra(EXTRA_MOOD, moodId)
-        },
+        }),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 

@@ -15,11 +15,15 @@ import 'locale_service.dart';
 import 'centrifugo_service.dart';
 import 'chat/live_share_timer.dart';
 import 'location/pair_location_bridge.dart';
+import 'live_clear_queue.dart';
 import 'pb_data_service.dart';
 import 'pb_realtime_service.dart';
 import 'pocketbase_service.dart';
 
 const String _kSharingEnabledKey = 'live_location_sharing_enabled';
+
+/// Где делились в последний раз: по нему убираем точку после перезапуска.
+const String _kLastChannelKey = 'live_location_last_channel';
 
 /// Снимок позиции участника пары. Живёт в PocketBase (коллекция `live_location`,
 /// json `data` в канале пары) и НЕ удаляется на disconnect — поэтому последняя
@@ -72,6 +76,22 @@ class LiveLocationService with WidgetsBindingObserver {
 
   final PbDataService _data = PbDataService();
   final PbRealtimeService _rt = PbRealtimeService();
+
+  /// Просьбы убрать точку, которые сервер ещё не выполнил.
+  late final LiveClearQueue _clears = LiveClearQueue(_data.clearLivePoint);
+  Timer? _clearTimer;
+
+  /// Повтор, пока не уберём: сеть вернётся, а приложение может остаться открытым.
+  void _retryClears() {
+    _clearTimer?.cancel();
+    _clearTimer = Timer(const Duration(seconds: 30), () async {
+      if (!await _clears.flush(_uid) && _uid.isNotEmpty) _retryClears();
+    });
+  }
+
+  Future<void> _flushClears() async {
+    if (_uid.isNotEmpty && !await _clears.flush(_uid)) _retryClears();
+  }
 
   String get _uid => PocketBaseService().userId ?? '';
 
@@ -280,6 +300,8 @@ class LiveLocationService with WidgetsBindingObserver {
 
     // Сменился канал — гасим прежний стрим, точку прежнего канала оставляем.
     await _cancelStream();
+    await _clears.forget(channel, _uid);
+    await (await SharedPreferences.getInstance()).setString(_kLastChannelKey, channel);
     _activePairId = channel;
     _sleeping = false;
     _still.reset();
@@ -424,6 +446,7 @@ class LiveLocationService with WidgetsBindingObserver {
   /// Подхватывает шеринг на старте приложения / при привязке к группе, если
   /// пользователь его раньше включал. Безопасно вызывать многократно.
   Future<void> resumeIfEnabled(String pairId, {String partnerUid = ''}) async {
+    unawaited(_flushClears());
     if (!sharingEnabled.value) return;
     // Партнёр мог уйти, пока приложение было закрыто: пара распалась или
     // второе место ещё пустует. Тогда не просто не стартуем, а гасим то, что
@@ -445,6 +468,7 @@ class LiveLocationService with WidgetsBindingObserver {
   /// геопозиция спит, — будим: человек открыл приложение, нужна живая точка.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_flushClears());
     final channel = _activePairId;
     if (channel == null) return;
     final foreground = _appInForeground();
@@ -585,11 +609,19 @@ class LiveLocationService with WidgetsBindingObserver {
     _sleeping = false;
     _still.reset();
     myFix.value = null;
-    final pairId = _activePairId;
+    final active = _activePairId;
     _activePairId = null;
-    if (removePoint && pairId != null && _uid.isNotEmpty) {
-      // pairId здесь — канал пары (_activePairId).
-      await _data.clearLivePoint(pairId, _uid);
+    if (!removePoint || _uid.isEmpty) return;
+    // Показ мог не подняться после запуска (срок из чата вышел при закрытом
+    // приложении) — тогда убираем там, где делились в последний раз.
+    final prefs = await SharedPreferences.getInstance();
+    final channel = active ?? prefs.getString(_kLastChannelKey);
+    if (channel == null) return;
+    if (await _clears.add(channel, _uid)) {
+      await prefs.remove(_kLastChannelKey);
+    } else {
+      _watchLifecycle();
+      _retryClears();
     }
   }
 
@@ -645,6 +677,8 @@ class LiveLocationService with WidgetsBindingObserver {
             .watchLivePoint(channel, uid)
             .handleError((e) => debugPrint('live location point error: $e'))
             .listen((rec) {
+          // Точку убрали — прежняя из канала больше не показывается.
+          if (rec == null && fromDb != null) fromChannel = null;
           final v = rec?.data['data'];
           fromDb = v is Map ? LivePoint.fromMap(v) : null;
           emit();

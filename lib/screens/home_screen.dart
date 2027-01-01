@@ -27,6 +27,8 @@ import '../utils/photo_crop.dart';
 import '../utils/photo_orientation.dart';
 import '../utils/safe_pick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/widget_tap_key.dart';
+import '../services/widget_tap_key_store.dart';
 import '../models/counter_pause.dart';
 import '../models/love_prompt.dart';
 import '../models/memory.dart';
@@ -965,7 +967,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // Одно нажатие доходит сюда несколькими путями: без фильтра лист заметки
     // открывался по разу на каждый, и «назад» жали несколько раз (TOG-13).
     if (!_widgetTaps.admit(uri, DateTime.now())) return;
+    if (WidgetTapKey.acts(uri)) {
+      unawaited(_runOwnTap(uri));
+      return;
+    }
     _runWidgetAction(uri);
+  }
+
+  /// «Скучаю» и настроение — только от своего виджета: такую же ссылку может
+  /// открыть чужая страница, и тогда просто показываем приложение.
+  Future<void> _runOwnTap(Uri uri) async {
+    final key = await WidgetTapKeyStore.load();
+    if (mounted && key.allows(uri)) _runWidgetAction(uri);
   }
 
   void _runWidgetAction(Uri uri) {

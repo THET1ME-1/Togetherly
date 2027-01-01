@@ -42,6 +42,15 @@ open class MissWidgetProvider : PlusWidgetProvider() {
             return
         }
 
+        // Чужая команда или виджет, нарисованный до обновления: только
+        // перерисовываем, следующее нажатие будет уже с меткой.
+        if (!TapKey.owns(context, intent)) {
+            val own = AppWidgetManager.getInstance(context)
+            val data = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
+            own.getAppWidgetIds(ComponentName(context, javaClass)).forEach { show(context, own, it, data) }
+            return
+        }
+
         val g = intent.getStringExtra(EXTRA_GROUP).orEmpty()
         val prefs = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
         val prefix = if (g.isEmpty()) "" else "miss_${g}_"
@@ -137,10 +146,10 @@ open class MissWidgetProvider : PlusWidgetProvider() {
         val tapIntent = PendingIntent.getBroadcast(
             context,
             widgetId,
-            Intent(context, javaClass).apply {
+            TapKey.sign(context, Intent(context, javaClass).apply {
                 action = ACTION_TAP
                 putExtra(EXTRA_GROUP, g)
-            },
+            }),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 

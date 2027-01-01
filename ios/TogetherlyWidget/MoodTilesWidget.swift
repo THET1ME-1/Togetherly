@@ -181,7 +181,7 @@ private struct MoodTilesMediumView: View {
 
     private func pick(id: String, symbol: String, label: String) -> some View {
         let active = id == data.myId
-        return Link(destination: URL(string: "loveapp://mood?id=\(id)")!) {
+        return Link(destination: TapLink.url("mood?id=\(id)") ?? URL(string: "loveapp://mood")!) {
             HStack(spacing: 5) {
                 Text(symbol).font(.system(size: 14))
                 Text(label)

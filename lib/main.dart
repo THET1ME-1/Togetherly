@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/sentry_config.dart';
 import 'debug/frame_log.dart';
+import 'services/widget_tap_key_store.dart';
 import 'services/crash_noise.dart';
 import 'services/network/server_route.dart';
 import 'services/stale_pointer_sweeper.dart';
@@ -290,6 +291,7 @@ void main() async {
   // приложение пишут в разные контейнеры. На Android метод — no-op, поэтому
   // выставляем безусловно и максимально рано, до первой синхронизации виджетов.
   await HomeWidget.setAppGroupId('group.com.togetherly.love');
+  unawaited(WidgetTapKeyStore.load());
 
   // Принудительно используем системный Android Photo Picker (ACTION_PICK_IMAGES)
   // вместо legacy ACTION_GET_CONTENT, который на MIUI открывает файловый

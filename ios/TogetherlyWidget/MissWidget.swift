@@ -230,7 +230,7 @@ struct MissWidgetView: View {
                 MissMediumView(data: data, t: t)
             }
         }
-        .widgetURL(URL(string: "loveapp://miss"))
+        .widgetURL(TapLink.url("miss"))
     }
 }
 

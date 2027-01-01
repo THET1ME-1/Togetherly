@@ -19,6 +19,19 @@ enum AppGroup {
     static var defaults: UserDefaults? { UserDefaults(suiteName: id) }
 }
 
+// MARK: - Ссылки, которые сами делают дело
+
+/// «Скучаю» и отметка настроения уходят ссылкой, а открыть `loveapp://` может
+/// любая страница. Метка из общей папки доказывает приложению, что нажали
+/// именно виджет (`lib/models/widget_tap_key.dart`).
+enum TapLink {
+    static func url(_ action: String) -> URL? {
+        let key = AppGroup.defaults?.string(forKey: "tap_key") ?? ""
+        let join = action.contains("?") ? "&" : "?"
+        return URL(string: "loveapp://" + action + (key.isEmpty ? "" : join + "k=" + key))
+    }
+}
+
 // MARK: - Чтение значений из App Group
 
 /// Тонкая обёртка над UserDefaults общей группы: единый доступ к ключам,
