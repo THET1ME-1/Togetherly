@@ -1143,13 +1143,19 @@ class _LiveMapScreenState extends State<LiveMapScreen> with TickerProviderStateM
                     Marker(
                       key: ValueKey('point-${p.id}'),
                       point: p.at,
-                      width: 44,
-                      height: PointPin.heightFor(44),
+                      // Маленькую булавку нажимать так же легко, как обычную.
+                      width: kPointPinSize * math.max(1, p.pinScale),
+                      height: PointPin.heightFor(kPointPinSize * math.max(1, p.pinScale)),
                       // Остриё капли — в самой точке.
                       alignment: Alignment.topCenter,
                       child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () => _openPoint(edit: p),
-                        child: Semantics(button: true, label: p.name, child: pairPointPin(p, cs)),
+                        child: Semantics(
+                          button: true,
+                          label: p.name,
+                          child: Align(alignment: Alignment.bottomCenter, child: pairPointPin(p, cs)),
+                        ),
                       ),
                     ),
                 ],

@@ -30,6 +30,7 @@ const Map<String, String> wherePlacesZh = {
   'wp.iAmHere': '我在这里',
   'wp.moveMap': '移动地图——点保持在中心',
   'wp.zone': '范围大小',
+  'wp.pinSize': '图标大小',
   'wp.meters': '{n} 米',
   'wp.whose': '谁的到达',
   'wp.both': '两人',

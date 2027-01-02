@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
@@ -13,6 +14,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../dict_strings.dart' show trKey;
 import '../l10n/point_push_text.dart';
+import '../models/pair_places.dart' show mapMetersPerPx;
 import '../models/pair_point.dart';
 import '../services/locale_service.dart';
 import '../services/map/map_tiles.dart';
@@ -96,16 +98,25 @@ class PointFormScreen extends StatefulWidget {
   State<PointFormScreen> createState() => _PointFormScreenState();
 }
 
-class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProviderStateMixin {
+class _PointFormScreenState extends State<PointFormScreen> with TickerProviderStateMixin {
   static const _fallback = LatLng(47.0105, 28.8638);
-  static const double _pinSize = 48;
+  static const double _startZoom = 16, _maxZoom = 18;
+
+  /// Область касания ручки на краю круга.
+  static const double _gripTouch = 48;
+
+  double get _pinSize => kPointPinSize * _pinScale;
 
   final _map = MapController();
   final _search = TextEditingController();
   final _name = TextEditingController();
   late LatLng _center = widget.edit?.at ?? widget.start ?? _fallback;
   late String _icon = widget.edit?.icon ?? kPointPresets.first.icon;
-  late double _radius = widget.edit?.radius ?? 200;
+
+  /// Пока тянут — как есть, чтобы круг шёл за пальцем; наружу — [_zone].
+  late double _radius = (widget.edit?.radius ?? 200).clamp(kPointRadiusMin, kPointRadiusMax);
+  double get _zone => pointRadiusSnap(_radius);
+  late double _pinScale = widget.edit?.pinScale ?? 1;
   late String _who = widget.edit?.who ?? 'both';
   late bool _arrive = widget.edit?.arrive ?? true;
   late bool _leave = widget.edit?.leave ?? false;
@@ -123,6 +134,18 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
   double _saveH = 0;
   Size _size = Size.zero;
   double _topH = 0;
+
+  // ── Размер круга ────────────────────────────────────────────────────────
+  /// Масштаб карты: по нему ручка стоит на краю круга.
+  late final ValueNotifier<double> _zoom = ValueNotifier(_openZoom(_center));
+
+  /// Плавный сдвиг масштаба, когда круг отпустили.
+  late final AnimationController _zoomMove =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 420))..addListener(_onZoomMove);
+  double _zoomFrom = 0, _zoomTo = 0;
+
+  /// На сколько палец промахнулся мимо края, когда взялся за ручку.
+  double? _gripOff;
 
   /// Клавиатура: панель и «Сохранить» встают над ней.
   double _kb = 0;
@@ -143,6 +166,8 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
     _search.dispose();
     _name.dispose();
     _fold.dispose();
+    _zoomMove.dispose();
+    _zoom.dispose();
     super.dispose();
   }
 
@@ -165,7 +190,80 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
     } catch (_) {}
   }
 
+  /// Радиус круга на экране при масштабе [zoom].
+  double _zonePx(double zoom) => _radius / mapMetersPerPx(zoom, _center.latitude);
+
+  /// Масштаб, при котором круг на экране займёт [px] точек от середины.
+  double _zoomForPx(double px, LatLng at) =>
+      (math.log(mapMetersPerPx(0, at.latitude) * px / _radius) / math.ln2).clamp(1.0, _maxZoom);
+
+  /// Масштаб, с которого открываем место: обычный, а большую зону — целиком.
+  double _openZoom(LatLng at) => math.min(_startZoom, _zoomForPx(120, at));
+
+  /// Дальше этого от середины край круга уходит с видимой карты.
+  double get _zoneMaxPx {
+    final panelTop = _size.height - _kb - _saveH - _panelVisible;
+    return math.max(40.0, math.min(_size.width / 2 - 40, (panelTop - _topH) / 2 - 8));
+  }
+
+  void _zoomNow(double zoom) {
+    if (!_mapReady || _size.isEmpty) return;
+    try {
+      _map.move(_center, zoom, offset: Offset(0, _pinY - _size.height / 2));
+    } catch (_) {}
+  }
+
+  void _onZoomMove() =>
+      _zoomNow(_zoomFrom + (_zoomTo - _zoomFrom) * Curves.easeInOutCubic.transform(_zoomMove.value));
+
+  /// Ползунок: карта отъезжает и подъезжает сама, круг всё время виден.
+  void _followZone() {
+    _zoomMove.stop();
+    final px = _zonePx(_zoom.value), max = _zoneMaxPx;
+    final double fit = px.clamp(math.min(36.0, max), max);
+    if (fit != px) _zoomNow(_zoomForPx(fit, _center));
+  }
+
+  void _setRadius(double meters) {
+    final before = _zone;
+    setState(() => _radius = meters.clamp(kPointRadiusMin, kPointRadiusMax));
+    if (_zone != before) HapticFeedback.selectionClick();
+  }
+
+  void _gripStart(DragStartDetails d) {
+    _zoomMove.stop();
+    _gripOff = d.globalPosition.dx - _size.width / 2 - _zonePx(_zoom.value);
+  }
+
+  void _gripUpdate(DragUpdateDetails d) {
+    final off = _gripOff;
+    if (off == null) return;
+    final px = (d.globalPosition.dx - _size.width / 2 - off).clamp(0.0, _size.width / 2 - 20);
+    _setRadius(px * mapMetersPerPx(_zoom.value, _center.latitude));
+  }
+
+  /// Отпустили ручку: круг встаёт на ровное число, а если он у края экрана
+  /// или совсем мал, карта меняет масштаб — тянуть можно дальше.
+  void _gripEnd() {
+    if (_gripOff == null) return;
+    setState(() {
+      _gripOff = null;
+      _radius = _zone;
+    });
+    final px = _zonePx(_zoom.value), max = _zoneMaxPx;
+    if (px <= max * .8 && px >= math.min(44, max * .5)) return;
+    _zoomFrom = _zoom.value;
+    _zoomTo = _zoomForPx(max * .55, _center);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _zoomNow(_zoomTo);
+    } else {
+      _zoomMove.forward(from: 0);
+    }
+  }
+
   void _onCamera(MapCamera cam, bool gesture) {
+    _zoom.value = cam.zoom;
+    if (gesture) _zoomMove.stop();
     if (!gesture || _size.isEmpty) return;
     setState(() => _center = cam.screenOffsetToLatLng(Offset(_size.width / 2, _pinY)));
   }
@@ -187,7 +285,7 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
     setState(() => _center = p);
     if (!_mapReady) return;
     try {
-      _map.move(p, math.max(_map.camera.zoom, 16), offset: Offset(0, _pinY - _size.height / 2));
+      _map.move(p, math.max(_map.camera.zoom, _openZoom(p)), offset: Offset(0, _pinY - _size.height / 2));
     } catch (_) {}
   }
 
@@ -313,7 +411,8 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
       icon: _icon,
       lat: _center.latitude,
       lng: _center.longitude,
-      radius: _radius,
+      radius: _zone,
+      pinScale: _pinScale,
       who: _who,
       arrive: _arrive,
       leave: _leave,
@@ -357,13 +456,15 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
             Positioned.fill(child: _mapLayer(cs)),
             // Капля и «Я здесь» ездят вместе с панелью.
             AnimatedBuilder(
-              animation: _fold,
+              animation: Listenable.merge([_fold, _zoom]),
               builder: (_, _) => Stack(children: [
+                _grip(cs),
                 Positioned(
                   left: _size.width / 2 - _pinSize / 2,
                   top: _pinY - PointPin.heightFor(_pinSize),
                   child: IgnorePointer(
-                    child: PointPin(icon: pointGlyph(_icon), color: pointTone(_icon, cs), ring: Colors.white),
+                    child: PointPin(
+                        icon: pointGlyph(_icon), color: pointTone(_icon, cs), ring: Colors.white, size: _pinSize),
                   ),
                 ),
                 Positioned(
@@ -432,11 +533,68 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
     );
   }
 
+  /// Ручка на правом краю круга: тянешь — круг растёт и сжимается. Под ней —
+  /// сколько метров.
+  Widget _grip(ColorScheme cs) {
+    final tone = pointTone(_icon, cs);
+    const w = 88.0;
+    return Positioned(
+      left: _size.width / 2 + _zonePx(_zoom.value) - w / 2,
+      top: _pinY - _gripTouch / 2,
+      width: w,
+      // Экранному диктору тот же размер даёт ползунок в панели.
+      child: ExcludeSemantics(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          GestureDetector(
+            key: const ValueKey('point-zone-grip'),
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onHorizontalDragStart: _gripStart,
+            onHorizontalDragUpdate: _gripUpdate,
+            onHorizontalDragEnd: (_) => _gripEnd(),
+            onHorizontalDragCancel: _gripEnd,
+            child: SizedBox.square(
+              dimension: _gripTouch,
+              child: Center(
+                child: AnimatedScale(
+                  scale: _gripOff == null ? 1 : 1.2,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: tone, width: 3),
+                    ),
+                    child: Icon(Icons.swap_horiz_rounded, size: 18, color: tone),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IgnorePointer(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: cs.inverseSurface, borderRadius: BorderRadius.circular(10)),
+              child: Text(_metersText,
+                  maxLines: 1, style: AppFonts.onest(size: 12.5, weight: 600, color: cs.onInverseSurface)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  String get _metersText => trKey('wp.meters').replaceAll('{n}', '${_zone.round()}');
+
   Widget _mapLayer(ColorScheme cs) => FlutterMap(
         mapController: _map,
         options: MapOptions(
           initialCenter: _center,
-          initialZoom: 16,
+          initialZoom: _zoom.value,
+          maxZoom: _maxZoom,
           backgroundColor: MapTiles.paletteOf(widget.theme).land,
           interactionOptions: const InteractionOptions(
             flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -667,6 +825,27 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
           ]),
         );
 
+    // Размер: подпись и число строкой, ползунок под ними во всю ширину.
+    Widget sizeRow(IconData icon, String title, String value, Widget slider) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(icon, color: cs.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(child: FitText(title, style: text, minScale: .8)),
+              const SizedBox(width: 8),
+              Text(value, style: text.copyWith(color: cs.primary)),
+            ]),
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                padding: EdgeInsets.zero,
+                thumbShape: const RoundSliderThumbShape(elevation: 0, pressedElevation: 0),
+              ),
+              child: SizedBox(height: 44, child: slider),
+            ),
+          ]),
+        );
+
     // Подпись и переключатель меряются шрифтом телефона: влезают рядом —
     // рядом; нет — переключатель под подписью во всю ширину.
     Widget choiceRow<T>(IconData icon, String title, List<(T, String)> items, T value, ValueChanged<T> onPick,
@@ -718,13 +897,38 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
         padding: const EdgeInsets.symmetric(vertical: 4),
         decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
         child: Column(children: [
-          choiceRow<double>(
+          sizeRow(
             Icons.radar_rounded,
             trKey('wp.zone'),
-            [for (final r in kPointRadii) (r, trKey('wp.meters').replaceAll('{n}', '${r.round()}'))],
-            _radius,
-            (v) => setState(() => _radius = v),
-            'point-radius',
+            _metersText,
+            Slider(
+              key: const ValueKey('point-radius'),
+              value: pointRadiusToSlider(_radius),
+              semanticFormatterCallback: (_) => _metersText,
+              onChanged: (t) {
+                _setRadius(pointRadiusFromSlider(t));
+                _followZone();
+              },
+              onChangeEnd: (_) => setState(() => _radius = _zone),
+            ),
+          ),
+          sizeRow(
+            pointGlyph(_icon),
+            trKey('wp.pinSize'),
+            '${(_pinScale * 100).round()}%',
+            Slider(
+              key: const ValueKey('point-pin-size'),
+              value: _pinScale,
+              min: kPointPinMin,
+              max: kPointPinMax,
+              semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+              onChanged: (v) {
+                final next = (v / kPointPinStep).round() / 10;
+                if (next == _pinScale) return;
+                HapticFeedback.selectionClick();
+                setState(() => _pinScale = next);
+              },
+            ),
           ),
           choiceRow<String>(
             Icons.group_rounded,
@@ -760,7 +964,9 @@ class _PointFormScreenState extends State<PointFormScreen> with SingleTickerProv
     ]);
 
     // Панель не выше экрана без верхней строки: что не влезло — листается.
-    final maxH = math.max(160.0, _size.height - _kb - _saveH - _topH - 96);
+    // Больше трети остаётся карте: размер круга и значка выбирают глазами.
+    final free = _size.height - _kb - _saveH - _topH;
+    final maxH = math.max(160.0, free - math.max(96.0, free * .36));
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onVerticalDragUpdate: _onFoldDrag,

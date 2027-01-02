@@ -1863,6 +1863,8 @@ class PbDataService {
       'lat': point['lat'] ?? 0,
       'lng': point['lng'] ?? 0,
       'radius': point['radius'] ?? 200,
+      // Точка из очереди прежней сборки размера не несёт — чужой не затираем.
+      'pin_scale': ?point['pin_scale'],
       'who': point['who'] ?? 'both',
       'notify_arrive': point['notify_arrive'] ?? true,
       'notify_leave': point['notify_leave'] ?? false,

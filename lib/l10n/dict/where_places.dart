@@ -33,6 +33,7 @@ const Map<String, Map<String, String>> wherePlacesStrings = {
   'wp.iAmHere': {'ru': 'Я здесь', 'en': 'I’m here', 'pt': 'Estou aqui', 'it': 'Sono qui', 'es': 'Estoy aquí', 'fr': 'Je suis ici', 'de': 'Ich bin hier'},
   'wp.moveMap': {'ru': 'Двигай карту — точка в центре', 'en': 'Move the map — the point stays centred', 'pt': 'Mova o mapa — o ponto fica no centro', 'it': 'Muovi la mappa — il punto è al centro', 'es': 'Mueve el mapa — el punto queda en el centro', 'fr': 'Déplace la carte — le point reste au centre', 'de': 'Karte verschieben — der Punkt bleibt in der Mitte'},
   'wp.zone': {'ru': 'Размер зоны', 'en': 'Zone size', 'pt': 'Tamanho da zona', 'it': 'Ampiezza zona', 'es': 'Tamaño de la zona', 'fr': 'Taille de la zone', 'de': 'Zonengröße'},
+  'wp.pinSize': {'ru': 'Размер значка', 'en': 'Pin size', 'pt': 'Tamanho do ícone', 'it': 'Dimensione icona', 'es': 'Tamaño del icono', 'fr': 'Taille de l’icône', 'de': 'Symbolgröße'},
   'wp.meters': {'ru': '{n} м', 'en': '{n} m', 'pt': '{n} m', 'it': '{n} m', 'es': '{n} m', 'fr': '{n} m', 'de': '{n} m'},
   'wp.whose': {'ru': 'Чей приход', 'en': 'Whose arrival', 'pt': 'Chegada de quem', 'it': 'Di chi l’arrivo', 'es': 'Llegada de quién', 'fr': 'Arrivée de qui', 'de': 'Wessen Ankunft'},
   'wp.both': {'ru': 'Оба', 'en': 'Both', 'pt': 'Os dois', 'it': 'Entrambi', 'es': 'Los dos', 'fr': 'Les deux', 'de': 'Beide'},

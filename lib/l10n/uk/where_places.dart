@@ -30,6 +30,7 @@ const Map<String, String> wherePlacesUk = {
   'wp.iAmHere': 'Я тут',
   'wp.moveMap': 'Рухай карту — точка в центрі',
   'wp.zone': 'Розмір зони',
+  'wp.pinSize': 'Розмір значка',
   'wp.meters': '{n} м',
   'wp.whose': 'Чий прихід',
   'wp.both': 'Обидва',

@@ -137,6 +137,9 @@ class _ZonePainter extends CustomPainter {
       old.camera != camera || old.zones != zones || old.fill != fill || old.stroke != stroke;
 }
 
-/// Булавка точки пары с её цветом.
-Widget pairPointPin(PairPoint p, ColorScheme cs, {double size = 44}) =>
-    PointPin(icon: pointGlyph(p.icon), color: pointTone(p.icon, cs), ring: Colors.white, size: size);
+/// Обычная ширина булавки точки; свой размер — умножить на [PairPoint.pinScale].
+const double kPointPinSize = 44;
+
+/// Булавка точки пары с её цветом и размером.
+Widget pairPointPin(PairPoint p, ColorScheme cs) => PointPin(
+    icon: pointGlyph(p.icon), color: pointTone(p.icon, cs), ring: Colors.white, size: kPointPinSize * p.pinScale);

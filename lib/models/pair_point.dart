@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' show Distance, LatLng, LengthUnit;
 import 'package:pocketbase/pocketbase.dart';
@@ -16,6 +18,7 @@ class PairPoint {
     required this.lat,
     required this.lng,
     this.radius = 200,
+    this.pinScale = 1,
     this.who = 'both',
     this.arrive = true,
     this.leave = false,
@@ -31,8 +34,11 @@ class PairPoint {
   final double lat;
   final double lng;
 
-  /// Зона, м: 100, 200 или 400.
+  /// Зона, м: от [kPointRadiusMin] до [kPointRadiusMax].
   final double radius;
+
+  /// Во сколько раз булавка на карте больше обычной, общая для пары.
+  final double pinScale;
 
   /// Чей приход считать: `both` или uid одного из пары.
   final String who;
@@ -52,6 +58,8 @@ class PairPoint {
     final d = r.data;
     final icon = '${d['icon'] ?? ''}'.trim();
     final radius = _num(d['radius'], 0);
+    // Точки до этого поля несут 0 или пусто — обычный размер.
+    final pin = _num(d['pin_scale'], 0);
     return PairPoint(
       id: r.id,
       groupId: '${d['group_id'] ?? ''}',
@@ -61,6 +69,7 @@ class PairPoint {
       lat: _num(d['lat'], 0),
       lng: _num(d['lng'], 0),
       radius: radius > 0 ? radius : 200,
+      pinScale: pin > 0 ? pin.clamp(kPointPinMin, kPointPinMax) : 1,
       who: '${d['who'] ?? ''}'.isEmpty ? 'both' : '${d['who']}',
       arrive: d['notify_arrive'] != false,
       leave: d['notify_leave'] == true,
@@ -76,6 +85,7 @@ class PairPoint {
         'lat': lat,
         'lng': lng,
         'radius': radius,
+        'pin_scale': pinScale,
         'who': who,
         'notify_arrive': arrive,
         'notify_leave': leave,
@@ -87,6 +97,7 @@ class PairPoint {
     double? lat,
     double? lng,
     double? radius,
+    double? pinScale,
     String? who,
     bool? arrive,
     bool? leave,
@@ -100,6 +111,7 @@ class PairPoint {
         lat: lat ?? this.lat,
         lng: lng ?? this.lng,
         radius: radius ?? this.radius,
+        pinScale: pinScale ?? this.pinScale,
         who: who ?? this.who,
         arrive: arrive ?? this.arrive,
         leave: leave ?? this.leave,
@@ -121,8 +133,30 @@ const List<PointPreset> kPointPresets = [
   PointPreset('fitness_center', 'wp.ptGym', Icons.fitness_center_rounded),
 ];
 
-/// Зоны на выбор, м.
-const List<double> kPointRadii = [100, 200, 400];
+/// Пределы зоны, м — те же, что держит сервер (`place_arrivals.py`).
+const double kPointRadiusMin = 50;
+const double kPointRadiusMax = 1000;
+
+/// Пределы размера булавки и шаг ползунка.
+const double kPointPinMin = .6;
+const double kPointPinMax = 1.8;
+const double kPointPinStep = .1;
+
+/// Зона ровным числом: до 200 м через 10, до 500 через 25, дальше через 50.
+double pointRadiusSnap(double meters) {
+  final m = meters.clamp(kPointRadiusMin, kPointRadiusMax);
+  final step = m < 200 ? 10 : (m < 500 ? 25 : 50);
+  return ((m / step).round() * step).toDouble();
+}
+
+/// Ползунок зоны 0…1: равный сдвиг меняет зону в одинаковое число раз,
+/// поэтому маленькие зоны выбираются так же точно, как большие.
+double pointRadiusToSlider(double meters) =>
+    math.log(meters.clamp(kPointRadiusMin, kPointRadiusMax) / kPointRadiusMin) /
+    math.log(kPointRadiusMax / kPointRadiusMin);
+
+double pointRadiusFromSlider(double t) =>
+    kPointRadiusMin * math.pow(kPointRadiusMax / kPointRadiusMin, t.clamp(0.0, 1.0));
 
 /// Значок точки по имени: готовые — свои, остальное — булавка.
 IconData pointGlyph(String icon) {

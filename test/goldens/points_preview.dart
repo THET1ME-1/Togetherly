@@ -42,7 +42,8 @@ const _points = [
   PairPoint(id: 'p1', groupId: 'g', authorUid: 'a', name: 'Дом', icon: 'home', lat: 47.0105, lng: 28.8638),
   PairPoint(id: 'p2', groupId: 'g', authorUid: 'a', name: 'Работа', icon: 'work', lat: 47.0260, lng: 28.8350,
       radius: 100, who: 'p1', leave: true),
-  PairPoint(id: 'p3', groupId: 'g', authorUid: 'a', name: 'Учёба', icon: 'school', lat: 47.0050, lng: 28.8450),
+  PairPoint(id: 'p3', groupId: 'g', authorUid: 'a', name: 'Учёба', icon: 'school', lat: 47.0050, lng: 28.8450,
+      pinScale: 1.8),
 ];
 
 void main() {

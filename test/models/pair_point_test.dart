@@ -38,6 +38,26 @@ void main() {
     expect(p.contains(const LatLng(47.0125, 28.8638)), isFalse); // ~220 м
   });
 
+  test('размер значка: туда и обратно, у прежних точек обычный, за пределы не выходит', () {
+    PairPoint of(Object? v) => PairPoint.fromPb(rec({'name': 'Дом', 'lat': 1, 'lng': 2, 'pin_scale': v}));
+    expect(of(1.4).pinScale, 1.4);
+    expect(of(1.4).toMap(groupId: 'g')['pin_scale'], 1.4);
+    expect(of(null).pinScale, 1);
+    expect(of(0).pinScale, 1);
+    expect(of(50).pinScale, kPointPinMax);
+  });
+
+  test('зона: ровные числа, ползунок обратим, прежние размеры не сбиваются', () {
+    for (final m in [50.0, 100.0, 200.0, 400.0, 1000.0]) {
+      expect(pointRadiusSnap(m), m);
+      expect(pointRadiusFromSlider(pointRadiusToSlider(m)), closeTo(m, 1e-6));
+    }
+    expect(pointRadiusSnap(123), 120);
+    expect(pointRadiusSnap(333), 325);
+    expect(pointRadiusSnap(5), 50);
+    expect(pointRadiusSnap(5000), 1000);
+  });
+
   test('готовые названия — дом, работа, учёба, спортзал', () {
     expect(kPointPresets.map((e) => e.icon), ['home', 'work', 'school', 'fitness_center']);
   });
