@@ -69,6 +69,8 @@ import '../services/app_time_service.dart';
 import '../services/push_arrivals.dart';
 import '../widgets/auth/login_nudge.dart';
 import '../widgets/auth/partner_reset_sheet.dart';
+import '../widgets/auth/sign_in_again_sheet.dart';
+import 'welcome_screen.dart';
 import '../widgets/rank/new_rank_dialog.dart';
 import '../widgets/rank/oldtimer_dialog.dart';
 import '../widgets/mascot/pixel_mascot_view.dart';
@@ -91,6 +93,7 @@ import '../services/push_background_service.dart';
 import '../services/widget_background_refresh_service.dart';
 import '../services/background_reliability_service.dart';
 import '../services/pb_auth_service.dart';
+import '../services/session_check.dart';
 import '../services/presence_service.dart';
 import '../services/tu_wear_service.dart';
 import '../services/zone_share.dart';
@@ -597,6 +600,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         .of('pair_reset')
         .listen((_) => _checkPartnerReset());
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkPartnerReset());
+    SessionCheck.instance.dead.addListener(_askSignInAgain);
     WidgetsBinding.instance.addPostFrameCallback((_) => LaunchCalm.instance.homeShown());
     unawaited(LaunchMeter.report(() => mounted ? _pairData.pairId : ''));
 
@@ -885,6 +889,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    SessionCheck.instance.dead.removeListener(_askSignInAgain);
     AppTimeService.instance.seconds.removeListener(_onAppTimeChanged);
     HomeWidgetService.instance.lockScreenMoodVersion
         .removeListener(_onLockScreenMoodToggled);
@@ -2008,6 +2013,27 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _checkPartnerReset() {
     if (!mounted || !_pairData.isPaired) return;
     unawaited(maybeShowPartnerReset(context));
+  }
+
+  /// Пароль сменили, и вход этого телефона больше не действует.
+  Future<void> _askSignInAgain() async {
+    if (!mounted || SessionCheck.instance.dead.value == null) return;
+    final outcome = await maybeAskSignInAgain(context);
+    if (outcome != SignInAgainOutcome.other || !mounted) return;
+    final userData = widget.userData;
+    // Уходим с главной раньше выхода, как при выходе из профиля.
+    unawaited(Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => WelcomeScreen(userData: userData),
+        settings: const RouteSettings(name: '/welcome'),
+      ),
+      (_) => false,
+    ));
+    try {
+      await userData.logout();
+    } catch (e) {
+      debugPrint('Home: выход после смены пароля: $e');
+    }
   }
 
   void _onUserChanged() {

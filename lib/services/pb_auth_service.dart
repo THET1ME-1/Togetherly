@@ -49,6 +49,9 @@ class PbAuthService {
 
   bool get isLoggedIn => _svc.isLoggedIn;
 
+  /// Токен входа этого телефона.
+  String get sessionToken => _pb.authStore.token;
+
   /// Регистрация по email/паролю. Создаёт запись в `users`, входит, проставляет
   /// `firebase_uid`. Возвращает запись профиля или null.
   Future<RecordModel?> signUpWithEmail({

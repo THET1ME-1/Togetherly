@@ -39,6 +39,7 @@ void main() {
       expect(await check.ask(pb), SessionVerdict.dead);
     }
     expect(asked.length, 1);
+    expect(check.dead.value, pb.authStore.token);
     now = now.add(const Duration(minutes: 11));
     await check.ask(pb);
     expect(asked.length, 2);

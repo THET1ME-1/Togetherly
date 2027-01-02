@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pocketbase/pocketbase.dart' show ClientException;
 
 import '../../dict_strings.dart';
 import '../../models/partner_reset.dart';
 import '../../services/pb_auth_service.dart';
+import '../../services/pocketbase_service.dart';
+import '../../services/session_check.dart';
 import '../../theme/profile_theme.dart';
 import '../../theme/theme_scope.dart';
 import '../app_sheet.dart';
@@ -31,7 +34,12 @@ Future<void> maybeShowPartnerReset(BuildContext context) async {
     OwnReset? own;
     try {
       own = await PbAuthService().ownPartnerReset();
-    } catch (_) {
+    } catch (e) {
+      // Вход отвергнут: спрашиваем точно, и главная попросит новый пароль.
+      if (e is ClientException && e.statusCode == 401) {
+        await SessionCheck.instance.ask(PocketBaseService().pb);
+        return;
+      }
       // Нет связи или сервер старше этого листа — идём дальше, к коду.
       own = null;
     }

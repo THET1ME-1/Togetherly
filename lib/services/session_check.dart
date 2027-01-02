@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:pocketbase/pocketbase.dart';
 
 /// Что сервер ответил о входе приложения.
@@ -30,6 +31,10 @@ class SessionCheck {
   static const Duration deadFor = Duration(minutes: 10);
 
   final DateTime Function() _now;
+
+  /// Отвергнутый токен, пока он в ходу: главная по нему просит новый пароль.
+  final ValueNotifier<String?> dead = ValueNotifier(null);
+
   String? _deadToken;
   DateTime? _deadAt;
   Future<SessionVerdict>? _running;
@@ -47,11 +52,13 @@ class SessionCheck {
   Future<SessionVerdict> _ask(PocketBase pb, String token) async {
     try {
       await pb.collection('users').authRefresh().timeout(const Duration(seconds: 8));
+      dead.value = null;
       return SessionVerdict.alive;
     } on ClientException catch (e) {
       if (e.statusCode != 401) return SessionVerdict.unknown;
       _deadToken = token;
       _deadAt = _now();
+      dead.value = token;
       return SessionVerdict.dead;
     } catch (_) {
       return SessionVerdict.unknown;

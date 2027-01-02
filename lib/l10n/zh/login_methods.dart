@@ -76,4 +76,8 @@ const Map<String, String> loginMethodsZh = {
   'lmLoadError': '无法加载登录方式',
   'lmNudgeTitle': '别弄丢你的账号',
   'lmNudgeText': '绑定 Google：即使忘记密码也能一键登录',
+  'siaTitle': '密码已更改',
+  'siaText': '输入新密码，这部手机上的内容就能继续保存。',
+  'siaPassword': '新密码',
+  'siaOther': '使用其他方式登录',
 };
